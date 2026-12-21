@@ -1536,3 +1536,24 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
 6. **No change to the build.** None of these changes P6-C01a's code or P6-C01b's scope. They are evidence and options for the design review that must precede the freeze.
 
 *Where recorded:* this entry; `REMEMBER.md` (D22 row; Before P6-C03).
+
+### A45 — P6-C01b: what the commands had to decide (2026-12-21)
+
+**In plain words:** building `wmj run`, `wmj verify` and `wmj list-models` needed six decisions the specs leave open. One is the owner's. None edits a reviewed spec; the next design review should confirm them.
+
+1. **The run seed is pre-registered (owner decision 2026-12-21).** `prereg/recipe.md` gains `run_seed: 20260825`. This is an open revision before the freeze, and the value is the one the project has always used. `wmj run` reads it from the certified recipe bytes and has no `--seed` option. Without this, the seed lived only in code, and a run could be repeated under many seeds and the luckiest published, which is the tuning MU-6 forbids. `parse_run_seed` lives in `harness.prereg`. `check_prereg` does not require the line, so its existing behaviour is unchanged; `wmj run` refuses without it.
+2. **Certification in two stages (amends models ADR-M5's call shape, not its rules).** Classifying a model as unrigged needs its instance, and building `direct` or `ensemble` trains it. So:
+   - **Stage 1**, `certify_prereg`, runs before anything else and needs no model: the files, the freeze, the ordering, the world constants and the margin. It returns the freeze SHA and the exact verified bytes.
+   - **Stage 2**, `check_model_entry`, checks each model's own entry after it is built and before it is run, through the loop's new `admit` hook.
+
+   `check_prereg` is now the two stages composed, with the same signature and behaviour; its 184 tests pass unchanged. `run_trials` refuses the discovered roster without an `admit` hook.
+3. **The verified bytes are the only source.** The recipe counts (`parse_training_recipe`, a new from-text twin of `read_training_recipe`), the thresholds, the margin and the seed are all parsed from the bytes `certify_prereg` checked (P3-C10 residual 6, closed).
+4. **`published/` and what `verify` compares (amends reporting §3).**
+   - **Location.** The spec says `verify` "byte-compares `out/verdicts/` and `run-manifest.json` against the committed published copies" without saying where they live. They are `published/verdicts/*.json` and `published/run-manifest.json`, committed after the real run (P6-C03).
+   - **Fresh run.** `verify` writes its own run into a new temporary folder and never writes into `published/` or `out/`.
+   - **The manifest.** The owner's 2026-10-26 decision put the runtime fingerprint into the manifest (A41 item 2), so a byte comparison of the whole manifest would fail on any other machine even when every verdict matches. The fingerprint is therefore set aside; everything else in the manifest is compared through the canonical serializer, and a different fingerprint is reported as a note.
+   - **The result.** Verdict files are compared byte for byte, and missing, extra and changed files are each named. Exit code 0 means identical, 1 means a difference or a refusal.
+5. **`wmj list-models`** prints the roster names, sorted, one per line, and builds nothing (TC-MU9-03).
+6. **The skeleton writes to `out-skeleton/0.json`.** The writer refuses a non-empty `out/`, so a skeleton run used to block a real one. Plain `wmj run`, which used to fall through to an argparse error, is now the real run and refuses with exit 1 outside a frozen repository; the code-review-001 I5 test is rewritten to that.
+
+*Where recorded:* `build/prompts/P6-C01b.md`, `build/handovers/P6-C01b.md`.
