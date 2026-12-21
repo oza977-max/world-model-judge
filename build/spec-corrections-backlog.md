@@ -1504,3 +1504,35 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
    - **(c) Amend TC-MU3-02 and disclose** that the check asks whether a one-step error bar stays valid over the whole horizon.
 
 *Where recorded:* `build/prompts/P6-C01a.md`, `build/handovers/P6-C01a.md`, `REMEMBER.md` (Closed decisions; §2 D22).
+
+### A44 — Outside evidence for the next design review: recent work on world-model uncertainty and auditing (2026-12-21)
+
+**In plain words:** before building P6-C01b, the owner asked what has been published recently about world models that could help. Several 2026 papers bear directly on D22 (A43 item 7) and on the judge's design. They are recorded here as input for the design review. **Caveat:** arxiv.org and the conference sites were blocked from the build machine, so everything below comes from search-result summaries, not the papers themselves. Read the full papers before citing any number in a spec, the essay or a verdict.
+
+1. **An independent audit of a real learned simulator found exactly D22's failure.** "Auditing a Learned Simulator for Legged Robots: The Robotic World Model on ANYmal D" (arXiv 2611.23118) and its companion "Right Ranking, Wrong Scale" (arXiv 2611.02699). As summarised:
+   - The follow-up model's uncertainty is ensemble disagreement, the same method as our `ensemble`.
+   - It ranked rollout errors well (Spearman +0.90 at 100 steps), but covered 4.6% of outcomes at one sigma against 68% for a calibrated estimate.
+   - The spread had to be scaled up about 31× at 100 steps and 42× at 368 steps.
+   - Training on the model's own rollouts beat one-step training at 368 steps.
+   - One-step accuracy did not predict policy performance: 18 fine-tuned copies all predicted better one step ahead, yet 13 gave failing policies.
+   - The audit was pre-registered.
+
+   **For the review:**
+   - Strong outside support for settling D22 before the freeze.
+   - A candidate addition to the judge: report how well a model's stated error bar *ranks* its realised errors (a rank correlation between spread and error at the task step) beside coverage, so "ranks right, sizes wrong" is visible as such. It would be a new verdict field, so it needs the review: JU-4 and JU-5's blocks, and judge §5.
+2. **One-step calibration does not carry over to multi-step rollouts (D22's options).**
+   - "Learning to Be Uncertain: Pre-training World Models with Horizon-Calibrated Uncertainty" (Wan, Gan, Zhan; ICLR 2026): a training loss that makes uncertainty grow with horizon. That is a model-side remedy, not a judge change; our model recipes are pre-registered.
+   - SJEPA (arXiv 2608.04060): judge one-step and multi-step calibration separately.
+   - "Uncertainty Quantification via Invariant-Measure Conformal Prediction" (arXiv 2606.31607): extends one-step conformal calibration to recursive prediction with a Lipschitz error-propagation bound.
+   - "Gibbs Variational Last Layers for Long-Horizon Dynamics Learning" (arXiv 2611.02891): strong one-step accuracy does not imply stable rollouts.
+   - These sit beside D22's option (a), trajectory sampling (Chua et al. 2018).
+3. **Ranking right is not the same as being trustworthy.** "World Models Need Not Be Right to Rank Policies Right: Relative Bounds and Audit Limits" (Ariq and Ahmad, arXiv 2611.01139): rankings stayed strong at horizon 500 (Kendall τ 0.962 / 0.800), but paired audit-error correlations were 0.007 / 0.090. This supports Chart 4's premise that ordinary error and the judge can disagree.
+4. **Calibration depends on the actions fed.** "Calibrated for Which Policy? Conformal Uncertainty for Fixed World Models Under Intervention" (arXiv 2610.35877). Relevant to the `out-large-action` region and to MU-3.
+5. **Governance and the essay (public sources, NF-4-safe).**
+   - Stanford HAI, "The World Model and Spatial Intelligence Era: Governing AI Beyond Language": no existing benchmark gives policymakers an adequate basis to judge a world model for safety-critical use; it calls for public capacity to evaluate independently.
+   - "Towards Safe World Models: Risks, Defenses, and Evaluation" (arXiv 2610.13372): independent evaluation oracles, version approval, rollback authority, incident reporting.
+
+   Both support the essay's institutional thesis. Whether to cite them is the owner's call (essay items, REMEMBER §2).
+6. **No change to the build.** None of these changes P6-C01a's code or P6-C01b's scope. They are evidence and options for the design review that must precede the freeze.
+
+*Where recorded:* this entry; `REMEMBER.md` (D22 row; Before P6-C03).
