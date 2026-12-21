@@ -108,6 +108,9 @@ def _published(repo: Path) -> Path:
             "published run, and they are committed only after the real run (P6-C03)"
         )
     _manifest_without_machine(published / MANIFEST)  # every check compare_runs will make, made now
+    for entry in (published / VERDICTS).iterdir():  # and every published verdict can be read, before the run
+        if entry.is_file():
+            _bytes(entry)
     return published
 
 

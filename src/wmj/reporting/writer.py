@@ -260,6 +260,11 @@ def check_out_dir(out_dir: Path) -> Path:
     stage = out_dir.with_name(out_dir.name + ".partial")
     if stage.exists() or stage.is_symlink():
         raise OutputFolderError(f"{stage} is in the way (a previous run stopped part-way); remove it first")
+    try:  # can the staging folder be made here at all? Find out now, not after the run
+        stage.mkdir()
+        stage.rmdir()
+    except OSError as error:
+        raise OutputFolderError(f"cannot write beside {out_dir}: {error}") from error
     return out_dir
 
 

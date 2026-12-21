@@ -72,7 +72,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _stopped(error: WmjError) -> str:
+def _stopped(error: Exception) -> str:
     """"refused" when a check said no before the run (pre-registration, folders, published copies); "failed"
     for anything else, which is a fault in the run itself, not a refusal."""
     return "refused" if isinstance(error, (PreregError, RunCommandError, OutputFolderError)) else "failed"
@@ -90,7 +90,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "run":
         try:
             run.judged_run(Path.cwd(), Path.cwd() / run.OUT_DIR)
-        except WmjError as error:
+        except (WmjError, OSError) as error:  # OSError: a disk or permission fault, said in words
             print(f"wmj run: {_stopped(error)} — {error}", file=sys.stderr)
             return 1
         print(f"wmj run: wrote {run.OUT_DIR}/ — open {run.OUT_DIR}/results.html")
@@ -99,7 +99,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "verify":
         try:
             report = run.verify(Path.cwd())
-        except WmjError as error:
+        except (WmjError, OSError) as error:
             print(f"wmj verify: {_stopped(error)} — {error}", file=sys.stderr)
             return 1
         for line in report.lines:

@@ -3,3 +3,6 @@
 # endings on any checkout (for example core.autocrlf=true on Windows),
 # which would otherwise make an untouched file look changed.
 prereg/* -text
+# The published run (`published/`) is compared byte for byte by `wmj verify`
+# (P6-C01b); the same conversion would make it differ on a Windows checkout.
+published/** -text

@@ -514,3 +514,100 @@ def test_a_certified_thresholds_file_nested_too_deep_is_refused_in_words(tmp_pat
     monkeypatch.chdir(repo)
     assert cli.main(["run"]) == 1
     assert "not valid JSON" in capsys.readouterr().err and stand_in == []
+
+
+# ---- review of P6-C01b, pass 4 ----------------------------------------------------------------------------------
+
+
+def test_git_never_converts_the_line_endings_of_the_published_run():
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    out = subprocess.run(["git", "-C", str(root), "check-attr", "text", "--", "published/verdicts/lv-direct.json",
+                          "published/run-manifest.json"], capture_output=True, text=True, check=True).stdout
+    assert out.count("text: unset") == 2, out  # a CRLF checkout would make an untouched file "differ"
+
+
+def _no_staging_allowed(monkeypatch):
+    from pathlib import Path
+
+    real = Path.mkdir
+
+    def mkdir(self, *args, **kwargs):
+        if self.name.endswith(".partial"):
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", mkdir)
+
+
+def test_a_folder_the_run_cannot_write_into_is_refused_before_any_model_is_built(tmp_path, monkeypatch, stand_in, capsys):
+    repo, _sha = _frozen_repo(tmp_path)
+    monkeypatch.chdir(repo)
+    _no_staging_allowed(monkeypatch)
+    assert cli.main(["run"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("wmj run: refused — cannot write beside") and stand_in == []
+
+
+def test_a_disk_fault_during_the_run_is_reported_in_words_not_a_traceback(tmp_path, monkeypatch, capsys):
+    repo, _sha = _frozen_repo(tmp_path)
+
+    def disk_full(config, meta, *, admit):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(trials, "run_trials", disk_full)
+    monkeypatch.chdir(repo)
+    assert cli.main(["run"]) == 1
+    assert capsys.readouterr().err.startswith("wmj run: failed — [Errno 28] No space left on device")
+
+
+def test_an_unreadable_published_verdict_is_refused_before_any_model_is_built(published_copy, monkeypatch, stand_in, capsys):
+    from pathlib import Path
+
+    victim = min((published_copy / "published" / "verdicts").iterdir())
+    real = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda self: (_ for _ in ()).throw(PermissionError(13, "Permission denied"))
+                        if self.name == victim.name else real(self))
+    monkeypatch.chdir(published_copy)
+    assert cli.main(["verify"]) == 1
+    assert "cannot read" in capsys.readouterr().err and stand_in == []
+
+
+def test_a_link_to_a_real_file_in_the_published_verdicts_is_a_difference(two_copies):
+    fresh, published = two_copies
+    verdicts = published / "verdicts"
+    target = min(verdicts.iterdir())
+    real_copy = published / "elsewhere.json"
+    real_copy.write_bytes(target.read_bytes())
+    target.unlink()
+    target.symlink_to(real_copy)  # same bytes, but a link: not the plain file the writer writes
+    report = run.compare_runs(fresh, published)
+    assert not report.identical and f"differ: published/verdicts/{target.name} is not a plain file" in report.lines
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [("run_seed: 5\n", None), ("run_seed: 0\n", None), ("run_seed: 5  # a note\n", None),
+     ("run_seed: 5\nrun_seed: 5\n", "more than once"), ("no seed here\n", "no 'run_seed:'"),
+     ("run_seed: -1\n", "not a plain"), ("run_seed: 05\n", "not a plain"), ("  run_seed: 5\n", "no 'run_seed:'")],
+)
+def test_parse_run_seed(text, message):
+    from wmj.harness.prereg import PreregError, parse_run_seed
+
+    if message is None:
+        assert parse_run_seed(text) == int(text.split(":")[1].split("#")[0])
+    else:
+        with pytest.raises(PreregError, match=message):
+            parse_run_seed(text)
+
+
+def test_a_certified_thresholds_file_that_is_not_one_object_is_refused(tmp_path, monkeypatch, stand_in, capsys):
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    _commit_prereg(repo, recipe=RECIPE, prediction=PREDICTION, thresholds="[1, 2]", at=1_000_000)
+    _freeze(repo, at=1_100_000)
+    monkeypatch.chdir(repo)
+    assert cli.main(["run"]) == 1
+    assert "must hold one JSON object" in capsys.readouterr().err and stand_in == []
