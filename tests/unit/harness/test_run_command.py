@@ -611,3 +611,22 @@ def test_a_certified_thresholds_file_that_is_not_one_object_is_refused(tmp_path,
     monkeypatch.chdir(repo)
     assert cli.main(["run"]) == 1
     assert "must hold one JSON object" in capsys.readouterr().err and stand_in == []
+
+
+def test_an_admit_that_is_not_a_function_is_refused_before_anything_is_built(monkeypatch):
+    monkeypatch.setattr(trials, "roster", lambda: (_ for _ in ()).throw(AssertionError("roster reached")))
+    with pytest.raises(trials.TrialsError, match="admit must"):
+        trials.run_trials(_standin.small_config(), dict(_standin.META), admit=True)
+
+
+def test_a_thresholds_file_missing_a_world_is_refused_not_failed(tmp_path, monkeypatch, stand_in, capsys):
+    thresholds = small_thresholds()
+    del thresholds["agreement_threshold"]["pendulum"]
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    _commit_prereg(repo, recipe=RECIPE, prediction=PREDICTION, thresholds=json.dumps(thresholds), at=1_000_000)
+    _freeze(repo, at=1_100_000)
+    monkeypatch.chdir(repo)
+    assert cli.main(["run"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("wmj run: refused — prereg/thresholds.json cannot be used") and stand_in == []

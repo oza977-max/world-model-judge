@@ -1549,7 +1549,11 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
    `check_prereg` is now the two stages composed, with the same signature and behaviour; its 184 tests pass unchanged. `run_trials` refuses the discovered roster without an `admit` hook.
 
    **Disclosed:** because stage 2 needs the instance, a model whose entry is missing is refused only when its turn comes. Models sort by name, so earlier unrigged models may already have been built and run on the first world. This is never before the freeze (stage 1 comes first); it is wasted work, not a leak.
-3. **The verified bytes are the only source.** The recipe counts (`parse_training_recipe`, a new from-text twin of `read_training_recipe`), the thresholds, the margin and the seed are all parsed from the bytes `certify_prereg` checked (P3-C10 residual 6, closed).
+3. **The verified bytes are the only source.** The recipe counts (`parse_training_recipe`, a new from-text twin of `read_training_recipe`), the thresholds, the margin and the seed are all parsed from the bytes `certify_prereg` checked (P3-C10 residual 6, closed). **Limit, stated (review pass 5):**
+   - "Only source" covers the recipe counts, thresholds, margin and seed, plus the four world kick keys checked at run time.
+   - The training hyperparameters the models hold as code constants (`EPOCHS`, `BATCH_SIZE`, `BETA_NLL`, the learning rates, `ENSEMBLE_MEMBERS`, `SUFFICIENCY_TOLERANCE`) mirror the recipe. They are kept in line with it only by the unit drift tests (backlog A16 item 2), not checked by `wmj run`.
+   - A code edit after the freeze, made without running the tests, would be used silently.
+   - For the review: extend the run-time check to these keys.
 4. **`published/` and what `verify` compares (amends reporting §3).**
    - **Location.** The spec says `verify` "byte-compares `out/verdicts/` and `run-manifest.json` against the committed published copies" without saying where they live. They are `published/verdicts/*.json` and `published/run-manifest.json`, committed after the real run (P6-C03).
    - **Fresh run.** `verify` writes its own run into a new temporary folder and never writes into `published/` or `out/`.

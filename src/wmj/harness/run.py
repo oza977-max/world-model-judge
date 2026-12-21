@@ -79,6 +79,11 @@ def judged_run(repo: Path, out_dir: Path, *, now: int | None = None) -> Path:
         raise RunCommandError(f"{THRESHOLDS_FILE} is not valid JSON: {error}") from error
     if type(thresholds) is not dict:
         raise RunCommandError(f"{THRESHOLDS_FILE} must hold one JSON object of thresholds")
+    for world_name, world in sorted(trials.WORLDS.items()):  # a thresholds file the run cannot use is a refusal
+        try:
+            trials.judge_thresholds(thresholds, world_name, world.scale)
+        except (trials.TrialsError, WmjError) as error:
+            raise RunCommandError(f"{THRESHOLDS_FILE} cannot be used: {error}") from error
     seed = parse_run_seed(recipe)
     margin = parse_matching_margin(recipe)
     config = RunConfig(run_seed=seed, recipe=parse_training_recipe(recipe), thresholds=thresholds)
