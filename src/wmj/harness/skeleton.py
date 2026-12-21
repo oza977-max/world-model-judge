@@ -31,7 +31,7 @@ SKELETON_SEED = 20260825
 N_TRAIN = 8
 H_TRAIN = 50
 N_EVAL = 20
-REPORT_PATH = Path("out") / "wmj-skeleton" / "0.json"
+REPORT_PATH = Path("out-skeleton") / "0.json"  # never inside out/: the writer needs it absent or empty (P6-C01b)
 
 
 def _build_context() -> WorldContext:

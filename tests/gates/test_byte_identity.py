@@ -8,7 +8,7 @@ while varying freely across fresh ones, exactly the class of
 accidental impurity this gate exists to catch (cross-cutting ADR-002
 rule 3). The full pipeline's byte-identity gate (over out/verdicts/)
 is a later chunk's concern; this one runs over P1-C02's
-out/wmj-skeleton/0.json, the only deterministic artefact that exists
+out-skeleton/0.json, the only deterministic artefact that exists
 at this build stage.
 
 In plain words: this gate runs the skeleton ten times, in separate processes, and requires the output to be identical byte for byte — the project's reproducibility promise, tested directly.
@@ -35,7 +35,7 @@ def _run_skeleton_in_fresh_process(cwd: Path) -> bytes:
         check=True,
     )
     assert result.returncode == 0
-    report_path = cwd / "out" / "wmj-skeleton" / "0.json"
+    report_path = cwd / "out-skeleton" / "0.json"
     return report_path.read_bytes()
 
 

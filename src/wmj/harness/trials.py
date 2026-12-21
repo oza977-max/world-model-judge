@@ -355,21 +355,36 @@ def _flags(name: str, model: Any) -> dict[str, bool]:
     return flags
 
 
-def _run_model(factory: Any, name: str, shared: WorldTrials, run_seed: int) -> tuple[Any, dict, dict]:
-    """A fresh instance of one model for this world, its flags, and its rollout from every region's shared starts."""
+def _run_model(
+    factory: Any, name: str, shared: WorldTrials, run_seed: int, admit: Any
+) -> tuple[Any, dict, dict]:
+    """A fresh instance of one model for this world, its flags, and its rollout from every region's shared starts.
+
+    `admit(name, flags)` is called after the model is built and before it is run: `wmj run` checks the model's
+    pre-registration entry there (stage 2 of the certification), so nothing is measured before it passes."""
     model = factory(shared.ctx, SeedSource(run_seed, name), shared.training)
     flags = _flags(name, model)  # checked before the long rollout, not after it
+    if admit is not None:
+        admit(name, flags)
     return model, flags, {
         r: roll_out(model, shared.warmups[r], shared.starts[r], shared.kicks[r], name) for r in shared.region_names
     }
 
 
-def run_trials(config: RunConfig, meta: dict, *, models: dict | None = None) -> RunResult:
+def run_trials(config: RunConfig, meta: dict, *, models: dict | None = None, admit: Any = None) -> RunResult:
     """Run every model on every world and return the envelopes. `models` replaces the discovered roster (tests).
 
-    **This does not check the pre-registration.** With the discovered roster it trains and evaluates the two
-    unrigged models, which must never happen before the freeze (models ADR-M5; backlog A42 item 2). The only
-    production caller, `wmj run`, calls `check_prereg` first; tests pass a stand-in roster."""
+    **This does not check the pre-registration itself.** With the discovered roster it would train and evaluate
+    the two unrigged models, which must never happen before the freeze (models ADR-M5; backlog A42 item 2).
+    So the discovered roster is refused unless an `admit` check is given: `wmj run` certifies the frozen files
+    first and passes each model's entry check as `admit`. Tests pass a stand-in roster."""
+    if models is None and admit is None:
+        raise TrialsError(
+            "the real roster runs only behind the pre-registration check: pass admit (see harness.run) — the two "
+            "learned models must never be measured before the freeze (backlog A42)"
+        )
+    if admit is not None and not callable(admit):
+        raise TrialsError("admit must be a function of (model name, flags)")
     table = roster() if models is None else dict(sorted(models.items()))
     missing = [b for b in BASELINES if b not in table]
     if missing:
@@ -397,10 +412,10 @@ def run_trials(config: RunConfig, meta: dict, *, models: dict | None = None) -> 
         world = WORLDS[world_name]
         shared = build_world_trials(world_name, world, config)
         # the pre-pass: every input needs both baselines' forecasts, so they run first (ADR-004)
-        runs = {name: _run_model(table[name], name, shared, config.run_seed) for name in BASELINES}
+        runs = {name: _run_model(table[name], name, shared, config.run_seed, admit) for name in BASELINES}
         baselines = {name: runs[name][2] for name in BASELINES}
         for ref, name in enumerate(names):
-            model, flags, forecast = runs[name] if name in runs else _run_model(table[name], name, shared, config.run_seed)
+            model, flags, forecast = runs[name] if name in runs else _run_model(table[name], name, shared, config.run_seed, admit)
             if flags["is_baseline"]:
                 baseline_names.add(name)
             action = asdict(check_action_response(model, shared.ctx, config.run_seed, n_states=config.probe_states))

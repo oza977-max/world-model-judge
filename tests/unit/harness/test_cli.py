@@ -5,7 +5,7 @@ MVP-1 user-facing slice) — every unit test in this chunk falls out from
 this test's failures, not the other way around.
 
 Covers the chunk's own acceptance criterion (build/prompts/P1-C02.md):
-a clean run from checkout produces out/wmj-skeleton/0.json, and two
+a clean run from checkout produces out-skeleton/0.json, and two
 consecutive invocations are byte-identical.
 
 In plain words: these tests check the command line: that the right subcommands exist, route to the right code, and refuse unknown ones clearly.
@@ -25,7 +25,7 @@ def test_run_skeleton_writes_report_with_required_keys(tmp_path, monkeypatch):
     exit_code = main(["run", "--skeleton"])
 
     assert exit_code == 0
-    report_path = tmp_path / "out" / "wmj-skeleton" / "0.json"
+    report_path = tmp_path / "out-skeleton" / "0.json"
     assert report_path.exists()
 
     report = json.loads(report_path.read_bytes().decode("utf-8"))
@@ -54,7 +54,7 @@ def test_run_skeleton_writes_report_with_required_keys(tmp_path, monkeypatch):
 
 def test_run_skeleton_two_consecutive_runs_are_byte_identical(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    report_path = Path("out") / "wmj-skeleton" / "0.json"
+    report_path = Path("out-skeleton") / "0.json"
 
     assert main(["run", "--skeleton"]) == 0
     first_bytes = (tmp_path / report_path).read_bytes()
@@ -68,16 +68,14 @@ def test_run_skeleton_two_consecutive_runs_are_byte_identical(tmp_path, monkeypa
 # --- code-review-001: the two entry-point guards proved, not assumed ---
 
 
-def test_run_without_skeleton_flag_errors_loudly(tmp_path, monkeypatch):
-    """code-review-001 I5: `wmj run` with no `--skeleton` is the most
-    obvious invocation a user can type today and reaches the argparse
-    fallthrough; it must refuse (exit 2), not silently do nothing."""
-    import pytest
-
+def test_run_without_a_frozen_repository_refuses_loudly(tmp_path, monkeypatch, capsys):
+    """code-review-001 I5 required that plain `wmj run` never silently does nothing. Since P6-C01b it is the
+    real run, which certifies the pre-registration first: outside a git repository it refuses with exit 1 and
+    a plain message, having built nothing."""
     monkeypatch.chdir(tmp_path)
-    with pytest.raises(SystemExit) as excinfo:
-        main(["run"])
-    assert excinfo.value.code == 2
+    assert main(["run"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("wmj run: refused") and "git" in err
 
 
 def test_adr002_rule1_main_refuses_when_the_thread_guard_is_not_satisfied(monkeypatch):

@@ -1,11 +1,17 @@
 """wmj.harness.cli — the `wmj` command-line entry point.
 
-In plain words: this is what a user actually types. Today it has
-`run --skeleton`, which proves the pipeline runs end to end (P1-C02's
-MVP slice), and `chart-preview`, an internal-only command (reporting
-ADR-R5) that draws the first real chart from real trajectories
-(P2-C05). Later chunks add the real `wmj run`, `wmj verify` and
-`wmj list-models`.
+In plain words: this is what a user actually types.
+- `wmj run`: the real run. It checks the pre-registration first and refuses
+  without a freeze; then it judges every model on every world and writes
+  `out/` (`harness.run`).
+- `wmj verify`: the sceptic's command. It runs again and compares the
+  verdicts and the manifest with the published copies in `published/`.
+- `wmj list-models`: prints the roster the run would judge.
+- `wmj run --skeleton`: the smallest end-to-end slice (P1-C02), written to
+  `out-skeleton/`.
+- `wmj chart-preview`: internal only (reporting ADR-R5).
+
+A refusal prints one plain sentence on stderr and exits with code 1.
 
 Every command first *verifies* the single-thread guard (cross-cutting
 ADR-002 rule 1): `python -m wmj` sets the three BLAS thread variables
@@ -26,7 +32,11 @@ from __future__ import annotations
 import argparse
 from typing import Sequence
 
-from wmj.harness import preview
+import sys
+from pathlib import Path
+
+from wmj.errors import WmjError
+from wmj.harness import preview, run, trials
 from wmj.harness.skeleton import write_skeleton_report
 from wmj.harness.thread_guard import assert_single_threaded
 
@@ -35,12 +45,15 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="wmj")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    run_parser = subparsers.add_parser("run", help="run the judge pipeline")
+    run_parser = subparsers.add_parser("run", help="judge every model on every world and write out/")
     run_parser.add_argument(
         "--skeleton",
         action="store_true",
         help="run the smallest end-to-end slice (P1-C02 MVP)",
     )
+
+    subparsers.add_parser("verify", help="run again and compare with the published verdicts")
+    subparsers.add_parser("list-models", help="print the roster the run would judge")
 
     preview_parser = subparsers.add_parser(
         "chart-preview",
@@ -64,6 +77,30 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "run" and args.skeleton:
         write_skeleton_report()
+        return 0
+
+    if args.command == "run":
+        try:
+            out = run.judged_run(Path.cwd(), Path.cwd() / run.OUT_DIR)
+        except WmjError as error:
+            print(f"wmj run: refused — {error}", file=sys.stderr)
+            return 1
+        print(f"wmj run: wrote {out} (open results.html)")
+        return 0
+
+    if args.command == "verify":
+        try:
+            report = run.verify(Path.cwd())
+        except WmjError as error:
+            print(f"wmj verify: refused — {error}", file=sys.stderr)
+            return 1
+        for line in report.lines:
+            print(f"wmj verify: {line}")
+        return 0 if report.identical else 1
+
+    if args.command == "list-models":
+        for name in trials.roster():
+            print(name)
         return 0
 
     if args.command == "chart-preview":

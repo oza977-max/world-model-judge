@@ -146,6 +146,15 @@ def read_training_recipe(recipe_path: str | Path) -> TrainingRecipe:
         raise TrainingDataError(f"the recipe {path} is not valid UTF-8 text") from exc
     except OSError as exc:
         raise TrainingDataError(f"the recipe {path} cannot be read: {exc}") from exc
+    return parse_training_recipe(text, source=str(path))
+
+
+def parse_training_recipe(text: str, source: str = "the certified recipe") -> TrainingRecipe:
+    """The same six counts, from recipe text already in hand.
+
+    `wmj run` passes the exact bytes `certify_prereg` checked, so the counts used are the counts that were
+    certified, never a second read of the file (P3-C10 residual 6). Same rules as `read_training_recipe`."""
+    path = source
     values: dict[str, int] = {}
     for key in (*_RECIPE_KEYS, _QUOTA_KEY):
         lines = [

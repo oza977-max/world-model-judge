@@ -96,6 +96,7 @@ import numbers
 import os
 import re
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Protocol
 
@@ -535,6 +536,20 @@ def _decode(data: bytes, label: str) -> str:
         ) from exc
 
 
+@dataclass(frozen=True)
+class Certified:
+    """What a successful certification hands back: the freeze commit and the exact bytes that passed.
+
+    In plain words: the run must use the numbers that were checked, not a second read of the same files that
+    could have changed in between (P3-C10 residual 6). `files` maps each certified file name to its bytes."""
+
+    freeze_sha: str
+    files: dict[str, bytes]
+
+    def text(self, name: str) -> str:
+        return _decode(self.files[name], f"{PREREG_DIR}/{name}")
+
+
 def check_prereg(
     repo: Path,
     files: Iterable[str],
@@ -548,7 +563,22 @@ def check_prereg(
     file or model at fault. On success returns the freeze commit's SHA — the
     commit that added `prereg/FREEZE` — recorded in the verdict metadata so a
     later after-the-fact edit is detectable (TC-MU6-07, TC-JU11-02).
+
+    It is the two stages `wmj run` uses separately: `certify_prereg` (the files) and `check_model_entry`
+    (each unrigged model's entry), in that order.
     """
+    certified = certify_prereg(repo, files, run_timestamp=run_timestamp)
+    recipe_text, prediction_text = certified.text("recipe.md"), certified.text("prediction.md")
+    for model in models:
+        check_model_entry(recipe_text, prediction_text, model)
+    return certified.freeze_sha
+
+
+def certify_prereg(repo: Path, files: Iterable[str], *, run_timestamp: int) -> Certified:
+    """Stage 1: the frozen files, their bytes, the ordering, the world constants and the margin.
+
+    `wmj run` calls this before anything else. It needs no model, so nothing is built or trained before a
+    missing or broken freeze is refused (backlog A42 item 2)."""
     if isinstance(run_timestamp, bool) or not isinstance(run_timestamp, numbers.Integral):
         raise PreregError(
             f"run_timestamp must be a plain integer of unix seconds, got {run_timestamp!r} "
@@ -631,25 +661,48 @@ def check_prereg(
 
     # Decoded from the bytes that were just compared — never re-read from disk.
     recipe_text = _decode(verified["recipe.md"], f"{PREREG_DIR}/recipe.md")
-    prediction_text = _decode(verified["prediction.md"], f"{PREREG_DIR}/prediction.md")
+    _decode(verified["prediction.md"], f"{PREREG_DIR}/prediction.md")
     check_recipe_world_constants(recipe_text)
     parse_matching_margin(recipe_text)
-    for model in models:
-        if model.is_baseline or model.is_fixture:
-            continue  # exempt: adding a baseline/fixture stays one file (TC-MU6-05)
-        if not model.name.strip():
-            raise PreregEntryMissingError(
-                "an unrigged model has a blank name — it cannot have a pre-registration "
-                "entry, and an empty name would match everywhere (TC-MU6-03)"
-            )
-        if not (_declares(recipe_text, model.name) and _declares(prediction_text, model.name)):
-            raise PreregEntryMissingError(
-                f"unrigged model {model.name!r} has no pre-registration entry in the "
-                f"frozen recipe and prediction — a contestant never declared in "
-                f"advance is the exact gaming MU-6 prevents (TC-MU6-03)"
-            )
+    return Certified(freeze_sha, verified)
 
-    return freeze_sha
+
+def check_model_entry(recipe_text: str, prediction_text: str, model: _Classified) -> None:
+    """Stage 2: an unrigged model must be named in the frozen recipe and prediction (TC-MU6-03).
+
+    Baselines and fixtures are exempt (TC-MU6-05). `wmj run` calls this for each model after it is built and
+    before it is run: a model's class is known only from its instance."""
+    if model.is_baseline or model.is_fixture:
+        return  # exempt: adding a baseline/fixture stays one file (TC-MU6-05)
+    if not model.name.strip():
+        raise PreregEntryMissingError(
+            "an unrigged model has a blank name — it cannot have a pre-registration "
+            "entry, and an empty name would match everywhere (TC-MU6-03)"
+        )
+    if not (_declares(recipe_text, model.name) and _declares(prediction_text, model.name)):
+        raise PreregEntryMissingError(
+            f"unrigged model {model.name!r} has no pre-registration entry in the "
+            f"frozen recipe and prediction — a contestant never declared in "
+            f"advance is the exact gaming MU-6 prevents (TC-MU6-03)"
+        )
+
+
+def parse_run_seed(recipe_text: str) -> int:
+    """The recipe's `run_seed: <whole number>` line (owner decision 2026-12-21).
+
+    In plain words: every random choice in a run comes from this one number. It is pinned in the frozen recipe
+    so a run cannot be repeated under many seeds and the luckiest published (MU-6). The line must appear
+    exactly once at the left margin, as a plain non-negative whole number (an optional `# comment` may follow).
+    """
+    found = re.findall(r"^run_seed:[ \t]*([^\n#]*)", recipe_text, re.MULTILINE)
+    if not found:
+        raise PreregError("no 'run_seed:' line in the frozen recipe — the run's seed must be pre-registered (MU-6)")
+    if len(found) > 1:
+        raise PreregError(f"the recipe pins 'run_seed' more than once ({found}) (MU-6)")
+    value = found[0].strip()
+    if not re.fullmatch(r"0|[1-9][0-9]{0,18}", value):
+        raise PreregError(f"the recipe's run_seed value {value!r} is not a plain non-negative whole number (MU-6)")
+    return int(value)
 
 
 def parse_matching_margin(recipe_text: str) -> float:

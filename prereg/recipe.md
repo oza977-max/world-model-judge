@@ -41,6 +41,7 @@ sufficiency_tolerance: 0.10
 beta_nll: 0.5
 matching_margin: 0.05
 ensemble_members: 5
+run_seed: 20260825
 lv_kick_rate_per_s: 0.5
 lv_action_max: 0.1
 pendulum_kick_rate_per_s: 1.0
@@ -101,6 +102,11 @@ pendulum_action_max: 1.0
   If any pair exceeds it, pre-registration is "not yet satisfied" and judging
   does not proceed (TC-MU5-01).
 - `ensemble_members: 5` — K for Model B.
+- `run_seed: 20260825` — the one seed every random choice in the judged run
+  comes from (training data, test starts, kicks, model initialisation). Added
+  2026-12-21, before the freeze, by owner decision: pinned here so the run
+  cannot be repeated under many seeds and the luckiest published (MU-6).
+  The value is the one the project has used throughout.
 
 ## Shared MLP architecture (models ADR-M3)
 
