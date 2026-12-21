@@ -30,7 +30,12 @@ from pathlib import Path
 from wmj.errors import WmjError
 from wmj.harness import trials
 from wmj.harness.fingerprint import runtime_fingerprint
-from wmj.harness.prereg import certify_prereg, check_model_entry, parse_matching_margin, parse_run_seed
+from wmj.harness.prereg import (
+    certify_prereg,
+    check_model_entry,
+    parse_matching_margin,
+    parse_run_seed,
+)
 from wmj.harness.serialize import canonical_serialize
 from wmj.harness.training import parse_training_recipe
 from wmj.harness.trials import RunConfig

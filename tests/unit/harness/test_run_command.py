@@ -19,7 +19,12 @@ import pytest
 
 from tests.unit.harness import _standin
 from tests.unit.harness._standin import small_thresholds, standin_roster
-from tests.unit.harness.test_prereg import KICK_KEYS, _commit_prereg, _freeze, _git, _init_repo
+from tests.unit.harness.test_prereg import (
+    KICK_KEYS,
+    _commit_prereg,
+    _freeze,
+    _init_repo,
+)
 from wmj.harness import cli, run, trials
 from wmj.harness.serialize import canonical_serialize
 
@@ -48,10 +53,16 @@ def _frozen_repo(tmp_path, *, recipe=RECIPE, prediction=PREDICTION):
 COMMAND_ROSTER = ("fx-brittle", "linear", "persistence", "standin")  # small: drawing every chart is the slow part
 
 
+def _counting(name, factory, built):
+    def build(ctx, seeds, training):
+        built.append(name)  # so a test can tell whether any model was built at all
+        return factory(ctx, seeds, training)
+    return build
+
+
 def _stand_in_roster(built):
     roster = standin_roster()
-    return {name: (lambda f, n: lambda ctx, seeds, tr: built.append(n) or f(ctx, seeds, tr))(roster[name], name)
-            for name in COMMAND_ROSTER}
+    return {name: _counting(name, roster[name], built) for name in COMMAND_ROSTER}
 
 
 def _patch_stand_in(patch, built):
@@ -223,7 +234,7 @@ def test_identical_copies_compare_identical(two_copies):
 
 def test_a_verdict_that_differs_by_one_byte_is_named(two_copies):
     fresh, published = two_copies
-    victim = sorted((published / "verdicts").iterdir())[0]
+    victim = min((published / "verdicts").iterdir())
     victim.write_bytes(victim.read_bytes().replace(b'"world"', b'"World"', 1))
     report = run.compare_runs(fresh, published)
     assert not report.identical and report.lines == (f"differ: verdicts/{victim.name} is not byte-identical to the published copy",)
@@ -231,7 +242,7 @@ def test_a_verdict_that_differs_by_one_byte_is_named(two_copies):
 
 def test_a_missing_and_an_extra_verdict_are_both_named(two_copies):
     fresh, published = two_copies
-    first = sorted((published / "verdicts").iterdir())[0]
+    first = min((published / "verdicts").iterdir())
     first.rename(published / "verdicts" / "zz-extra.json")
     report = run.compare_runs(fresh, published)
     assert not report.identical

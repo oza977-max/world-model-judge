@@ -30,10 +30,9 @@ of whole files (code-review-001, Panel E).
 from __future__ import annotations
 
 import argparse
-from typing import Sequence
-
 import sys
 from pathlib import Path
+from typing import Sequence
 
 from wmj.errors import WmjError
 from wmj.harness import preview, run, trials
