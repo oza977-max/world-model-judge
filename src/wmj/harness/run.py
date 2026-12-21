@@ -75,7 +75,7 @@ def judged_run(repo: Path, out_dir: Path, *, now: int | None = None) -> Path:
     recipe, prediction = certified.text("recipe.md"), certified.text("prediction.md")
     try:
         thresholds = json.loads(certified.text("thresholds.json"))
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise RunCommandError(f"{THRESHOLDS_FILE} is not valid JSON: {error}") from error
     if type(thresholds) is not dict:
         raise RunCommandError(f"{THRESHOLDS_FILE} must hold one JSON object of thresholds")
@@ -138,7 +138,7 @@ def _manifest_without_machine(path: Path) -> tuple[bytes, object, bool]:
         canonical = raw == canonical_serialize(data)
         machine = data.pop(FINGERPRINT_KEY, None)
         return canonical_serialize(data), machine, canonical
-    except WmjError as error:  # e.g. NaN or Infinity: no run manifest the writer wrote can hold one
+    except (WmjError, RecursionError) as error:  # NaN, Infinity, or nesting too deep to write back
         raise RunCommandError(f"{path} is not a run manifest the writer could have written: {error}") from error
 
 

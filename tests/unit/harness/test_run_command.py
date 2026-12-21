@@ -407,8 +407,8 @@ def test_a_manifest_with_a_repeated_key_is_refused(two_copies):
 @pytest.mark.parametrize(
     "content",
     [b"{not json", b"\xff\xfe", b"[1, 2]", b'{"seed": NaN}', b'{"seed": Infinity}', b'{"seed": 1e999}',
-     b"[" * 100_000 + b"]" * 100_000],
-    ids=["bad-json", "bad-utf8", "not-an-object", "nan", "infinity", "overflow", "deep-nesting"],
+     b"[" * 100_000 + b"]" * 100_000, b'{"a": ' + b"[" * 500 + b"]" * 500 + b"}"],
+    ids=["bad-json", "bad-utf8", "not-an-object", "nan", "infinity", "overflow", "deep-nesting", "nesting-500"],
 )
 def test_a_broken_published_manifest_is_refused_in_words_before_any_model_is_built(published_copy, monkeypatch, stand_in, capsys, content):
     (published_copy / "published" / "run-manifest.json").write_bytes(content)
@@ -487,3 +487,30 @@ def test_the_certified_bytes_cannot_be_changed_after_the_check(tmp_path):
     certified = certify_prereg(repo, [], run_timestamp=2_000_000_000)
     with pytest.raises(TypeError):
         certified.files["recipe.md"] = b"run_seed: 1\n"
+
+
+def test_a_produced_verdict_missing_from_published_alone_is_a_difference(two_copies):
+    fresh, published = two_copies
+    gone = min((published / "verdicts").iterdir())
+    gone.unlink()
+    report = run.compare_runs(fresh, published)
+    assert not report.identical
+    assert report.lines == (f"differ: verdicts/{gone.name} was produced but is not published",)
+
+
+def test_a_published_verdict_this_run_did_not_produce_alone_is_a_difference(two_copies):
+    fresh, published = two_copies
+    (published / "verdicts" / "zz-extra.json").write_bytes(b"{}")
+    report = run.compare_runs(fresh, published)
+    assert not report.identical
+    assert report.lines == ("differ: verdicts/zz-extra.json is published but this run did not produce it",)
+
+
+def test_a_certified_thresholds_file_nested_too_deep_is_refused_in_words(tmp_path, monkeypatch, stand_in, capsys):
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    _commit_prereg(repo, recipe=RECIPE, prediction=PREDICTION, thresholds="[" * 3000 + "]" * 3000, at=1_000_000)
+    _freeze(repo, at=1_100_000)
+    monkeypatch.chdir(repo)
+    assert cli.main(["run"]) == 1
+    assert "not valid JSON" in capsys.readouterr().err and stand_in == []
