@@ -39,7 +39,7 @@ from wmj.harness.prereg import (
 from wmj.harness.serialize import canonical_serialize
 from wmj.harness.training import parse_training_recipe
 from wmj.harness.trials import RunConfig
-from wmj.reporting.writer import write_run
+from wmj.reporting.writer import check_out_dir, write_run
 
 OUT_DIR = "out"
 PUBLISHED_DIR = "published"
@@ -71,6 +71,7 @@ def judged_run(repo: Path, out_dir: Path, *, now: int | None = None) -> Path:
     """The whole run: certify, run every model, write `out_dir`. Returns `out_dir`."""
     repo = Path(repo)
     certified = certify_prereg(repo, [], run_timestamp=int(time.time()) if now is None else now)
+    check_out_dir(out_dir)  # a folder in the way is refused now, not after the whole run
     recipe, prediction = certified.text("recipe.md"), certified.text("prediction.md")
     try:
         thresholds = json.loads(certified.text("thresholds.json"))
@@ -99,28 +100,62 @@ class VerifyReport:
 
 
 def _published(repo: Path) -> Path:
+    """The published folder, checked before the run so a broken one is refused before any work."""
     published = repo / PUBLISHED_DIR
     if not (published / VERDICTS).is_dir() or not (published / MANIFEST).is_file():
         raise RunCommandError(
             f"nothing to verify against: {PUBLISHED_DIR}/{VERDICTS}/ and {PUBLISHED_DIR}/{MANIFEST} hold the "
             "published run, and they are committed only after the real run (P6-C03)"
         )
+    _read_manifest(published / MANIFEST)
     return published
 
 
-def _manifest_without_machine(path: Path) -> tuple[bytes, object]:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if type(data) is not dict:
-        raise RunCommandError(f"{path} is not a run manifest")
+def _no_repeats(pairs: list) -> dict:
+    keys = [key for key, _value in pairs]
+    if len(set(keys)) != len(keys):
+        raise ValueError(f"a key appears twice: {sorted({k for k in keys if keys.count(k) > 1})}")
+    return dict(pairs)
+
+
+def _read_manifest(path: Path) -> tuple[dict, bytes]:
+    """A run manifest as data, and its bytes. A file that is not one plain JSON object is refused in words."""
+    try:
+        data = path.read_bytes()
+        parsed = json.loads(data.decode("utf-8"), object_pairs_hook=_no_repeats)
+    except (OSError, ValueError) as error:  # ValueError covers bad UTF-8, bad JSON and a repeated key
+        raise RunCommandError(f"{path} is not a readable run manifest: {error}") from error
+    if type(parsed) is not dict:
+        raise RunCommandError(f"{path} is not a run manifest (one JSON object)")
+    return parsed, data
+
+
+def _manifest_without_machine(path: Path) -> tuple[bytes, object, bool]:
+    """The manifest without its machine description, in canonical form; that description; and whether the
+    file's own bytes are already canonical (the writer only ever writes canonical bytes)."""
+    data, raw = _read_manifest(path)
+    canonical = raw == canonical_serialize(data)
     machine = data.pop(FINGERPRINT_KEY, None)
-    return canonical_serialize(data), machine
+    return canonical_serialize(data), machine, canonical
+
+
+def _entries(folder: Path, lines: list) -> dict[str, Path]:
+    """The plain files in `folder`. Anything else there (a folder, a link) is named as a difference."""
+    files = {}
+    for entry in sorted(folder.iterdir()):
+        if entry.is_symlink() or not entry.is_file():
+            lines.append(f"differ: {folder.parent.name}/{folder.name}/{entry.name} is not a plain file")
+        else:
+            files[entry.name] = entry
+    return files
 
 
 def compare_runs(fresh: Path, published: Path) -> VerifyReport:
     """Compare a fresh `out/` with the published copies, file by file and byte by byte."""
-    lines, same = [], True
-    fresh_names = {p.name for p in (fresh / VERDICTS).iterdir() if p.is_file()}
-    published_names = {p.name for p in (published / VERDICTS).iterdir() if p.is_file()}
+    lines: list[str] = []
+    fresh_files, published_files = _entries(fresh / VERDICTS, lines), _entries(published / VERDICTS, lines)
+    same = not lines
+    fresh_names, published_names = set(fresh_files), set(published_files)
     for name in sorted(published_names - fresh_names):
         same = False
         lines.append(f"differ: {VERDICTS}/{name} is published but this run did not produce it")
@@ -128,11 +163,14 @@ def compare_runs(fresh: Path, published: Path) -> VerifyReport:
         same = False
         lines.append(f"differ: {VERDICTS}/{name} was produced but is not published")
     for name in sorted(fresh_names & published_names):
-        if (fresh / VERDICTS / name).read_bytes() != (published / VERDICTS / name).read_bytes():
+        if fresh_files[name].read_bytes() != published_files[name].read_bytes():
             same = False
             lines.append(f"differ: {VERDICTS}/{name} is not byte-identical to the published copy")
-    fresh_manifest, fresh_machine = _manifest_without_machine(fresh / MANIFEST)
-    published_manifest, published_machine = _manifest_without_machine(published / MANIFEST)
+    fresh_manifest, fresh_machine, _ = _manifest_without_machine(fresh / MANIFEST)
+    published_manifest, published_machine, canonical = _manifest_without_machine(published / MANIFEST)
+    if not canonical:
+        same = False
+        lines.append(f"differ: {MANIFEST} is not in the form the writer writes (its bytes were changed by hand)")
     if fresh_manifest != published_manifest:
         same = False
         lines.append(f"differ: {MANIFEST} (seed, platform, freeze commit, thresholds file or library versions)")
@@ -143,7 +181,8 @@ def compare_runs(fresh: Path, published: Path) -> VerifyReport:
             "if anything above differs, that may be why."
         )
     if same:
-        lines.insert(0, f"identical: all {len(fresh_names)} verdict files and the run manifest match the published copies")
+        lines.insert(0, f"identical: all {len(fresh_names)} verdict files and the run manifest match the published "
+                        "copies, byte for byte (the manifest's machine description aside)")
     return VerifyReport(same, tuple(lines))
 
 

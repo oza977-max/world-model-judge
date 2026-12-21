@@ -36,8 +36,11 @@ from typing import Sequence
 
 from wmj.errors import WmjError
 from wmj.harness import preview, run, trials
+from wmj.harness.prereg import PreregError
+from wmj.harness.run import RunCommandError
 from wmj.harness.skeleton import write_skeleton_report
 from wmj.harness.thread_guard import assert_single_threaded
+from wmj.reporting.writer import OutputFolderError
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -69,6 +72,12 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _stopped(error: WmjError) -> str:
+    """"refused" when a check said no before the run (pre-registration, folders, published copies); "failed"
+    for anything else, which is a fault in the run itself, not a refusal."""
+    return "refused" if isinstance(error, (PreregError, RunCommandError, OutputFolderError)) else "failed"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     assert_single_threaded()
     parser = _build_parser()
@@ -80,18 +89,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "run":
         try:
-            out = run.judged_run(Path.cwd(), Path.cwd() / run.OUT_DIR)
+            run.judged_run(Path.cwd(), Path.cwd() / run.OUT_DIR)
         except WmjError as error:
-            print(f"wmj run: refused — {error}", file=sys.stderr)
+            print(f"wmj run: {_stopped(error)} — {error}", file=sys.stderr)
             return 1
-        print(f"wmj run: wrote {out} (open results.html)")
+        print(f"wmj run: wrote {run.OUT_DIR}/ — open {run.OUT_DIR}/results.html")
         return 0
 
     if args.command == "verify":
         try:
             report = run.verify(Path.cwd())
         except WmjError as error:
-            print(f"wmj verify: refused — {error}", file=sys.stderr)
+            print(f"wmj verify: {_stopped(error)} — {error}", file=sys.stderr)
             return 1
         for line in report.lines:
             print(f"wmj verify: {line}")

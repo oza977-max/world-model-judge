@@ -240,6 +240,8 @@ def test_tc_mu5_05_the_check_runs_with_the_margin_machinery_unavailable(monkeypa
     monkeypatch.setattr(prereg, "read_matching_margin", unavailable)
     monkeypatch.setattr(prereg, "within_matching_margin", unavailable)
     monkeypatch.setattr(prereg, "check_prereg", unavailable)
+    for door in ("certify_prereg", "check_model_entry", "parse_matching_margin", "parse_run_seed"):  # P6-C01b's doors
+        monkeypatch.setattr(prereg, door, unavailable)
     r = check_world("lv", lv.WORLD, _biased_factory(False), RECIPE, SEED, "x", horizon=100)
     assert r.sufficient is True
 

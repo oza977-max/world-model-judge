@@ -13,7 +13,9 @@ freeze (backlog A42). The tests check that:
 from __future__ import annotations
 
 import json
+import platform
 import shutil
+import sys
 
 import pytest
 
@@ -28,7 +30,8 @@ from tests.unit.harness.test_prereg import (
 from wmj.harness import cli, run, trials
 from wmj.harness.serialize import canonical_serialize
 
-SEED = 20260825
+SEED = 424242  # not the project's usual seed, so a run that ignored the recipe's line would be caught
+REAL_SEED = 20260825
 RECIPE = (
     "# a small recipe for the command tests\n"
     "training_trajectories: 40\nsubsample_pairs: 400\nkick_pairs: 1\nheldout_pairs: 50\ngradcheck_pairs: 4\n"
@@ -41,12 +44,12 @@ SMALL = {"n_trials": _standin.N_SMALL, "horizon": _standin.H_SMALL, "training_ho
          "probe_states": 4}
 
 
-def _frozen_repo(tmp_path, *, recipe=RECIPE, prediction=PREDICTION):
+def _frozen_repo(tmp_path, *, recipe=RECIPE, prediction=PREDICTION, freeze_at=1_100_000):
     repo = tmp_path / "repo"
     _init_repo(repo)
     _commit_prereg(repo, recipe=recipe, prediction=prediction,
                    thresholds=json.dumps(small_thresholds(), sort_keys=True), at=1_000_000)
-    sha = _freeze(repo, at=1_100_000)
+    sha = _freeze(repo, at=freeze_at)
     return repo, sha
 
 
@@ -118,7 +121,8 @@ def test_wmj_run_in_a_frozen_repo_writes_out_with_the_freeze_commit_and_the_prer
     assert manifest["prereg_commit"] == one_run["sha"]  # TC-MU6-07, metadata half
     assert manifest["seed"] == SEED  # read from the frozen recipe, never typed on the command line
     assert manifest["thresholds_file"] == "prereg/thresholds.json"
-    assert manifest["platform"] == run.platform_name() and manifest["runtime_fingerprint"]
+    assert manifest["platform"] == f"{sys.platform}-{platform.machine()}"  # judge §5's coarse composite
+    assert manifest["runtime_fingerprint"]
     verdicts = sorted(p.name for p in (repo / "out" / "verdicts").iterdir())
     assert verdicts == sorted(f"{w}-{n}.json" for w in trials.WORLDS for n in COMMAND_ROSTER)
     page = (repo / "out" / "results.html").read_text(encoding="utf-8")
@@ -201,10 +205,14 @@ def test_the_real_recipe_pins_the_run_seed():
     from wmj.harness.prereg import parse_run_seed
 
     root = Path(__file__).resolve().parents[3]
-    assert parse_run_seed((root / "prereg" / "recipe.md").read_text(encoding="utf-8")) == SEED
+    assert parse_run_seed((root / "prereg" / "recipe.md").read_text(encoding="utf-8")) == REAL_SEED
 
 
-def test_the_loop_refuses_the_real_roster_without_a_preregistration_check():
+def test_the_loop_refuses_the_real_roster_without_a_preregistration_check(monkeypatch):
+    def never(*_args):
+        raise AssertionError("the real roster was reached without a pre-registration check")
+
+    monkeypatch.setattr(trials, "roster", never)  # if the guard ever regressed, fail here instead of training
     with pytest.raises(trials.TrialsError, match="admit"):
         trials.run_trials(_standin.small_config(), dict(_standin.META))
 
@@ -304,3 +312,152 @@ def test_tc_mu9_03_list_models_routes_through_the_cli_to_the_harness_roster(tmp_
         registry._REGISTRY.clear()
         registry._REGISTRY.update(snapshot)
         sys.modules.pop("wmj.models.zz_cli_stub", None)
+
+
+# ---- review of P6-C01b, pass 1 ----------------------------------------------------------------------------------
+
+
+def test_every_preregistered_value_comes_from_the_certified_bytes_not_a_second_read(tmp_path, monkeypatch):
+    """Certification hands back bytes that differ from the files on disk; the run must use the certified ones."""
+    from types import MappingProxyType
+
+    from wmj.harness.prereg import Certified
+
+    repo, sha = _frozen_repo(tmp_path)
+    altered_recipe = (RECIPE.replace(f"run_seed: {SEED}", "run_seed: 777")
+                      .replace("matching_margin: 0.05", "matching_margin: 0.07")
+                      .replace("training_trajectories: 40", "training_trajectories: 41"))
+    altered_thresholds = {**small_thresholds(), "agreement_threshold": {"lv": 2.5, "pendulum": 2.5}}
+    files = {"recipe.md": altered_recipe.encode(), "prediction.md": PREDICTION.encode(),
+             "thresholds.json": json.dumps(altered_thresholds).encode(), "FREEZE": b"Frozen.\n"}
+    monkeypatch.setattr(run, "certify_prereg", lambda *a, **k: Certified(sha, MappingProxyType(files)))
+    seen = {}
+
+    def capture_run(config, meta, *, admit):
+        seen.update(config=config, meta=meta)
+        return trials.RunResult([], frozenset())
+
+    monkeypatch.setattr(trials, "run_trials", capture_run)
+    monkeypatch.setattr(run, "write_run", lambda envelopes, names, out_dir, margin, fingerprint: seen.update(margin=margin))
+    run.judged_run(repo, repo / "out")
+    assert seen["config"].run_seed == 777 and seen["meta"]["seed"] == 777
+    assert seen["config"].recipe.training_trajectories == 41
+    assert seen["config"].thresholds == altered_thresholds
+    assert seen["margin"] == 0.07
+    assert seen["meta"]["prereg_commit"] == sha
+
+
+def test_a_freeze_dated_after_the_run_is_refused_before_any_model_is_built(tmp_path, monkeypatch, stand_in, capsys):
+    import time
+
+    repo, _sha = _frozen_repo(tmp_path, freeze_at=int(time.time()) + 10**7)  # the lock must come first (MU-6)
+    monkeypatch.chdir(repo)
+    assert cli.main(["run"]) == 1
+    assert "refused" in capsys.readouterr().err and stand_in == []
+
+
+def test_an_out_folder_already_in_use_is_refused_before_any_model_is_built(tmp_path, monkeypatch, stand_in, capsys):
+    repo, _sha = _frozen_repo(tmp_path)
+    (repo / "out").mkdir()
+    (repo / "out" / "old.txt").write_text("an older run")
+    monkeypatch.chdir(repo)
+    assert cli.main(["run"]) == 1
+    assert "already holds files" in capsys.readouterr().err and stand_in == []
+
+
+def test_a_leftover_staging_folder_is_refused_before_any_model_is_built(tmp_path, monkeypatch, stand_in, capsys):
+    repo, _sha = _frozen_repo(tmp_path)
+    (repo / "out.partial").mkdir()
+    monkeypatch.chdir(repo)
+    assert cli.main(["run"]) == 1
+    assert "out.partial" in capsys.readouterr().err and stand_in == []
+
+
+@pytest.mark.parametrize("make", ["subfolder", "dangling-link", "folder-named-json"])
+def test_anything_in_the_published_verdicts_that_is_not_a_plain_file_is_a_difference(two_copies, make):
+    fresh, published = two_copies
+    verdicts = published / "verdicts"
+    if make == "subfolder":
+        (verdicts / "sub").mkdir()
+        (verdicts / "sub" / "x.json").write_text("{}")
+    elif make == "dangling-link":
+        (verdicts / "dang.json").symlink_to(verdicts / "nowhere.json")
+    else:
+        (verdicts / "d.json").mkdir()
+    report = run.compare_runs(fresh, published)
+    assert not report.identical and any("is not a plain file" in line for line in report.lines)
+
+
+def test_a_hand_edited_manifest_with_the_same_content_is_a_difference(two_copies):
+    fresh, published = two_copies
+    data = json.loads((published / "run-manifest.json").read_text(encoding="utf-8"))
+    (published / "run-manifest.json").write_text(json.dumps(data, indent=4))
+    report = run.compare_runs(fresh, published)
+    assert not report.identical and any("not in the form the writer writes" in line for line in report.lines)
+
+
+def test_a_manifest_with_a_repeated_key_is_refused(two_copies):
+    fresh, published = two_copies
+    raw = (published / "run-manifest.json").read_text(encoding="utf-8")
+    (published / "run-manifest.json").write_text('{"seed": 1, ' + raw.lstrip()[1:])
+    with pytest.raises(run.RunCommandError, match="twice"):
+        run.compare_runs(fresh, published)
+
+
+@pytest.mark.parametrize("content", [b"{not json", b"\xff\xfe", b"[1, 2]"], ids=["bad-json", "bad-utf8", "not-an-object"])
+def test_a_broken_published_manifest_is_refused_in_words_before_any_model_is_built(published_copy, monkeypatch, stand_in, capsys, content):
+    (published_copy / "published" / "run-manifest.json").write_bytes(content)
+    monkeypatch.chdir(published_copy)
+    assert cli.main(["verify"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("wmj verify: refused") and "run manifest" in err and stand_in == []
+
+
+@pytest.fixture
+def published_copy(one_run, tmp_path):
+    """A frozen repository holding a copy of the one real run as its published folder."""
+    repo, _sha = _frozen_repo(tmp_path)
+    shutil.copytree(one_run["repo"] / "published", repo / "published")
+    return repo
+
+
+@pytest.fixture
+def quick_verify(one_run, monkeypatch):
+    """`verify` with its fresh run replaced by a copy of the one real run: the comparison and the CLI are real."""
+    made = []
+    real_mkdtemp = run.tempfile.mkdtemp
+
+    def recording_mkdtemp(*args, **kwargs):
+        made.append(real_mkdtemp(*args, **kwargs))
+        return made[-1]
+
+    monkeypatch.setattr(run.tempfile, "mkdtemp", recording_mkdtemp)
+    monkeypatch.setattr(run, "judged_run", lambda repo, out_dir, now=None: shutil.copytree(one_run["repo"] / "out", out_dir))
+    return made
+
+
+def test_wmj_verify_exits_1_and_prints_every_difference_when_the_published_run_differs(published_copy, quick_verify, monkeypatch, capsys):
+    from pathlib import Path
+
+    victim = min((published_copy / "published" / "verdicts").iterdir())
+    victim.write_bytes(victim.read_bytes().replace(b'"world"', b'"World"', 1))
+    monkeypatch.chdir(published_copy)
+    assert cli.main(["verify"]) == 1
+    out = capsys.readouterr().out
+    assert f"wmj verify: differ: verdicts/{victim.name}" in out and "wmj verify: identical" not in out
+    assert quick_verify and not any(Path(p).exists() for p in quick_verify)  # its temporary folder is gone
+
+
+def test_wmj_verify_cleans_up_after_a_match_and_after_a_failed_run(published_copy, quick_verify, monkeypatch, capsys):
+    from pathlib import Path
+
+    monkeypatch.chdir(published_copy)
+    assert cli.main(["verify"]) == 0
+    assert "identical" in capsys.readouterr().out
+
+    def failing(repo, out_dir, now=None):
+        raise run.RunCommandError("stopped part-way")
+
+    monkeypatch.setattr(run, "judged_run", failing)
+    assert cli.main(["verify"]) == 1
+    assert len(quick_verify) == 2 and not any(Path(p).exists() for p in quick_verify)

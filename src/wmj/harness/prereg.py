@@ -74,12 +74,14 @@ here fully closes them, so they are disclosed rather than pretended away:
   5. **No evaluation before the freeze is a rule, not a mechanism.** No
      evaluation-trial metric of either unrigged model may be computed before
      the freeze. An unrecorded informal run before the freeze leaves no trace.
-  6. **The certificate is a commit id, not the bytes the judge will read.** The
-     files are checked here and read again by the caller afterwards; a change
-     between the two is not detected. (`check_prereg` itself decides entries
-     from the very bytes it compared.) The caller should read the files
-     straight away, or re-check, and the judged run's own record names the
-     freeze commit so a later comparison is possible.
+  6. **The certificate is a commit id, not the bytes the judge will read —
+     closed for `wmj run` (P6-C01b).** `check_prereg` returns only the commit;
+     a caller that reads the files again afterwards would not notice a change
+     in between. `wmj run` therefore uses `certify_prereg`, which also returns
+     the exact bytes it checked (`Certified`, read-only), and takes the recipe,
+     thresholds, margin and seed from those bytes alone. Any other caller of
+     `check_prereg` still carries the residual; the judged run's record names
+     the freeze commit so a later comparison is possible.
   7. **Only the repository on this disk is examined.** "One freeze, ever" is
      counted over every local ref (branches, tags, remote-tracking refs, notes),
      so a fork that re-freezes is refused — but a re-freeze that exists only in
@@ -98,6 +100,7 @@ import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Iterable, Protocol
 
 from wmj.errors import WmjError
@@ -544,7 +547,7 @@ class Certified:
     could have changed in between (P3-C10 residual 6). `files` maps each certified file name to its bytes."""
 
     freeze_sha: str
-    files: dict[str, bytes]
+    files: MappingProxyType  # file name -> bytes; read-only, so nothing can swap a checked value afterwards
 
     def text(self, name: str) -> str:
         return _decode(self.files[name], f"{PREREG_DIR}/{name}")
@@ -664,7 +667,7 @@ def certify_prereg(repo: Path, files: Iterable[str], *, run_timestamp: int) -> C
     _decode(verified["prediction.md"], f"{PREREG_DIR}/prediction.md")
     check_recipe_world_constants(recipe_text)
     parse_matching_margin(recipe_text)
-    return Certified(freeze_sha, verified)
+    return Certified(freeze_sha, MappingProxyType(dict(verified)))
 
 
 def check_model_entry(recipe_text: str, prediction_text: str, model: _Classified) -> None:

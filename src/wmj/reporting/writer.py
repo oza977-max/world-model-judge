@@ -244,6 +244,25 @@ def _write_all(stage: Path, worlds: dict[str, list[dict]], baseline_names, envel
     return charts, verdict_files
 
 
+def check_out_dir(out_dir: Path) -> Path:
+    """Refuse an output folder the writer could not use; return it as an absolute path.
+
+    `wmj run` calls this before the run as well as here, so a folder in the way is refused before hours of
+    work, not after them (review of P6-C01b). The folder must be absent or empty, not a symlink, with an
+    existing parent and no leftover staging folder beside it."""
+    if Path(out_dir).name in ("", ".", ".."):  # "." or "sub/.." has no name to stage beside
+        raise OutputFolderError(f"{out_dir} must name a folder, not '.' or '..'")
+    out_dir = Path(out_dir).absolute()
+    if out_dir.is_symlink() or not out_dir.parent.is_dir():
+        raise OutputFolderError(f"{out_dir} must be a plain folder whose parent already exists")
+    if out_dir.exists() and (not out_dir.is_dir() or any(out_dir.iterdir())):
+        raise OutputFolderError(f"{out_dir} already holds files; clear it first (a run never mixes with an older one)")
+    stage = out_dir.with_name(out_dir.name + ".partial")
+    if stage.exists() or stage.is_symlink():
+        raise OutputFolderError(f"{stage} is in the way (a previous run stopped part-way); remove it first")
+    return out_dir
+
+
 def write_run(
     envelopes: list[dict], baseline_names: frozenset[str], out_dir: Path, matching_margin: float, fingerprint: dict
 ) -> RunPaths:
@@ -258,16 +277,8 @@ def write_run(
     _plain_data(fingerprint, "the runtime fingerprint")
     if type(matching_margin) is not float or not 0.0 < matching_margin < 1.0:
         raise VerdictSchemaError(f"the matching margin must be a number strictly between 0 and 1 (MU-5), got {matching_margin!r}")
-    if Path(out_dir).name in ("", ".", ".."):  # "." or "sub/.." has no name to stage beside
-        raise OutputFolderError(f"{out_dir} must name a folder, not '.' or '..'")
-    out_dir = Path(out_dir).absolute()
-    if out_dir.is_symlink() or not out_dir.parent.is_dir():
-        raise OutputFolderError(f"{out_dir} must be a plain folder whose parent already exists")
-    if out_dir.exists() and (not out_dir.is_dir() or any(out_dir.iterdir())):
-        raise OutputFolderError(f"{out_dir} already holds files; clear it first (a run never mixes with an older one)")
+    out_dir = check_out_dir(out_dir)
     stage = out_dir.with_name(out_dir.name + ".partial")
-    if stage.exists() or stage.is_symlink():
-        raise OutputFolderError(f"{stage} is in the way (a previous run stopped part-way); remove it first")
     stage.mkdir()
     try:
         charts, verdict_files = _write_all(stage, worlds, baseline_names, envelopes, matching_margin, fingerprint)
