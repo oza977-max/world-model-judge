@@ -121,3 +121,16 @@ def test_writing_thresholds_is_atomic_a_failed_write_leaves_the_old_file_and_no_
         pass
     monkeypatch.undo()
     assert target.read_bytes() == good  # the live file was never half-written
+
+
+def test_editing_the_built_thresholds_never_changes_the_module_constant():
+    """Found in P6-C01b's full suite: a test deleted a world from the built object and, because the module's own
+    table was handed out, every later run saw that world's agreement mark missing."""
+    from wmj.harness import derive_thresholds
+
+    before = dict(derive_thresholds.AGREEMENT_THRESHOLD)
+    built = derive_thresholds.build_thresholds()
+    del built["agreement_threshold"]["pendulum"]
+    built["agreement_threshold"]["lv"] = 99.0
+    assert derive_thresholds.AGREEMENT_THRESHOLD == before
+    assert derive_thresholds.build_thresholds()["agreement_threshold"] == before

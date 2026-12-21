@@ -122,7 +122,7 @@ def build_thresholds() -> dict:
             name: sharpness_hedge_threshold(world.scale).tolist()
             for name, world in _WORLDS.items()
         },
-        "agreement_threshold": AGREEMENT_THRESHOLD,
+        "agreement_threshold": dict(AGREEMENT_THRESHOLD),  # a copy: a caller editing it must not change the constant
     }
 
 
