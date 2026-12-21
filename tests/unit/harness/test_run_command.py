@@ -404,7 +404,12 @@ def test_a_manifest_with_a_repeated_key_is_refused(two_copies):
         run.compare_runs(fresh, published)
 
 
-@pytest.mark.parametrize("content", [b"{not json", b"\xff\xfe", b"[1, 2]"], ids=["bad-json", "bad-utf8", "not-an-object"])
+@pytest.mark.parametrize(
+    "content",
+    [b"{not json", b"\xff\xfe", b"[1, 2]", b'{"seed": NaN}', b'{"seed": Infinity}', b'{"seed": 1e999}',
+     b"[" * 100_000 + b"]" * 100_000],
+    ids=["bad-json", "bad-utf8", "not-an-object", "nan", "infinity", "overflow", "deep-nesting"],
+)
 def test_a_broken_published_manifest_is_refused_in_words_before_any_model_is_built(published_copy, monkeypatch, stand_in, capsys, content):
     (published_copy / "published" / "run-manifest.json").write_bytes(content)
     monkeypatch.chdir(published_copy)
@@ -461,3 +466,24 @@ def test_wmj_verify_cleans_up_after_a_match_and_after_a_failed_run(published_cop
     monkeypatch.setattr(run, "judged_run", failing)
     assert cli.main(["verify"]) == 1
     assert len(quick_verify) == 2 and not any(Path(p).exists() for p in quick_verify)
+
+
+def test_a_fault_inside_the_run_is_reported_as_failed_not_refused(tmp_path, monkeypatch, capsys):
+    repo, _sha = _frozen_repo(tmp_path)
+
+    def broken(config, meta, *, admit):
+        raise trials.TrialsError("a fault inside the loop")
+
+    monkeypatch.setattr(trials, "run_trials", broken)
+    monkeypatch.chdir(repo)
+    assert cli.main(["run"]) == 1
+    assert capsys.readouterr().err.startswith("wmj run: failed — a fault inside the loop")
+
+
+def test_the_certified_bytes_cannot_be_changed_after_the_check(tmp_path):
+    from wmj.harness.prereg import certify_prereg
+
+    repo, _sha = _frozen_repo(tmp_path)
+    certified = certify_prereg(repo, [], run_timestamp=2_000_000_000)
+    with pytest.raises(TypeError):
+        certified.files["recipe.md"] = b"run_seed: 1\n"

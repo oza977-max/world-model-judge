@@ -107,7 +107,7 @@ def _published(repo: Path) -> Path:
             f"nothing to verify against: {PUBLISHED_DIR}/{VERDICTS}/ and {PUBLISHED_DIR}/{MANIFEST} hold the "
             "published run, and they are committed only after the real run (P6-C03)"
         )
-    _read_manifest(published / MANIFEST)
+    _manifest_without_machine(published / MANIFEST)  # every check compare_runs will make, made now
     return published
 
 
@@ -123,7 +123,7 @@ def _read_manifest(path: Path) -> tuple[dict, bytes]:
     try:
         data = path.read_bytes()
         parsed = json.loads(data.decode("utf-8"), object_pairs_hook=_no_repeats)
-    except (OSError, ValueError) as error:  # ValueError covers bad UTF-8, bad JSON and a repeated key
+    except (OSError, ValueError, RecursionError) as error:  # bad UTF-8, bad JSON, a repeated key, absurd nesting
         raise RunCommandError(f"{path} is not a readable run manifest: {error}") from error
     if type(parsed) is not dict:
         raise RunCommandError(f"{path} is not a run manifest (one JSON object)")
@@ -134,9 +134,19 @@ def _manifest_without_machine(path: Path) -> tuple[bytes, object, bool]:
     """The manifest without its machine description, in canonical form; that description; and whether the
     file's own bytes are already canonical (the writer only ever writes canonical bytes)."""
     data, raw = _read_manifest(path)
-    canonical = raw == canonical_serialize(data)
-    machine = data.pop(FINGERPRINT_KEY, None)
-    return canonical_serialize(data), machine, canonical
+    try:
+        canonical = raw == canonical_serialize(data)
+        machine = data.pop(FINGERPRINT_KEY, None)
+        return canonical_serialize(data), machine, canonical
+    except WmjError as error:  # e.g. NaN or Infinity: no run manifest the writer wrote can hold one
+        raise RunCommandError(f"{path} is not a run manifest the writer could have written: {error}") from error
+
+
+def _bytes(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError as error:
+        raise RunCommandError(f"cannot read {path}: {error}") from error
 
 
 def _entries(folder: Path, lines: list) -> dict[str, Path]:
@@ -163,7 +173,7 @@ def compare_runs(fresh: Path, published: Path) -> VerifyReport:
         same = False
         lines.append(f"differ: {VERDICTS}/{name} was produced but is not published")
     for name in sorted(fresh_names & published_names):
-        if fresh_files[name].read_bytes() != published_files[name].read_bytes():
+        if _bytes(fresh_files[name]) != _bytes(published_files[name]):
             same = False
             lines.append(f"differ: {VERDICTS}/{name} is not byte-identical to the published copy")
     fresh_manifest, fresh_machine, _ = _manifest_without_machine(fresh / MANIFEST)
