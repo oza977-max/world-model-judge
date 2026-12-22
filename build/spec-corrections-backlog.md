@@ -1566,3 +1566,37 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
 8. **Spec text to correct at the review.** `specs/implementation-guide.md` and older handovers still name the skeleton's output `out/wmj-skeleton/0.json`; it is now `out-skeleton/0.json` (item 6). Reporting §3's "byte-compares `run-manifest.json`" should read as item 4 describes.
 
 *Where recorded:* `build/prompts/P6-C01b.md`, `build/handovers/P6-C01b.md`.
+
+### A46 — Phase 6 wiring audit (P6-C01a and P6-C01b): passed; rows to correct and add (2026-12-22)
+
+**In plain words:** at the end of each phase the wiring table in the implementation guide is checked against the code. The test is that the real command actually imports and calls each module, not that a chunk says it does. Phase 6's seams are all in place, and every module in the code is reached from `python -m wmj`, except two that are meant to run only at pre-registration time. Some rows of the table name the wrong file or are missing; the table is a reviewed spec, so the corrections are listed here for the design review.
+
+1. **Verified by grep (41 checks, script kept in the session record; all pass):**
+   - **`wmj run` and `wmj verify`** (harness.cli → `harness.run`):
+     - `run.judged_run` and `run.verify` are called from the CLI, and `list-models` calls `trials.roster`;
+     - `judged_run` calls `certify_prereg`, `check_out_dir`, `trials.run_trials` (with `check_model_entry` as `admit`), `write_run`, `runtime_fingerprint` and `canonical_serialize`.
+   - **`harness.trials`**:
+     - discovery through `pkgutil.iter_modules(wmj.models.__path__)` and `registry.all_models()`;
+     - `lv.WORLD` and `pendulum.WORLD`;
+     - `build_divergence_artefact`, `sample_region_starts`, `label_trial`, `check_action_response`, `seeded_kick_sequences` (which calls `worlds.actions.kick_sequence`);
+     - `build_training_data`, `assert_eval_starts_disjoint` (×2), `build_climatology_table`, `measure_invariant_bins`, `judge_tables`;
+     - `World.transition_batch` and `Model.predict_batch`;
+     - every judge block (`compute_skill`, `compute_error_vs_horizon`, `compute_calibration`, `compute_sharpness`, `compute_exceptions_and_trials`, `compute_climatology`, `compute_trust_horizons`) and `assemble_verdict`.
+   - **`models.fixtures`** reaches the run through discovery, like every model.
+2. **Inverse audit, every built module reached.** A static walk of the import graph from `wmj.__main__`, plus the models package that discovery imports, reaches 61 of the 63 modules under `src/wmj`. A dynamic check agrees: `cli.main(["list-models"])` loads 60, the entry file itself being the one not loaded that way. The two not reached are build-time tools by design and should be listed as such (the project has no `.module-allowlist`; this entry is that record):
+   - `harness.derive_thresholds`: run once, by hand (`python -m wmj.harness.derive_thresholds`), at pre-registration, to write `prereg/thresholds.json`. The run reads the frozen file, never this module.
+   - `harness.sufficiency`: the pre-registered training-size test (D18), run before the freeze.
+3. **Rows to correct:**
+   - "`harness.check_prereg`": the module is `harness/prereg.py`. `wmj run` uses its two stages, `certify_prereg` and `check_model_entry` (A45 item 2), not `check_prereg` itself.
+   - "`wmj.models.registry` … `tests/gates/test_registry_isolation.py`": the test is `tests/unit/harness/test_roster.py` (TC-MU9-01/02), with TC-MU9-03 in `test_run_command.py`. Discovery lives in `harness.trials` (D7, A42 item 1).
+   - "`wmj run` … wiring chunk P6-C01": it was built as P6-C01a (the loop) and P6-C01b (the commands).
+4. **Rows to add:**
+   - `harness.run` (producer), consumed by `harness.cli` (`run`, `verify`), P6-C01b;
+   - `reporting.writer.check_out_dir`, consumed by `harness.run` before the run, P6-C01b;
+   - `harness.training`, `harness.kicks`, `harness.climatology`, `harness.regions`, `harness.action_response`, consumed by `harness.trials`, P6-C01a;
+   - `harness.fingerprint`, consumed by `harness.run`, P6-C01b.
+
+   These join the rows already owed from earlier phases (A27, A38, A40).
+5. **The module-audit script** (`gvm-build/scripts/_module_audit.py`) looks for `scripts/_shared/*.py`, which this project does not have. As at Phases 3–5, it does not apply. The import-graph walk above is a stronger form of the same check.
+
+*Where recorded:* `REMEMBER.md` §3 (Phase 6 line).
