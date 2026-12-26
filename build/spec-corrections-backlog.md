@@ -1710,7 +1710,13 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
    - It is rewritten for today: built and not yet run; the two commands; why both refuse before the freeze and the publication; what a person needs; reproducibility, exactly; confidentiality and the run-before-push habit.
    - `wmj run` and `wmj verify` now print "startup checks passed — …", naming the terms the scan used, before any later refusal. So the habit has a visible signal today.
    - Its claims are pinned by tests that read the README and parse every command it gives.
-8. **Not handled, disclosed here** (none occurs in today's documents unless noted):
+8. **Changes from review pass 2:**
+   - A Markdown file that is not UTF-8, or a table row that fits no reading, is refused naming the file. `--write` and `--check` refuse in words on a file they cannot read.
+   - The staged check refuses while the generator (`docs.py`, `docs_style.css`) has unstaged changes, because the pages must be checked with the generator being committed. An untracked draft in `specs/` does not block a commit.
+   - A fence line with words after its language is still a fence.
+   - The README's command table says the run manifest is compared with its machine description aside.
+   - The "startup checks passed" line is tested through the command entry point.
+9. **Not handled, disclosed here** (none occurs in today's documents unless noted):
    - backslash escapes other than `\|` show their backslash; `__init__` outside code becomes emphasis;
    - URLs with parentheses are cut short, and `javascript:` links are not refused;
    - fences inside numbered list items, four-backtick and `~~~` fences;

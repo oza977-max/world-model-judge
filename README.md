@@ -75,7 +75,7 @@ judged here are deliberately trivial, because the judging is the scarce thing.
 | Command | What it does |
 |---|---|
 | `python -m wmj run` | Judges every model on both worlds and writes `out/`: charts, verdict files, a run manifest and `results.html`. |
-| `python -m wmj verify` | The sceptic's command. Runs everything again in a temporary folder and compares the verdict files and the run manifest, byte for byte, with the published copies in `published/`, naming every difference. |
+| `python -m wmj verify` | The sceptic's command. Runs everything again in a temporary folder and compares the verdict files and the run manifest (its machine description aside), byte for byte, with the published copies in `published/`, naming every difference. |
 
 `python -m wmj list-models` prints the models the run would judge.
 

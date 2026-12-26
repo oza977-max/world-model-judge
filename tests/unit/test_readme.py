@@ -20,8 +20,8 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
     ("| `python -m wmj run` | Judges every model on both worlds and writes `out/`: charts, verdict files, a run "
      "manifest and `results.html`. |"),
     ("| `python -m wmj verify` | The sceptic's command. Runs everything again in a temporary folder and compares "
-     "the verdict files and the run manifest, byte for byte, with the published copies in `published/`, naming "
-     "every difference. |"),
+     "the verdict files and the run manifest (its machine description aside), byte for byte, with the published "
+     "copies in `published/`, naming every difference. |"),
     "They count only once they are frozen, by committing the file `prereg/FREEZE`.",
     "Until then it refuses, so the two real models cannot be\nmeasured early",
     "`wmj verify` refuses too, until a real run has been published in `published/`.",

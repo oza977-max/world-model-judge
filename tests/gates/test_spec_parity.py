@@ -129,3 +129,23 @@ def test_a_page_with_different_line_endings_is_not_the_same_page(tmp_path):
 @pytest.mark.parametrize("hook", ["pre-commit", "pre-merge-commit"])
 def test_both_commit_hooks_run_the_staged_page_check(hook):
     assert "-m wmj.harness.docs --check --staged" in (ROOT / ".githooks" / hook).read_text(encoding="utf-8")
+
+
+def test_an_untracked_draft_does_not_block_an_unrelated_commit(tmp_path):
+    repo, _git = _docs_repo(tmp_path)
+    (repo / "specs" / "draft.md").write_text("# Draft, never added\n")  # no page, not tracked
+    assert docs.stale_pages(repo, staged=True) == []
+    assert docs.stale_pages(repo) == ["specs/draft.html (missing)"]  # the working-tree check does see it
+
+
+def test_an_unstaged_generator_change_stops_the_staged_check(tmp_path):
+    from tests.unit.harness.test_confidentiality import _git, _repo
+
+    repo = _repo(tmp_path, {"specs/note.md": "# Note\n", "src/wmj/harness/docs.py": "# generator\n",
+                            "src/wmj/harness/docs_style.css": "body {}\n"})
+    (repo / "specs" / "note.html").write_text(docs.render_page(repo / "specs" / "note.md", repo), encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "x")
+    (repo / "src" / "wmj" / "harness" / "docs_style.css").write_text("body { color: red }\n")  # not staged
+    with pytest.raises(docs.DocsError, match="unstaged changes"):
+        docs.stale_pages(repo, staged=True)

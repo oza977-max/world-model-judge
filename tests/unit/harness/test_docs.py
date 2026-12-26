@@ -120,3 +120,45 @@ def test_bold_inside_bold_nests():
 def test_emphasis_inside_a_word_works_and_multiplication_is_left_alone():
     assert body("*un*rewritten") == "<p><em>un</em>rewritten</p>"
     assert body("2 * 3 * 4") == "<p>2 * 3 * 4</p>"
+
+
+# ---- review of P6-C02b, pass 2 ----------------------------------------------------------------------------------
+
+
+def test_a_table_written_without_spaces_around_its_walls_still_renders():
+    assert body("|a|b|\n|---|---|\n|1|2|").count("<td>") == 2  # the every-bar reading, when spaced bars do not fit
+
+
+def test_emphasis_inside_a_word_in_the_middle_of_a_line():
+    assert body("an *un*rewritten note") == "<p>an <em>un</em>rewritten note</p>"
+
+
+def test_a_fence_with_a_title_after_its_language_is_still_a_fence():
+    assert body('```python title="x"\ncode\n```\n\nafter') == (
+        '<pre><code class="language-python">code\n</code></pre>\n<p>after</p>')
+
+
+def test_a_markdown_file_that_is_not_utf8_is_refused_by_name(tmp_path):
+    (tmp_path / "specs").mkdir()
+    bad = tmp_path / "specs" / "x.md"
+    bad.write_bytes(b"caf\xe9\n")
+    with pytest.raises(docs.DocsError, match="specs/x.md is not UTF-8"):
+        docs.render_page(bad, tmp_path)
+
+
+def test_a_table_refusal_names_the_file(tmp_path):
+    (tmp_path / "specs").mkdir()
+    md = tmp_path / "specs" / "y.md"
+    md.write_text("| a | b |\n|---|---|\n| 1 | 2 | 3 | 4 |\n")
+    with pytest.raises(docs.DocsError, match="specs/y.md: a table row"):
+        docs.render_page(md, tmp_path)
+
+
+def test_the_command_refuses_in_words_on_a_file_it_cannot_read(tmp_path, monkeypatch, capsys):
+    from tests.unit.harness.test_confidentiality import _repo
+
+    repo = _repo(tmp_path, {"specs/x.md": "ok\n"})
+    (repo / "specs" / "x.md").write_bytes(b"caf\xe9\n")
+    monkeypatch.chdir(repo)
+    assert docs.main(["--write"]) == 1
+    assert "docs: refused — specs/x.md is not UTF-8" in capsys.readouterr().err

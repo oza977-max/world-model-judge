@@ -34,9 +34,10 @@ from pathlib import Path
 
 DOC_FOLDERS = ("requirements", "specs")  # every Markdown file here must have its page beside it
 THIS_MODULE = Path("src/wmj/harness/docs.py")  # a repository holding the generator must hold the documents too
+GENERATOR = ("src/wmj/harness/docs.py", "src/wmj/harness/docs_style.css")
 STYLE = (Path(__file__).with_name("docs_style.css")).read_text(encoding="utf-8")
 
-FENCE = re.compile(r"^```\s*([\w+-]*)\s*$")
+FENCE = re.compile(r"^```\s*([\w+-]*)[^`]*$")  # ```python, or ```python title="x": the first word names it
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 RULE = re.compile(r"^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$")
 ALIGN_ROW = re.compile(r"^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
@@ -267,13 +268,19 @@ def render_page(md_path: Path, root: Path, data: bytes | None = None) -> str:
 
     `data` is the Markdown's bytes when they come from somewhere other than the file (the commit being made)."""
     data = md_path.read_bytes() if data is None else data
-    markdown = data.decode("utf-8")
+    source = md_path.relative_to(root).as_posix()
+    try:
+        markdown = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise DocsError(f"{source} is not UTF-8 text ({error.reason} at byte {error.start}); save it as UTF-8") from error
     renderer = _Renderer()
-    body = "\n".join(renderer.blocks(markdown.replace("\r\n", "\n").split("\n")))
+    try:
+        body = "\n".join(renderer.blocks(markdown.replace("\r\n", "\n").split("\n")))
+    except DocsError as error:
+        raise DocsError(f"{source}: {error}") from error
     title_match = next((HEADING.match(line) for line in markdown.split("\n") if HEADING.match(line)), None)
     title = TAG.sub("", inline(title_match.group(2))) if title_match else md_path.stem
     toc = "\n".join(f'<li><a href="#{anchor}">{text}</a></li>' for anchor, text in renderer.toc)
-    source = md_path.relative_to(root).as_posix()
     return "\n".join([
         "<!DOCTYPE html>",
         f"<!-- generated-from: {source} sha256:{hashlib.sha256(data).hexdigest()} -->",
@@ -327,6 +334,12 @@ def stale_pages(root: Path, staged: bool = False) -> list[str]:
     elsewhere does not block an unrelated commit."""
     root = Path(root)
     names = None
+    if staged and (root / THIS_MODULE).is_file():  # the pages must be checked with the generator being committed
+        unstaged = subprocess.run(["git", "-C", str(root), "diff", "--quiet", "--", *GENERATOR], check=False)
+        if unstaged.returncode != 0:
+            raise DocsError("the page generator (docs.py or docs_style.css) has unstaged changes, so the pages "
+                            "cannot be checked as they will be committed: stage the generator with its pages, "
+                            "or set the change aside")
     if staged:
         listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", *DOC_FOLDERS], capture_output=True,
                                 check=False)
@@ -390,7 +403,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             print(f"docs: all {len(doc_pairs(root))} pages match their Markdown", file=sys.stderr)
             return 0
-    except DocsError as error:
+    except (DocsError, OSError) as error:  # OSError: a page path that is a folder, an unreadable file
         print(f"docs: refused — {error}", file=sys.stderr)
         return 1
     print("usage: python -m wmj.harness.docs --check [--staged] | --write", file=sys.stderr)

@@ -16,6 +16,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from wmj.harness.cli import main
 
 
@@ -88,3 +90,38 @@ def test_adr002_rule1_main_refuses_when_the_thread_guard_is_not_satisfied(monkey
     monkeypatch.setenv(THREAD_ENV_VARS[0], "4")
     with pytest.raises(ThreadGuardError):
         main(["run", "--skeleton"])
+
+
+
+@pytest.mark.parametrize("command", ["run", "verify"])
+def test_run_and_verify_say_the_startup_checks_passed_before_a_later_refusal(command, monkeypatch, capsys):
+    """The README tells the reader to look for this line before every push (P6-C02b review)."""
+    from wmj.harness import run
+
+    monkeypatch.setattr(run, "startup_gates", lambda repo: ())
+    monkeypatch.setattr(run, "scan_coverage", lambda repo: "the confidentiality scan used 2 private term(s)")
+
+    def refuse(*_args, **_kwargs):
+        raise run.RunCommandError("nothing to do yet")
+
+    monkeypatch.setattr(run, "judged_run", refuse)
+    monkeypatch.setattr(run, "verify", refuse)
+    assert main([command]) == 1
+    out, err = capsys.readouterr()
+    assert out == f"wmj {command}: startup checks passed — the confidentiality scan used 2 private term(s)\n"
+    assert err.startswith(f"wmj {command}: refused — nothing to do yet")
+
+
+@pytest.mark.parametrize("command", ["run", "verify"])
+def test_a_startup_failure_is_reported_and_nothing_after_it_runs(command, monkeypatch, capsys):
+    from wmj.harness import run
+
+    def fail(repo):
+        raise run.RunCommandError("startup checks failed:\n* something")
+
+    monkeypatch.setattr(run, "startup_gates", fail)
+    monkeypatch.setattr(run, "judged_run", lambda *a, **k: pytest.fail("ran after a failed startup check"))
+    monkeypatch.setattr(run, "verify", lambda *a, **k: pytest.fail("ran after a failed startup check"))
+    assert main([command]) == 1
+    out, err = capsys.readouterr()
+    assert "startup checks passed" not in out and "refused — startup checks failed" in err
