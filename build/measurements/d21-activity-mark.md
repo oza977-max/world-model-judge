@@ -52,6 +52,54 @@ cannot have been chosen to fit the numbers. No model is involved at any point.
    movement check cannot tell that bad forecast from the truth, and the mark is not changed to make
    it work.
 
-## Results
+## Results (measured 2026-12-26, after the recipe above was committed in 19e1f74)
 
-*Not yet measured. This section is filled in by P6-C02c stage D, in a later commit than the recipe.*
+Run: `PYTHONPATH=src:. OMP_NUM_THREADS=1 python build/measurements/d21-activity-reproduce.py` (189 s wall
+clock on the build machine). On the first trial set (run seed 101) the script checks that its activity
+equals, to the bit, the `agreement_activity` that the judge's own `compute_climatology` gives for the same
+truth and forecast (0.9999492109543527 from both), and that the judge finds the same switch step. It also
+checks the frozen forecast's score the same way, and that the energy-inflated path has exactly +10% of |E|
+in every window state it changes. All 50,400 window states of that set had kinetic energy to scale, so none
+was left as it was.
+
+**Cells (recipe step 1, re-derived, not assumed).** The divergence curves at run seed 20260825, with the
+step-1 kick rule in place, give a switch step in exactly one cell: pendulum, `out-near-inverted`,
+`dp-control`, switch step **4,750**, window **4,750–5,000**. That is the same cell as on 2026-10-22. No
+other (world, region, task) has a switch step, including both tasks in `out-large-action`, whose curves
+the step-1 kick changed. Predator–prey has no cell, so its mark is **1.0, inert**: the judge never reads
+it.
+
+**The honest forecast (perfect dynamics from a start 1e-6 away, the same kicks), 100 scores** (100 trial
+sets × 200 trials, run seeds 101–200):
+
+| | min | 5th percentile | median | 95th percentile | max |
+|---|---|---|---|---|---|
+| honest forecast | 0.99884 | 0.99938 | 1.00000 | 1.00115 | 1.00151 |
+
+The smallest score is 0.9988433757 (set 127).
+
+**The mark, by the pinned rule (recipe step 5):** 0.90 × 0.9988434 = 0.8989590, rounded **down** to two
+decimals = **0.89**. So `activity_threshold` is `{"lv": 1.0, "pendulum": 0.89}`.
+
+**The bad-forecast check (recipe step 6), on the same 100 sets, never used to move the mark:**
+
+| bad forecast | min | median | max | below 0.89 (fails)? |
+|---|---|---|---|---|
+| (a) frozen at the start state | 0.000 | 0.000 | 0.000 | always (100 of 100) |
+| (b) true path, energy +10% (checked: exactly +10% of \|E\|) | 1.012 | 1.016 | 1.019 | never (0 of 100) |
+
+**In plain words — what this shows:**
+- The mark does what it was asked to. An honest forecast, one with exact dynamics that has drifted off the
+  true path, moves almost exactly as much as the truth does (0.9988 to 1.0015 of it). So a mark of 0.89 never
+  fails it.
+- A forecast that has frozen scores exactly 0 and fails every time. That is the failure this check was added
+  to catch (owner decision D21).
+- A forecast with 10% too much energy moves about 1.5% *more* than the truth, so it passes. **The movement
+  check cannot tell a 10% energy error from the truth.** The judge's own disclosure already says this
+  (JU-10, ADR-J7 sentence 10: the test catches freezing, but still not a 10% energy error). Following the
+  recipe, the mark was not changed to make it work.
+- One thing to note honestly. In the window, the honest twin is only just past the task's tolerance from
+  the truth: the switch step is where the *median* separation first passes 0.05. So it still moves nearly in
+  step with the truth, which is why its scores sit so close to 1. The reviewers' figures of 0.96–1.05 (A49
+  item 6) came from a different construction, so the two ranges are not the same measurement. This is the
+  recipe as committed; the recipe was not changed.
