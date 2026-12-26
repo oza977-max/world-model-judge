@@ -263,10 +263,13 @@ def compare_runs(fresh: Path, published: Path) -> VerifyReport:
     return VerifyReport(same, tuple(lines))
 
 
-def verify(repo: Path, *, now: int | None = None) -> VerifyReport:
-    """`wmj verify`: run again into a temporary folder and compare with `published/`."""
+def verify(repo: Path, *, now: int | None = None, gated: bool = False) -> VerifyReport:
+    """`wmj verify`: run again into a temporary folder and compare with `published/`.
+
+    `gated=True` says the caller has just run `startup_gates` (the CLI does, to report them), so not again."""
     repo = Path(repo)
-    startup_gates(repo)
+    if not gated:
+        startup_gates(repo)
     published = _published(repo)
     scratch = Path(tempfile.mkdtemp(prefix="wmj-verify-"))
     try:

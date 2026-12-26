@@ -17,27 +17,50 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
 
 
 @pytest.mark.parametrize("claim", [
-    "`python -m wmj run`", "`python -m wmj verify`", "`python -m wmj list-models`",
+    ("| `python -m wmj run` | Judges every model on both worlds and writes `out/`: charts, verdict files, a run "
+     "manifest and `results.html`. |"),
+    ("| `python -m wmj verify` | The sceptic's command. Runs everything again in a temporary folder and compares "
+     "the verdict files and the run manifest, byte for byte, with the published copies in `published/`, naming "
+     "every difference. |"),
+    "They count only once they are frozen, by committing the file `prereg/FREEZE`.",
+    "Until then it refuses, so the two real models cannot be\nmeasured early",
+    "`wmj verify` refuses too, until a real run has been published in `published/`.",
     "A shallow or partial clone\n  is refused",
     "`git config core.hooksPath .githooks`",
     "`WMJ_CONFIDENTIALITY_TERMS`, on one line separated by semicolons",
     "**PNG images are excluded**",
     "The SVG charts are byte-identical",
-    "**Habit: run `python -m wmj verify` (or `run`) before every push.**",
+    "**Habit: run `python -m wmj verify` (or `run`) before every push,** and read its first line.",
+    "but then only the generic patterns are searched, and the line says so.",
     "No\n> verdict has been published, so nothing here is a result yet.",
-    "Until then it refuses, so the two real models cannot be measured early",
 ])
 def test_the_readme_says_it(claim):
     assert claim in README
 
 
-def test_every_command_the_readme_names_is_one_the_cli_has():
+def test_every_wmj_command_the_readme_gives_is_one_the_cli_accepts():
+    import re
+
+    commands = re.findall(r"python -m wmj ([a-z-]+(?: --[a-z-]+)*)", README)
+    assert {"run", "verify", "list-models"} <= set(commands)
     parser = cli._build_parser()
-    commands = set(parser._subparsers._group_actions[0].choices)
-    assert {"run", "verify", "list-models"} <= commands
+    for command in commands:
+        parser.parse_args(command.split())  # an unknown command or option exits: the test fails
 
 
-def test_the_readme_names_the_parity_generator_the_code_has():
-    from wmj.harness import docs
+def test_every_module_command_the_readme_gives_exists_with_its_options():
+    import importlib
+    import re
 
-    assert "`python -m wmj.harness.docs --write`" in README and callable(docs.main)
+    for module, options in re.findall(r"python -m (wmj\.[a-z_.]+) ?((?:--[a-z-]+ ?)*)", README):
+        importlib.import_module(module)
+        if module == "wmj.harness.docs":
+            assert options.split() in (["--write"], ["--check"], ["--check", "--staged"])
+
+
+def test_the_startup_line_the_readme_quotes_is_what_the_commands_print(monkeypatch, tmp_path):
+    from wmj.harness import confidentiality, run
+
+    monkeypatch.setenv(confidentiality.TERMS_ENV, "qwvmplxt;jorplzz")
+    assert run.scan_coverage(tmp_path) == "the confidentiality scan used 2 private term(s) and the generic patterns"
+    assert "startup checks passed — the confidentiality scan used N\n  private term(s) and the generic patterns" in README

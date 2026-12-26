@@ -28,10 +28,12 @@ from __future__ import annotations
 import hashlib
 import html
 import re
+import subprocess
 import sys
 from pathlib import Path
 
-DOC_FOLDERS = ("requirements", "specs")
+DOC_FOLDERS = ("requirements", "specs")  # every Markdown file here must have its page beside it
+THIS_MODULE = Path("src/wmj/harness/docs.py")  # a repository holding the generator must hold the documents too
 STYLE = (Path(__file__).with_name("docs_style.css")).read_text(encoding="utf-8")
 
 FENCE = re.compile(r"^```\s*([\w+-]*)\s*$")
@@ -41,8 +43,7 @@ ALIGN_ROW = re.compile(r"^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
 ITEM = re.compile(r"^(\s*)([-*+]|\d+\.)\s+(.*)$")
 CODE_SPAN = re.compile(r"(`+)(.+?)\1")
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
-BOLD = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*")
-ITALIC_STAR = re.compile(r"(?<![*\w])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![*\w])")
+ITALIC_STAR = re.compile(r"(?<!\*)\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?!\*)")  # "*un*rewritten" works too
 ITALIC_UNDERSCORE = re.compile(r"(?<![\w])_(?=\S)(.+?)(?<=\S)_(?![\w])")
 TAG = re.compile(r"<[^>]*>")
 
@@ -57,36 +58,85 @@ def inline(text: str) -> str:
 
     out = html.escape(CODE_SPAN.sub(keep, text), quote=True)
     out = LINK.sub(lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>', out)
-    out = BOLD.sub(r"<strong>\1</strong>", out)
+    out = _strong(out)
     out = ITALIC_STAR.sub(r"<em>\1</em>", out)
     out = ITALIC_UNDERSCORE.sub(r"<em>\1</em>", out)
     return re.sub(r"\x00(\d+)\x00", lambda m: f"<code>{html.escape(codes[int(m.group(1))], quote=True)}</code>", out)
 
 
-def split_cells(row: str) -> list[str]:
-    """A table row's cells: split on `|`, but not inside a code span (a cell may hold `x|y`)."""
+class DocsError(Exception):
+    """A page cannot be made faithfully from its Markdown; nothing is written."""
+
+
+def _pipes(row: str) -> list[int]:
+    """Positions of the `|` characters that could separate cells: not escaped (`\\|`), not inside a code span."""
+    positions, i, ticks = [], 0, 0
+    while i < len(row):
+        if row[i] == "\\" and i + 1 < len(row):
+            i += 2
+            continue
+        if row[i] == "`":
+            run = len(row[i:]) - len(row[i:].lstrip("`"))
+            ticks = 0 if ticks == run else (run if ticks == 0 else ticks)
+            i += run
+            continue
+        if row[i] == "|" and ticks == 0:
+            positions.append(i)
+        i += 1
+    return positions
+
+
+def _cut(row: str, at: list[int]) -> list[str]:
+    cells, start = [], 0
+    for position in at:
+        cells.append(row[start:position])
+        start = position + 1
+    cells.append(row[start:])
+    return [cell.strip().replace("\\|", "|") for cell in cells]
+
+
+def _strong(text: str) -> str:
+    """`**…**` as bold, nested pairs included: `**a **b** c**`. A `**` opens before a non-space and closes after
+    one; each closer pairs with the nearest open one. A `**` that pairs with nothing stays as it is."""
+    marks = [m.start() for m in re.finditer(r"\*\*", text)]
+    pairs, stack = {}, []
+    for position in marks:
+        before = text[position - 1] if position else " "
+        after = text[position + 2] if position + 2 < len(text) else " "
+        if not before.isspace() and stack:
+            pairs[stack.pop()] = position
+        elif not after.isspace():
+            stack.append(position)
+    if not pairs:
+        return text
+    tags = {opening: "<strong>" for opening in pairs} | {closing: "</strong>" for closing in pairs.values()}
+    out, last = [], 0
+    for position in sorted(tags):
+        out += [text[last:position], tags[position]]
+        last = position + 2
+    return "".join(out) + text[last:]
+
+
+def split_cells(row: str, expected: int | None = None) -> list[str]:
+    """A table row's cells.
+
+    A cell wall is a `|` with a space (or the row's edge) on each side, which is how every table here is written;
+    a bare `|` inside a cell, such as the bars of `|θ₁|`, is text. If that does not give the number of cells the
+    header has, every `|` is a wall. `\\|` is always a literal bar, and a code span may hold `x|y`. When neither
+    reading fits the header, the page is not made: a guessed table could misstate a specification."""
     row = row.strip()
     row = row.removeprefix("|")
     if row.endswith("|") and not row.endswith("\\|"):
         row = row[:-1]
-    cells, current, ticks = [], [], 0
-    i = 0
-    while i < len(row):
-        char = row[i]
-        if char == "`":
-            run = len(row[i:]) - len(row[i:].lstrip("`"))
-            ticks = 0 if ticks == run else (run if ticks == 0 else ticks)
-            current.append(row[i:i + run])
-            i += run
-            continue
-        if char == "|" and ticks == 0:
-            cells.append("".join(current).strip())
-            current = []
-        else:
-            current.append(char)
-        i += 1
-    cells.append("".join(current).strip())
-    return cells
+    candidates = _pipes(row)
+    spaced = [p for p in candidates if (p == 0 or row[p - 1].isspace()) and (p + 1 == len(row) or row[p + 1].isspace())]
+    readings = [_cut(row, spaced), _cut(row, candidates)]
+    if expected is None:
+        return readings[0]
+    for cells in readings:
+        if len(cells) == expected:
+            return cells
+    raise DocsError(f"a table row has {len(readings[0])} cells where its header has {expected}: {row[:120]!r}")
 
 
 def _slug(text: str, used: dict[str, int]) -> str:
@@ -133,10 +183,11 @@ class _Renderer:
                 out.append("<hr>")
                 i += 1
             elif line.startswith("|") and i + 1 < len(lines) and ALIGN_ROW.match(lines[i + 1]):
-                head = split_cells(line)
+                columns = len(_cut(lines[i + 1].strip().strip("|"), _pipes(lines[i + 1].strip().strip("|"))))
+                head = split_cells(line, columns)
                 rows, end = [], i + 2
                 while end < len(lines) and lines[end].lstrip().startswith("|"):
-                    rows.append(split_cells(lines[end]))
+                    rows.append(split_cells(lines[end], columns))
                     end += 1
                 table = ["<table>", "<thead>", "<tr>" + "".join(f"<th>{inline(c)}</th>" for c in head) + "</tr>",
                          "</thead>", "<tbody>"]
@@ -180,6 +231,10 @@ class _Renderer:
                         body.append("")
                         i += 1
                         continue
+                    sibling = ITEM.match(ahead)  # a blank line, then the next item of this same list: it goes on
+                    if sibling and len(sibling.group(1)) == indent and sibling.group(2)[0].isdigit() == ordered:
+                        i += 1
+                        continue
                     break
                 if len(nxt) - len(nxt.lstrip()) <= indent:
                     break
@@ -187,7 +242,9 @@ class _Renderer:
                 i += 1
             items.append(self.item(body))
         tag = "ol" if ordered else "ul"
-        return f"<{tag}>\n" + "\n".join(items) + f"\n</{tag}>", i
+        number = int(first.group(2)[:-1]) if ordered else 1
+        opening = f'<ol start="{number}">' if ordered and number != 1 else f"<{tag}>"  # "3." and "4." stay 3 and 4
+        return opening + "\n" + "\n".join(items) + f"\n</{tag}>", i
 
     def item(self, body: list[str]) -> str:
         """One list item: its first lines as text, then anything after (a nested list, a paragraph) as blocks."""
@@ -205,9 +262,11 @@ def render_body(markdown: str) -> str:
     return "\n".join(_Renderer().blocks(markdown.replace("\r\n", "\n").split("\n")))
 
 
-def render_page(md_path: Path, root: Path) -> str:
-    """The whole published page for one Markdown file, stamped with the SHA-256 of its exact bytes."""
-    data = md_path.read_bytes()
+def render_page(md_path: Path, root: Path, data: bytes | None = None) -> str:
+    """The whole published page for one Markdown file, stamped with the SHA-256 of its exact bytes.
+
+    `data` is the Markdown's bytes when they come from somewhere other than the file (the commit being made)."""
+    data = md_path.read_bytes() if data is None else data
     markdown = data.decode("utf-8")
     renderer = _Renderer()
     body = "\n".join(renderer.blocks(markdown.replace("\r\n", "\n").split("\n")))
@@ -242,23 +301,61 @@ def render_page(md_path: Path, root: Path) -> str:
     ])
 
 
-def doc_pairs(root: Path) -> list[tuple[Path, Path]]:
-    """Every Markdown file in the document folders that has an HTML twin, in a fixed order."""
-    pairs = []
-    for folder in DOC_FOLDERS:
-        for md in sorted((Path(root) / folder).glob("*.md")):
-            if md.with_suffix(".html").exists():
-                pairs.append((md, md.with_suffix(".html")))
-    return pairs
+def doc_pairs(root: Path, names: list[str] | None = None) -> list[tuple[Path, Path]]:
+    """Every Markdown file in the document folders, each with the page that must stand beside it.
+
+    `names` are the files to consider (paths relative to `root`); by default, those in the working tree. A page
+    whose Markdown is gone is not listed: removing a specification removes both files."""
+    root = Path(root)
+    if names is None:
+        names = [p.relative_to(root).as_posix() for folder in DOC_FOLDERS for p in (root / folder).glob("*")]
+    mds = sorted(n for n in names if n.endswith(".md") and n.split("/")[0] in DOC_FOLDERS and n.count("/") == 1)
+    return [(root / md, (root / md).with_suffix(".html")) for md in mds]
 
 
-def stale_pages(root: Path) -> list[str]:
-    """The pages that are not exactly what their Markdown makes, as paths relative to `root`."""
+def _staged(root: Path, relpath: str) -> bytes | None:
+    """A file's bytes as staged for the commit being made, or None if it is not in the index."""
+    result = subprocess.run(["git", "-C", str(root), "show", f":{relpath}"], capture_output=True, check=False)
+    return result.stdout if result.returncode == 0 else None
+
+
+def stale_pages(root: Path, staged: bool = False) -> list[str]:
+    """The pages that are missing or not exactly what their Markdown makes, as paths relative to `root`.
+
+    With `staged`, both files are read as they are staged for the commit being made, so a Markdown change
+    committed without its page (or a page committed without its Markdown) is caught, and an unstaged edit
+    elsewhere does not block an unrelated commit."""
+    root = Path(root)
+    names = None
+    if staged:
+        listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", *DOC_FOLDERS], capture_output=True,
+                                check=False)
+        names = [n.decode("utf-8") for n in listed.stdout.split(b"\0") if n]
+    pairs = doc_pairs(root, names)
+    if not pairs and (root / THIS_MODULE).is_file():  # in this project, finding nothing to check is a fault
+        raise DocsError(f"no Markdown found in {', '.join(DOC_FOLDERS)}: nothing was checked, so nothing is passed")
     stale = []
-    for md, page in doc_pairs(root):
-        if page.read_text(encoding="utf-8") != render_page(md, Path(root)):
-            stale.append(page.relative_to(root).as_posix())
+    for md, page in pairs:
+        md_rel, page_rel = md.relative_to(root).as_posix(), page.relative_to(root).as_posix()
+        if staged:
+            md_bytes, page_bytes = _staged(root, md_rel), _staged(root, page_rel)
+        else:
+            md_bytes = md.read_bytes() if md.is_file() else None
+            page_bytes = page.read_bytes() if page.is_file() else None
+        if md_bytes is None or page_bytes is None:
+            stale.append(f"{page_rel} (missing{' from the commit' if staged else ''})")
+        elif page_bytes != render_page(md, root, md_bytes).encode("utf-8"):
+            stale.append(page_rel)
     return stale
+
+
+def repository_root(start: Path) -> Path:
+    """The top folder of the git repository holding `start` (the check works from any folder inside it)."""
+    result = subprocess.run(["git", "-C", str(start), "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                            check=False)
+    if result.returncode != 0:
+        raise DocsError(f"{start} is not inside a git repository: {result.stderr.strip()}")
+    return Path(result.stdout.strip())
 
 
 def visible_text(page: str) -> str:
@@ -275,20 +372,28 @@ def plain_words(markdown: str) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    root = Path.cwd()
-    if args == ["--write"]:
-        for md, page in doc_pairs(root):
-            page.write_text(render_page(md, root), encoding="utf-8")
-        print(f"docs: wrote {len(doc_pairs(root))} pages")
-        return 0
-    if args == ["--check"]:
-        stale = stale_pages(root)
-        if stale:
-            print("docs: refused — these pages are not exactly what their Markdown makes; run "
-                  f"`python -m wmj.harness.docs --write` and commit them (NF-5): {', '.join(stale)}", file=sys.stderr)
-            return 1
-        return 0
-    print("usage: python -m wmj.harness.docs --check | --write", file=sys.stderr)
+    try:
+        root = repository_root(Path.cwd())
+        if args == ["--write"]:
+            for md, page in doc_pairs(root):
+                if not md.is_file():
+                    raise DocsError(f"{md.relative_to(root).as_posix()} is missing: a pinned page has no Markdown")
+                page.write_bytes(render_page(md, root).encode("utf-8"))  # exact bytes: "\n" line ends everywhere
+            print(f"docs: wrote {len(doc_pairs(root))} pages")
+            return 0
+        if args in (["--check"], ["--check", "--staged"]):
+            stale = stale_pages(root, staged=args == ["--check", "--staged"])
+            if stale:
+                print("docs: refused — these pages are missing or not exactly what their Markdown makes; run "
+                      f"`python -m wmj.harness.docs --write` and commit them with their Markdown (NF-5): "
+                      f"{', '.join(stale)}", file=sys.stderr)
+                return 1
+            print(f"docs: all {len(doc_pairs(root))} pages match their Markdown", file=sys.stderr)
+            return 0
+    except DocsError as error:
+        print(f"docs: refused — {error}", file=sys.stderr)
+        return 1
+    print("usage: python -m wmj.harness.docs --check [--staged] | --write", file=sys.stderr)
     return 2
 
 

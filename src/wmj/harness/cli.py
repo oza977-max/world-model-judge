@@ -87,25 +87,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         write_skeleton_report()
         return 0
 
-    if args.command == "run":
-        try:
-            run.judged_run(Path.cwd(), Path.cwd() / run.OUT_DIR)
+    if args.command in ("run", "verify"):
+        name = f"wmj {args.command}"
+        try:  # the startup checks first, and said out loud when they pass, even if the run then refuses
+            run.startup_gates(Path.cwd())
+            print(f"{name}: startup checks passed — {run.scan_coverage(Path.cwd())}")
+            if args.command == "run":
+                run.judged_run(Path.cwd(), Path.cwd() / run.OUT_DIR, gated=True)
+            else:
+                report = run.verify(Path.cwd(), gated=True)
         except (WmjError, OSError) as error:  # OSError: a disk or permission fault, said in words
-            print(f"wmj run: {_stopped(error)} — {error}", file=sys.stderr)
+            print(f"{name}: {_stopped(error)} — {error}", file=sys.stderr)
             return 1
-        print(f"wmj run: wrote {run.OUT_DIR}/ — open {run.OUT_DIR}/results.html")
-        print(f"wmj run: {run.scan_coverage(Path.cwd())}")
-        return 0
-
-    if args.command == "verify":
-        try:
-            report = run.verify(Path.cwd())
-        except (WmjError, OSError) as error:
-            print(f"wmj verify: {_stopped(error)} — {error}", file=sys.stderr)
-            return 1
+        if args.command == "run":
+            print(f"wmj run: wrote {run.OUT_DIR}/ — open {run.OUT_DIR}/results.html")
+            return 0
         for line in report.lines:
             print(f"wmj verify: {line}")
-        print(f"wmj verify: {run.scan_coverage(Path.cwd())}")
         return 0 if report.identical else 1
 
     if args.command == "list-models":

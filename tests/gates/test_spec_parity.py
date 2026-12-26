@@ -76,3 +76,56 @@ def test_the_pre_commit_hook_refuses_a_markdown_change_without_its_page(tmp_path
     assert result.returncode != 0 and "specs/note.html" in result.stderr
     (repo / "specs" / "note.html").write_text(docs.render_page(repo / "specs" / "note.md", repo), encoding="utf-8")
     assert _commit_with_env(repo, "text and page together", TERM).returncode == 0
+
+
+def _docs_repo(tmp_path):
+    from tests.unit.harness.test_confidentiality import _git, _repo
+
+    repo = _repo(tmp_path, {"specs/note.md": "# Note\n\nfirst\n"})
+    (repo / "specs" / "note.html").write_text(docs.render_page(repo / "specs" / "note.md", repo), encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "page")
+    return repo, _git
+
+
+def test_the_staged_check_catches_markdown_staged_without_its_page(tmp_path):
+    repo, git = _docs_repo(tmp_path)
+    (repo / "specs" / "note.md").write_text("# Note\n\nchanged\n")
+    (repo / "specs" / "note.html").write_text(docs.render_page(repo / "specs" / "note.md", repo), encoding="utf-8")
+    git(repo, "add", "specs/note.md")  # the page was rebuilt but not staged
+    assert docs.stale_pages(repo) == []  # the working tree is consistent
+    assert docs.stale_pages(repo, staged=True) == ["specs/note.html"]  # what is being committed is not
+
+
+def test_an_unstaged_markdown_edit_does_not_block_an_unrelated_commit(tmp_path):
+    repo, _git = _docs_repo(tmp_path)
+    (repo / "specs" / "note.md").write_text("# Note\n\nstill being edited\n")  # not staged
+    assert docs.stale_pages(repo, staged=True) == []
+
+
+def test_a_missing_page_is_refused(tmp_path):
+    repo, git = _docs_repo(tmp_path)
+    git(repo, "rm", "-q", "specs/note.html")
+    assert docs.stale_pages(repo) == ["specs/note.html (missing)"]
+    assert docs.stale_pages(repo, staged=True) == ["specs/note.html (missing from the commit)"]
+
+
+def test_no_markdown_at_all_is_refused_not_passed_in_a_repository_holding_the_generator(tmp_path):
+    from tests.unit.harness.test_confidentiality import _repo
+
+    repo = _repo(tmp_path, {"src/wmj/harness/docs.py": "# the generator\n"})
+    with pytest.raises(docs.DocsError, match="nothing was checked"):
+        docs.stale_pages(repo)
+    assert docs.stale_pages(_repo(tmp_path / "other")) == []  # a repository with no documents has none to check
+
+
+def test_a_page_with_different_line_endings_is_not_the_same_page(tmp_path):
+    repo, _git = _docs_repo(tmp_path)
+    page = repo / "specs" / "note.html"
+    page.write_bytes(page.read_bytes().replace(b"\n", b"\r\n"))
+    assert docs.stale_pages(repo) == ["specs/note.html"]
+
+
+@pytest.mark.parametrize("hook", ["pre-commit", "pre-merge-commit"])
+def test_both_commit_hooks_run_the_staged_page_check(hook):
+    assert "-m wmj.harness.docs --check --staged" in (ROOT / ".githooks" / hook).read_text(encoding="utf-8")

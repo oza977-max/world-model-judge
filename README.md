@@ -84,9 +84,10 @@ judged here are deliberately trivial, because the judging is the scarce thing.
 The recipes, the expected rankings and the pass marks were written down before any result was seen
 (`prereg/`). They count only once they are frozen, by committing the file `prereg/FREEZE`.
 
-`wmj run` checks that first: the freeze exists, nothing in `prereg/` has changed since, and the freeze came
-before the run. Until then it refuses, so the two real models cannot be measured early and the experiment
-cannot be tuned to its result. Even the random seed is fixed in the frozen recipe.
+After its startup checks (below), `wmj run` checks that the freeze exists, that nothing in `prereg/` has changed
+since, and that the freeze came before the run. Until then it refuses, so the two real models cannot be
+measured early and the experiment cannot be tuned to its result. Even the random seed is fixed in the frozen
+recipe. `wmj verify` refuses too, until a real run has been published in `published/`.
 
 ### What you need
 
@@ -119,15 +120,19 @@ appear in it. Two checks guard that:
   search for a private list of forbidden terms, and for internal-network host names. They refuse to run at all
   with no terms configured.
 - **`wmj run` and `wmj verify`** repeat the whole search, history included, every time, even if the hooks were
-  never switched on.
+  never switched on. They say what they searched: "startup checks passed — the confidentiality scan used N
+  private term(s) and the generic patterns". With no terms configured they still run, so that anyone can verify
+  a published run, but then only the generic patterns are searched, and the line says so.
 
 The private terms are never in the repository. Put them in the environment variable
 `WMJ_CONFIDENTIALITY_TERMS`, on one line separated by semicolons, in your private environment settings. Or put
 them in `src/wmj/harness/confidentiality_terms.local.txt`, which git ignores; see
 `confidentiality_terms.example.txt` beside it.
 
-**Habit: run `python -m wmj verify` (or `run`) before every push.** It is the only check that also covers
-commits made without the hooks, such as a web edit or `--no-verify`.
+**Habit: run `python -m wmj verify` (or `run`) before every push,** and read its first line. It is the only check
+that also covers commits made without the hooks, such as a web edit or `--no-verify`. Today both commands then
+refuse for the reasons above; what matters is the first line, "startup checks passed", with the number of
+private terms you expect. A problem found instead reads "refused — startup checks failed" and lists where.
 
 ## Repository
 

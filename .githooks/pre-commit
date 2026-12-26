@@ -7,4 +7,4 @@ PY="${WMJ_PYTHON:-.venv/bin/python}"
 [ -x "$PY" ] || PY=python3
 PYTHONPATH="src${PYTHONPATH:+:$PYTHONPATH}" "$PY" -m wmj.harness.confidentiality pre-commit || exit 1
 # Then: every published spec page must be exactly what its Markdown makes (NF-5, the spec-parity gate).
-PYTHONPATH="src${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m wmj.harness.docs --check
+PYTHONPATH="src${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m wmj.harness.docs --check --staged

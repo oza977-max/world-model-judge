@@ -1679,3 +1679,42 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
    - a comma is not a separator (names may contain one: "Acme, Inc."), so `a,b` is one term; Markdown emphasis or escapes inside a name (`**Zorba** Quix`, `zorba\_quix`) are not removed.
 
 *Where recorded:* `build/prompts/P6-C02a.md`, `build/handovers/P6-C02a.md`, `REMEMBER.md` (§2 and §4).
+
+### A48 — P6-C02b: the spec pages, the dependency gate and the README (2026-12-26)
+
+**In plain words:** three pieces of honesty about the project itself. The published HTML pages of the specifications are now made from their Markdown and fingerprinted. The dependency promise is checked against the real files. The README says only what the code does. Building them needed these decisions; none edits a reviewed spec.
+
+1. **The generator (`wmj.harness.docs`) uses the standard library only.**
+   - It renders exactly the Markdown the documents use, and escapes everything: raw HTML in the Markdown is shown as text.
+   - It stamps each page with `<!-- generated-from: {path}.md sha256:{hash} -->` on the line after the doctype.
+   - The eight hand-made, stale pages (each carried a "this page is stale" banner) were replaced by generated ones.
+   - The page style is the judge spec's former style block, now `docs_style.css`.
+2. **What the check requires.**
+   - Every Markdown file in `specs/` and `requirements/` must have its page beside it, byte for byte what the generator makes. Bytes are compared, so line endings count.
+   - Finding no Markdown at all is refused, not passed.
+   - The check finds the repository root itself. A removed specification removes both files.
+3. **Where the check runs.**
+   - As tests (TC-NF5-02) and as `python -m wmj.harness.docs --check`.
+   - In the `pre-commit` and `pre-merge-commit` hooks, as `--check --staged`, which reads both files as staged for the commit. A Markdown change committed without its page is refused, and an unstaged edit does not block an unrelated commit.
+   - The spec says "pre-commit/CI"; there is no CI here.
+4. **Tables.**
+   - A cell wall is a `|` with a space on each side, as every table here is written. If that does not give the header's number of cells, every `|` is a wall.
+   - `\|` is a literal bar. A row that fits neither reading is refused, never guessed.
+   - **Spec correction for the review:** `specs/worlds.md` line 181 (the `dp-planning` row) has bare bars in `|θ₁|`. The generator renders it correctly by the rule above, but standard Markdown tools split the row. Write it `\|θ₁\|`, or as "the absolute value of θ₁".
+5. **Lost from a hand-made page.** The old `specs/architecture-overview.html` held an inline SVG container diagram that its Markdown does not have; the generated page shows the Markdown's text diagram instead. If the drawing matters, the review should add it to the Markdown as an image file.
+6. **The dependency gate (TC-NF3-01).**
+   - `pyproject.toml` names exactly numpy and matplotlib to run and pytest to test, with no other optional group and no PEP 735 dependency groups.
+   - `requirements.lock` holds exactly those and everything they need on this machine. Environment markers are evaluated with `packaging`, which is itself in the lock, so the lock is both clean and complete.
+   - A required package that is not installed fails loudly.
+7. **The README.**
+   - It is rewritten for today: built and not yet run; the two commands; why both refuse before the freeze and the publication; what a person needs; reproducibility, exactly; confidentiality and the run-before-push habit.
+   - `wmj run` and `wmj verify` now print "startup checks passed — …", naming the terms the scan used, before any later refusal. So the habit has a visible signal today.
+   - Its claims are pinned by tests that read the README and parse every command it gives.
+8. **Not handled, disclosed here** (none occurs in today's documents unless noted):
+   - backslash escapes other than `\|` show their backslash; `__init__` outside code becomes emphasis;
+   - URLs with parentheses are cut short, and `javascript:` links are not refused;
+   - fences inside numbered list items, four-backtick and `~~~` fences;
+   - lazy block-quote lines, trailing double-space line breaks, tables without a leading pipe;
+   - `implementation-guide.html` scrolls sideways on narrow screens.
+
+*Where recorded:* `build/prompts/P6-C02b.md`, `build/handovers/P6-C02b.md`.

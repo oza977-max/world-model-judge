@@ -19,11 +19,25 @@ DEV = {"pytest"}
 
 
 def _name(requirement: str) -> str:
-    return re.split(r"[\s<>=!~;\[(]", requirement.strip(), maxsplit=1)[0].lower().replace("_", "-")
+    """The package name as pip compares it: lower case, with `_` and `.` read as `-` (PEP 503)."""
+    return re.sub(r"[-_.]+", "-", re.split(r"[\s<>=!~;\[(]", requirement.strip(), maxsplit=1)[0]).lower()
+
+
+def _applies(requirement: str) -> bool:
+    """Whether a requirement applies on this machine: its environment marker evaluated (an optional extra never)."""
+    from packaging.requirements import (
+        Requirement,  # packaging is itself in the lock (matplotlib needs it)
+    )
+
+    marker = Requirement(requirement).marker
+    return marker is None or marker.evaluate({"extra": ""})
 
 
 def required_closure(roots: set[str]) -> set[str]:
-    """The packages `roots` need, and what those need, read from the installed packages' own metadata."""
+    """The packages `roots` need here, and what those need, read from the installed packages' own metadata.
+
+    A package that is not installed fails loudly: its requirements could not be read, so the closure would be
+    silently too small."""
     seen, todo = set(), list(roots)
     while todo:
         name = todo.pop()
@@ -32,9 +46,9 @@ def required_closure(roots: set[str]) -> set[str]:
         seen.add(name)
         try:
             requires = distribution(name).requires or []
-        except PackageNotFoundError:
-            continue
-        todo += [_name(r) for r in requires if "extra ==" not in r]  # an optional extra is not required
+        except PackageNotFoundError as error:
+            raise AssertionError(f"{name} is required but not installed, so what it needs cannot be read") from error
+        todo += [_name(r) for r in requires if _applies(r)]
     return seen
 
 
@@ -47,6 +61,8 @@ def test_tc_nf3_01_the_manifest_names_exactly_the_promised_libraries():
     assert {_name(r) for r in project["dependencies"]} == RUNTIME
     assert {_name(r) for r in project["optional-dependencies"]["dev"]} == DEV
     assert set(project["optional-dependencies"]) == {"dev"}
+    groups = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8")).get("dependency-groups", {})
+    assert groups == {}, "PEP 735 dependency groups would be a second, unchecked dependency list"
 
 
 def test_tc_nf3_01_the_lock_holds_only_the_promised_libraries_and_what_they_require():
@@ -54,6 +70,7 @@ def test_tc_nf3_01_the_lock_holds_only_the_promised_libraries_and_what_they_requ
     allowed = required_closure(RUNTIME | DEV)
     assert RUNTIME | DEV <= locked
     assert locked - allowed == set(), f"in the lock but required by nothing promised: {sorted(locked - allowed)}"
+    assert allowed - locked == set(), f"required here but missing from the lock: {sorted(allowed - locked)}"
 
 
 def test_the_gate_fails_on_a_planted_extra_dependency():
@@ -61,7 +78,20 @@ def test_the_gate_fails_on_a_planted_extra_dependency():
     assert locked - required_closure(RUNTIME | DEV) == {"requests"}
 
 
+def test_the_gate_fails_on_a_missing_lock_entry():
+    locked = lock_names((ROOT / "requirements.lock").read_text(encoding="utf-8")) - {"pillow"}
+    assert required_closure(RUNTIME | DEV) - locked == {"pillow"}
+
+
+@pytest.mark.parametrize("requirement, applies", [("colorama ; sys_platform == 'win32'", False),
+                                                  ("tomli ; python_version < '3.11'", False),
+                                                  ("pytest ; extra=='x'", False), ("numpy>=1.26", True)])
+def test_a_requirement_for_another_platform_or_an_extra_does_not_apply(requirement, applies):
+    assert _applies(requirement) is applies
+
+
 @pytest.mark.parametrize("line, name", [("numpy>=1.26,<2.0", "numpy"), ("python_dateutil==2.9", "python-dateutil"),
-                                        ("Pillow==12.3.0", "pillow"), ("pytest ; extra == 'x'", "pytest")])
+                                        ("Pillow==12.3.0", "pillow"), ("pytest ; extra == 'x'", "pytest"),
+                                        ("zope.interface==6.0", "zope-interface")])
 def test_requirement_names_are_read_the_way_pip_reads_them(line, name):
     assert _name(line) == name

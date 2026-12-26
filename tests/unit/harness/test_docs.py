@@ -75,3 +75,48 @@ def test_every_word_of_the_markdown_reaches_the_page(tmp_path):
 def test_the_same_markdown_always_gives_the_same_bytes():
     sample = "# T\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- x\n  - y\n\n```\ncode\n```\n"
     assert docs.render_body(sample) == docs.render_body(sample)
+
+
+# ---- review of P6-C02b, pass 1 ----------------------------------------------------------------------------------
+
+
+def test_bars_inside_a_cell_are_text_and_an_escaped_bar_is_a_bar():
+    html = body("| a | b | c |\n|---|---|---|\n| x | unwrapped |q| exceeds | z \\| w |")
+    assert "<td>unwrapped |q| exceeds</td>" in html and "<td>z | w</td>" in html and html.count("<td>") == 3
+
+
+def test_a_row_that_fits_no_reading_of_the_header_is_refused_not_guessed():
+    with pytest.raises(docs.DocsError, match="header has 2"):
+        body("| a | b |\n|---|---|\n| 1 | 2 | 3 | 4 |")
+
+
+def test_every_row_on_every_real_page_has_its_headers_number_of_cells():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    for md, _ in docs.doc_pairs(root):
+        page = docs.render_page(md, root)  # refuses, naming the row, if any row does not fit
+        for table in page.split("<table>")[1:]:
+            table = table.split("</table>")[0]
+            width = table.split("</thead>")[0].count("<th>")
+            rows = table.split("<tbody>")[1].split("</tr>")[:-1]
+            assert all(row.count("<td>") == width for row in rows), md.name
+
+
+def test_a_numbered_list_keeps_its_first_number():
+    assert body("3. three\n4. four").startswith('<ol start="3">')
+    assert body("1. one").startswith("<ol>")
+
+
+def test_a_blank_line_between_items_does_not_split_the_list():
+    assert body("- a\n\n- b") == "<ul>\n<li>a</li>\n<li>b</li>\n</ul>"
+
+
+def test_bold_inside_bold_nests():
+    assert body("**Scope (x **twelve later**, not nine):**") == (
+        "<p><strong>Scope (x <strong>twelve later</strong>, not nine):</strong></p>")
+
+
+def test_emphasis_inside_a_word_works_and_multiplication_is_left_alone():
+    assert body("*un*rewritten") == "<p><em>un</em>rewritten</p>"
+    assert body("2 * 3 * 4") == "<p>2 * 3 * 4</p>"
