@@ -6,7 +6,7 @@ Remembering something within a run could be built two ways. **Option (b), the on
 remembered answer per trial and stays marked `stateless = True`, so the harness still rolls all 200 trials out
 together in one batch. **Option (a):** mark it `stateless = False`, so the harness rolls it out one trial at a
 time, resetting it between trials. Both must give exactly the same numbers. This measures how much slower option
-(a) is. Answer: about 150 to 175 times slower, with the same bits. So option (b) stays.
+(a) is. Answer: roughly 100 to 250 times slower, with the same bits; the ratio varies with the machine's load (the first run gave 150 to 175, re-runs at review pass 3 gave 89 to 266). So option (b) stays.
 
 It is a fixture measurement, the judge's own test equipment: never a finding (MU-4, RP-8). No trained network is
 involved, only stand-in cores.

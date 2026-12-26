@@ -1325,6 +1325,15 @@ def test_a_horizon_of_any_kind_needs_the_curve_within_tolerance_up_to_its_steps(
     build(blocks)
 
 
+def test_a_horizon_needs_the_curve_within_tolerance_from_step_1_not_only_later():
+    # the check starts at step 1: a curve already over the tolerance at the first step cannot sit under a
+    # horizon of 118 steps (review pass 3, A3-1: a check starting at step 2 passed every other test)
+    blocks = blocks_copy()  # lv-control: 118 steps, tolerance 0.1
+    blocks["error_vs_horizon"]["per_region"][0]["median_error"][1] = 0.9
+    with pytest.raises(VerdictIncompleteError, match=r"'lv-control'.*step 1\b"):
+        build(blocks)
+
+
 def test_a_measured_horizon_needs_the_curve_to_leave_tolerance_at_the_next_step():
     blocks = blocks_copy()  # lv-control: 118 steps, not capped, so the error must exceed 0.1 at step 119
     blocks["error_vs_horizon"]["per_region"][0]["median_error"][119] = 0.1  # exactly on it: still within

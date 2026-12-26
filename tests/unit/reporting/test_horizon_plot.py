@@ -548,6 +548,22 @@ def test_a_baselines_exact_zero_is_drawn_at_the_same_floor():
     assert any(t.get_text() == "exact zero" for t in chart.panels[1].texts)
 
 
+def test_a_curve_ending_on_an_exact_zero_has_its_end_label_at_the_floor_inside_the_panel():
+    # the last panel's end labels point at the drawn value: an exact zero at the last step is drawn at the floor,
+    # so its label points there too, never at 0 (off a log axis; review pass 3, A3-2)
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    block = _block(2)
+    block["per_region"][-1]["median_error"][-1] = 0.0
+    chart = build_horizon_figure(block, model_label="persistence")
+    ax = chart.panels[-1]
+    end = next(t for t in ax.texts if t.get_text() == "persistence")
+    assert end.xy[1] == chart.zero_floor
+    renderer = FigureCanvasAgg(chart.figure).get_renderer()
+    box, panel = end.get_window_extent(renderer), ax.get_window_extent(renderer)
+    assert panel.y0 <= box.y0 and box.y1 <= panel.y1
+
+
 def test_an_exact_zero_is_saved_with_its_label_and_nothing_is_refused(tmp_path):
     from tests.unit.reporting._verdict_blocks import envelope
     from wmj.reporting.horizon_plot import render_horizon_charts

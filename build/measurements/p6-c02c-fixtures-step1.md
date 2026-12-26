@@ -7,7 +7,7 @@ built on the real trained model (`direct`), because that would measure `direct` 
 wrapped round a stand-in core that is honest by construction. Then it is run by the real harness and judged by
 the real judge. **Every outcome the test cases expect held. Nothing was tuned.** A second section looks at the
 one open risk for the real core (models ADR-M4). That risk can be measured before the freeze without judging
-anything, and it looks closed in every away region.
+anything: no away region shows `fx-brittle` could not fail, and pendulum `out-near-inverted` is a close call (§3; wording corrected at review pass 3).
 
 These are fixture results, the judge's own unit tests at full size. They are **never findings** (MU-4, RP-8).
 

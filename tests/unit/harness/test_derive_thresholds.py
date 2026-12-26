@@ -99,6 +99,35 @@ def test_the_hedge_threshold_is_derived_from_the_training_trajectories_at_the_pr
         assert np.all(np.asarray(built[name]) < 0.1 * world.scale), name
 
 
+def test_the_do_nothing_baseline_sits_just_inside_the_hedge_line_and_is_never_flagged():
+    """Persistence states "give or take how much things usually change" (the sample std of the same training
+    changes whose RMS sets the threshold), so its range sits on the hedge line by construction, a hair inside it:
+    the two differ only by the average drift and the n - 1 divisor. Compared exactly as the judge compares it
+    (scale-divided, mean over trials and quantities, strict `>`), it is not flagged; the pendulum's margin is
+    about 2 parts in 10^10 (review pass 3, B-2; backlog A50 item 9). If a recipe change ever tips it over, this
+    test says so before a run does."""
+    from pathlib import Path
+
+    from wmj.harness.prereg import parse_run_seed
+    from wmj.harness.training import build_training_data, parse_training_recipe
+    from wmj.harness.trials import judge_thresholds
+    from wmj.judge._normal import Z_90
+    from wmj.models.base import SeedSource
+    from wmj.models.baselines import fit_persistence_spread
+    from wmj.worlds import lv, pendulum
+
+    text = (Path(__file__).resolve().parents[3] / "prereg" / "recipe.md").read_text(encoding="utf-8")
+    seed, recipe = parse_run_seed(text), parse_training_recipe(text)
+    raw = json.loads((Path(__file__).resolve().parents[3] / "prereg" / "thresholds.json").read_text(encoding="utf-8"))
+    for name, world in (("lv", lv.WORLD), ("pendulum", pendulum.WORLD)):
+        scale = np.asarray(world.scale, dtype=float)
+        spread = np.tile(np.asarray(fit_persistence_spread(build_training_data(name, world, SeedSource(seed, None), recipe))), (200, 1)) / scale
+        width = float(np.mean(2.0 * Z_90 * spread))
+        line = float(np.mean(judge_thresholds(raw, name, scale).sharpness_hedge_threshold))
+        assert width <= line, name  # the judge flags only `width > line`
+        assert width / line > 0.99999, name  # on the line by construction, not by luck of the draw
+
+
 def test_the_agreement_mark_is_the_measured_d21_value_per_world():
     # D21: 1.10 x the largest of 100 perfect-model scores, rounded up (pendulum); predator-prey is inert at 1.0
     assert AGREEMENT_THRESHOLD == {"lv": 1.0, "pendulum": 1.63}

@@ -378,6 +378,8 @@ def build_horizon_figure(
         if index in zero_labels:  # a floor on this panel: its text clear of the lines, the labels above it all
             zero_labels[index] = _place_zero_label(ax, zero_labels[index], floor, [step for _task, step in marks])
             taken.append(zero_labels[index])
+            # `taken` and `avoid` repeat what `bottom` already ensures (every switch label starts above the zero text
+            # and its markers); kept as defence in depth should `_above` or `_label_switches` change (review pass 3, A3-3)
             avoid = tuple(line.get_window_extent() for i, _name, line in zero_marks if i == index)
             bottom = _above(ax, [_extent(zero_labels[index]), *avoid])
         _label_switches(ax, marks, taken, bottom=bottom, avoid=avoid)
