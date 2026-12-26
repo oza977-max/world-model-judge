@@ -127,3 +127,28 @@ def small_config(**overrides):
     }
     values.update(overrides)
     return RunConfig(**values)
+
+
+def honest_core_fixture_roster() -> dict:
+    """The two baselines and the four fixtures, each fixture wrapped round the honest stand-in core (freeze
+    condition 3, models ADR-M5 checklist item 4). Never the trained `direct` network.
+
+    In plain words: the four deliberately broken test models are each "a good core with one thing broken". Before
+    the freeze they may not be built on the real trained core, so here the core is one whose one-step error bar is
+    honest by construction (`HonestStandInCore`). `fx-honest-rough`'s noise key comes from its own seed stream,
+    as in the real factory, so its noise is independent of the core's."""
+    from wmj.harness.trials import WORLDS
+
+    def core(ctx):
+        return HonestStandInCore(WORLDS[ctx.world_name])
+
+    return {
+        "persistence": persistence_factory,
+        "linear": linear_factory,
+        "fx-overconfident": lambda ctx, seeds, training: FxOverconfident(ctx, core(ctx)),
+        "fx-honest-rough": lambda ctx, seeds, training: FxHonestRough(
+            ctx, core(ctx), int(seeds.rng("noise").integers(0, 2**63 - 1))
+        ),
+        "fx-brittle": lambda ctx, seeds, training: FxBrittle(ctx, core(ctx)),
+        "fx-action-blind": lambda ctx, seeds, training: FxActionBlind(ctx, core(ctx)),
+    }
