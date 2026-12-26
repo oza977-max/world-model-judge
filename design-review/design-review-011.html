@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Design Review 011 — World Model Judge</title>
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111;
+      background: #fffff8;
+      line-height: 1.6;
+      padding: 2rem 1rem 6rem;
+      max-width: 1480px;
+      margin: 0 auto;
+    }
+
+    /* ── Typography ── */
+    h1 {
+      font-size: 2.4rem;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.4rem;
+      color: #111;
+    }
+
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 400;
+      font-style: italic;
+      margin-top: 3rem;
+      margin-bottom: 1rem;
+      color: #111;
+      border-bottom: 1px solid #ccc;
+      padding-bottom: 0.3rem;
+    }
+
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-top: 2rem;
+      margin-bottom: 0.6rem;
+      color: #333;
+    }
+
+    p, li {
+      font-size: 1rem;
+      line-height: 1.7;
+      margin-bottom: 0.8rem;
+      max-width: 1000px;
+    }
+
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+
+    .subtitle {
+      font-size: 1.1rem;
+      font-style: italic;
+      color: #555;
+      margin-bottom: 2.5rem;
+      max-width: 1000px;
+    }
+
+    .date {
+      font-size: 0.9rem;
+      color: #888;
+      margin-bottom: 0.2rem;
+    }
+
+    /* ── Floating TOC (Left Side) ── */
+    nav.toc {
+      position: fixed;
+      top: 2rem;
+      left: 2rem;
+      width: 220px;
+      max-height: calc(100vh - 4rem);
+      overflow-y: auto;
+      background: #fffff8;
+      border-right: 2px solid #ddd;
+      padding: 1rem 1rem 1rem 0;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      z-index: 100;
+    }
+
+    nav.toc .toc-title {
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #999;
+      margin-bottom: 0.6rem;
+    }
+
+    nav.toc a {
+      color: #555;
+      text-decoration: none;
+      display: block;
+      padding: 0.15rem 0;
+      transition: color 0.15s;
+    }
+
+    nav.toc a:hover { color: #111; }
+    nav.toc a.active { color: #111; font-weight: 600; }
+    nav.toc .toc-h3 { padding-left: 0.8rem; font-size: 0.78rem; color: #888; }
+    nav.toc .toc-h3:hover { color: #555; }
+
+    /* Offset main content for left TOC */
+    main {
+      margin-left: 260px;
+      max-width: 1000px;
+    }
+
+    /* ── Sidenotes (Right Margin) ── */
+    .sidenote {
+      float: right;
+      clear: right;
+      width: 220px;
+      margin-right: -260px;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: #666;
+      padding-left: 1rem;
+      border-left: 2px solid #e0e0e0;
+    }
+
+    /* ── Tables (Few's principles) ── */
+    table {
+      border-collapse: collapse;
+      margin: 1.5rem 0 2rem;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      width: auto;
+      min-width: 480px;
+      overflow-x: auto;
+    }
+
+    thead th {
+      text-align: left;
+      font-weight: 600;
+      padding: 0.5rem 1rem 0.5rem 0;
+      border-bottom: 2px solid #333;
+      color: #111;
+    }
+
+    tbody td {
+      padding: 0.45rem 1rem 0.45rem 0;
+      border-bottom: 1px solid #e8e8e8;
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td { border-bottom: 2px solid #333; }
+    tbody tr:nth-child(even) { background: #f9f9f4; }
+
+    caption {
+      font-style: italic;
+      font-size: 0.88rem;
+      color: #666;
+      text-align: left;
+      margin-bottom: 0.4rem;
+    }
+
+    /* ── Inline Code ── */
+    code {
+      font-family: "Menlo", "Consolas", "Monaco", monospace;
+      font-size: 0.88rem;
+      background: #f0f0e8;
+      padding: 0.1rem 0.35rem;
+      border-radius: 2px;
+    }
+
+    pre {
+      font-family: "Menlo", "Consolas", "Monaco", monospace;
+      font-size: 0.85rem;
+      background: #f0f0e8;
+      padding: 1rem;
+      overflow-x: auto;
+      border-radius: 2px;
+      margin: 1rem 0;
+      max-width: 1000px;
+      line-height: 1.5;
+    }
+
+    /* ── Verdict Box (review components) ── */
+    .verdict {
+      border: 2px solid #333;
+      padding: 1.2rem 1.5rem;
+      margin: 2rem 0;
+      max-width: 1000px;
+    }
+
+    .verdict-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-bottom: 0.3rem;
+    }
+
+    .verdict-text {
+      font-size: 1.3rem;
+      font-weight: 400;
+      color: #111;
+      margin-bottom: 0.4rem;
+    }
+
+    .verdict-basis {
+      font-size: 0.88rem;
+      color: #555;
+      max-width: 1000px;
+    }
+
+    .verdict.ready { border-color: #27ae60; background: #f0faf4; }
+    .verdict.ready .verdict-text { color: #27ae60; }
+
+    .verdict.caveats { border-color: #e67e22; background: #fef8f0; }
+    .verdict.caveats .verdict-text { color: #e67e22; }
+
+    .verdict.not-ready { border-color: #c0392b; background: #fdf0ef; }
+    .verdict.not-ready .verdict-text { color: #c0392b; }
+
+    .verdict.pending { border-color: #333; background: #f9f9f4; }
+    .verdict.pending .verdict-text { color: #333; }
+
+    /* ── Review Components (issues/findings) ── */
+    .issue {
+      border-left: 3px solid;
+      padding: 0.8rem 1rem;
+      margin: 0.8rem 0;
+      max-width: 1000px;
+    }
+
+    .issue.critical {
+      border-left-color: #c0392b;
+      background: #fdf0ef;
+    }
+
+    .issue.important {
+      border-left-color: #e67e22;
+      background: #fef8f0;
+    }
+
+    .issue.minor {
+      border-left-color: #7f8c8d;
+      background: #f7f7f4;
+    }
+
+    .issue-title {
+      font-weight: 600;
+      color: #333;
+      margin-bottom: 0.3rem;
+    }
+
+    .issue-detail {
+      font-size: 0.92rem;
+      color: #555;
+      margin-bottom: 0.3rem;
+    }
+
+    .issue-location {
+      font-size: 0.78rem;
+      color: #999;
+      font-style: italic;
+    }
+
+    /* ── Finding Cards ── */
+    .finding {
+      border-left: 3px solid;
+      padding: 1rem 1rem;
+      margin: 1.2rem 0;
+      max-width: 1000px;
+    }
+
+    .finding.critical {
+      border-left-color: #c0392b;
+      background: #fdf0ef;
+    }
+
+    .finding.important {
+      border-left-color: #e67e22;
+      background: #fef8f0;
+    }
+
+    .finding.minor {
+      border-left-color: #7f8c8d;
+      background: #f7f7f4;
+    }
+
+    .finding-id {
+      font-weight: 600;
+      color: #333;
+      margin-bottom: 0.4rem;
+      font-size: 0.95rem;
+    }
+
+    .finding-text {
+      font-size: 0.92rem;
+      color: #555;
+      margin-bottom: 0.4rem;
+    }
+
+    .finding-recommend {
+      font-size: 0.92rem;
+      color: #555;
+      font-style: italic;
+      margin-bottom: 0;
+    }
+
+    /* ── Findings Summary Table ── */
+    .findings-summary {
+      margin: 2rem 0;
+      font-size: 0.88rem;
+      max-width: 1000px;
+    }
+
+    .findings-summary thead th {
+      font-weight: 600;
+      padding: 0.5rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #333;
+      font-size: 0.85rem;
+    }
+
+    .findings-summary tbody td {
+      padding: 0.4rem 0.8rem;
+      border-bottom: 1px solid #e8e8e8;
+      font-size: 0.88rem;
+    }
+
+    .findings-summary tbody tr:nth-child(even) { background: #f9f9f4; }
+    .findings-summary tbody tr:last-child td { border-bottom: 2px solid #333; }
+
+    .severity-critical { color: #c0392b; font-weight: 600; }
+    .severity-important { color: #e67e22; font-weight: 600; }
+    .severity-minor { color: #7f8c8d; font-weight: 600; }
+
+    /* ── Section clusters ── */
+    .cluster {
+      border-left: 4px solid #333;
+      padding-left: 1.2rem;
+      margin: 2rem 0;
+      max-width: 1000px;
+    }
+
+    .cluster h3 {
+      margin-top: 0;
+    }
+
+    /* ── Honesty Check Section ── */
+    .honesty-section {
+      background: #f0faf4;
+      border: 2px solid #27ae60;
+      border-left: 6px solid #27ae60;
+      padding: 1.5rem 1.5rem;
+      margin: 2rem 0;
+      max-width: 1000px;
+    }
+
+    .honesty-section-header {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #27ae60;
+      margin-bottom: 0.6rem;
+    }
+
+    .honesty-section h3 {
+      margin-top: 0;
+      color: #27ae60;
+    }
+
+    .honesty-section ul {
+      margin-left: 1rem;
+    }
+
+    .honesty-section li {
+      margin-bottom: 0.6rem;
+    }
+
+    /* ── GVM Attribution ── */
+    .gvm-attribution {
+      font-size: 0.75rem;
+      color: #999;
+      font-style: italic;
+      text-align: center;
+      margin-top: 3rem;
+      margin-bottom: 0;
+      max-width: none;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 1200px) {
+      nav.toc {
+        position: static;
+        width: 100%;
+        max-height: none;
+        border-right: none;
+        border-bottom: 1px solid #ddd;
+        padding: 1rem 0;
+        margin-bottom: 2rem;
+      }
+      main { margin-left: 0; }
+      .sidenote {
+        float: none;
+        width: 100%;
+        margin: 0.8rem 0;
+        padding: 0.6rem 0 0.6rem 1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <nav class="toc" id="toc">
+    <div class="toc-title">Contents</div>
+  </nav>
+
+  <main>
+    <p class="date">Round 11 · Pre-freeze review of the spec-corrections backlog A16–A48 and the open owner decisions · 12 panels (6 calibrated + 6 blind) · 2026-12-26</p>
+    <h1>Design Review 011 — World Model Judge</h1>
+    <p class="subtitle">Pre-freeze review of the spec-corrections backlog A16–A48 and the open owner decisions (D22, D21, D20, warm start, D8). Twelve reviewers checked the plan against the requirements, the interfaces, the structure, the build steps, the security rules and the measurement rules. They found four Critical and sixteen Important problems. The owner accepted the recommended fix for all twenty. The freeze has not been made.</p>
+
+    <p><strong>In plain words:</strong> twelve independent reviewers checked the judge's pre-freeze plan. The biggest problem is that each model states an error bar for one step ahead, but the judge grades that bar hundreds or thousands of steps later, so even an honest model is marked as failing. The freeze also locked only four files, so the measuring code could still change after it, and the rule for matching the two real models had no workable outcome. The owner accepted the fix for every finding, and the freeze itself waits until the five conditions listed below are met.</p>
+
+    <h2 id="verdict">Verdict</h2>
+    <div class="verdict caveats">
+      <div class="verdict-label">Verdict (after owner triage, 2026-12-26)</div>
+      <div class="verdict-text">Build with caveats</div>
+      <div class="verdict-basis">
+        <p>The design questions are decided. Build the accepted corrections (code and spec text) as chunks under the normal review loop. The freeze may not be made until all five conditions hold:</p>
+        <ol>
+          <li>Every accepted correction is applied and passes an independent, fresh-context fix-check. The same session must not both write and check the fixes (the BC-2 risk).</li>
+          <li>The D21 movement mark is measured from a committed recipe that uses no model.</li>
+          <li>The judged halves of the TC-MU3 tests pass on a perfect stand-in core, at step 1.</li>
+          <li>The whole run is timed end to end with real-size stand-ins.</li>
+          <li>The private terms (D23) are loaded and the full confidentiality scan passes.</li>
+        </ol>
+      </div>
+    </div>
+
+    <h2 id="scope">Scope and Method</h2>
+    <ul>
+      <li><strong>Scope.</strong> The spec-corrections backlog items A16 to A48, and the open owner decisions D22 (error bars), D21 (the agreement statistic), D20 (which step a verdict was graded at), the warm start (how a model's rollout begins) and D8.</li>
+      <li><strong>Panels.</strong> Six defect-class panels: A Requirements Coverage, B Interface Contracts, C Structural Soundness, D Implementability, E Security and integrity, F Quality attributes (measurement validity and freeze readiness). Each panel ran twice: calibrated (with the review history) and blind (without it). Twelve reports in total, under the strict criterion.</li>
+      <li><strong>Quality attribute utility tree.</strong> Panel F covers the measurement leaves of the tree that are rated high for both importance and difficulty: measurement validity (D22, the warm start and D20), the D21 agreement statistic, and pre-registration integrity.</li>
+      <li><strong>Measurement.</strong> Reviewers ran scratch scripts on the true worlds, the baselines and the fixture classes, using stand-in cores only. The two real models were never built or evaluated, because the pre-registration rule forbids it before the freeze. Measured numbers in this report come from those scripts and are labelled with the panel that produced them.</li>
+      <li><strong>Hallucination check.</strong> Quoted evidence was spot-checked against the files by grep. All quotes were present: the MU-5 margin check with no caller, the four certified files, the graded horizons (700 and 5,000), backlog line 1494, the JU-10 count of ten, TC-JU8-02 (line 380), judge.md:235, recipe.md 100–103, prediction.md 24–26 and 49–52, models.md:215, fixtures.py 152 and 197, the strict-versus-non-strict margin wording, the absent TC-NF2-01 and TC-RP7-01 tests, and horizon.py's lack of a spread input. One blind panel read files through the shell rather than the file tool; its quotes were checked the same way.</li>
+    </ul>
+
+    <h2 id="scores">Scores by Panel</h2>
+    <table>
+      <caption>Score out of 10 per panel, calibrated and blind. Strict criterion.</caption>
+      <thead>
+        <tr><th>Panel</th><th>Scope</th><th>Calibrated</th><th>Blind</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>A Requirements Coverage</td><td>Is every requirement covered and tested?</td><td>4 / 10</td><td>5 / 10</td></tr>
+        <tr><td>B Interface Contracts</td><td>Do the stated shapes and meanings match the code?</td><td>4 / 10</td><td>6 / 10</td></tr>
+        <tr><td>C Structural Soundness</td><td>Are the parts, dependencies and gates sound?</td><td>5 / 10</td><td>4 / 10</td></tr>
+        <tr><td>D Implementability</td><td>Can a builder build it from the text without guessing?</td><td>4 / 10</td><td>4 / 10</td></tr>
+        <tr><td>E Security and integrity</td><td>Can the plan be gamed, moved or leaked?</td><td>5 / 10</td><td>5 / 10</td></tr>
+        <tr><td>F Quality attributes</td><td>Is the measurement valid and is the freeze ready?</td><td>3 / 10</td><td>4 / 10</td></tr>
+      </tbody>
+    </table>
+    <p>Every panel, calibrated and blind, concluded that the freeze may not proceed yet.</p>
+
+
+    <h2 id="critical">Critical Findings</h2>
+
+    <div class="finding critical">
+      <div class="finding-id">C1 · Critical · D22: the one-step error bar is graded many steps out</div>
+      <div class="finding-text"><strong>Found by:</strong> all twelve panels (six calibrated, six blind). Seven panels measured it directly.</div>
+      <div class="finding-text"><strong>Evidence:</strong> the models state their error bar for the next step only (models.md:92: a one-step spread). But judge.md:94 grades calibration at "the task's single declared evaluation horizon h_task", and judge.md:110 grades at h in {1, h_task}. The graded steps are 700 for predator-prey and 5,000 for the pendulum (some pendulum runs at 4,750). The backlog (line 1494) and REMEMBER said step 100 is the graded step. That was wrong. Because the honest fixture (fixtures.py:152, "honest by construction") is only honest one step ahead, even an honest model fails the test at the graded step.</div>
+      <table>
+        <caption>Measured: honest fixture, share of outcomes inside its own stated 90% region (F-cal, F-blind, D-cal). Ranges are across the runs measured.</caption>
+        <thead>
+          <tr><th>Step</th><th>Share inside its 90% region</th><th>Figures from the runs</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>1</td><td>94–96%</td><td>predator-prey 94%, pendulum 96.5% (F-cal)</td></tr>
+          <tr><td>10</td><td>8–28%</td><td>pendulum 8.5%, predator-prey 24% (F-cal); 28% in the blind run</td></tr>
+          <tr><td>100</td><td>0–4%</td><td>predator-prey 3%, pendulum 0% (F-cal)</td></tr>
+          <tr><td>Graded step (700 predator-prey; 5,000 pendulum)</td><td>0–1%</td><td>predator-prey 1% at 700, pendulum 0% (F-cal)</td></tr>
+        </tbody>
+      </table>
+      <table>
+        <caption>Step-1 grading result: misses out of 200 trials, for the honest and overconfident fixtures.</caption>
+        <thead>
+          <tr><th>Fixture</th><th>Misses of 200 at step 1</th><th>Colour against the band</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Honest (rough core)</td><td>14–26</td><td>Green (band 12–29)</td></tr>
+          <tr><td>Overconfident</td><td>171–197</td><td>Red</td></tr>
+        </tbody>
+      </table>
+      <div class="finding-recommend"><strong>Recommendation:</strong> grade calibration, sharpness and exception counts at step 1 only. The long horizon is still covered by the error curve, the trust horizons and the climatology check, which grade the best guess alone. Record horizon_step = 1 in the verdict. Text changes: ADR-J2, ADR-J3, ADR-J4, judge section 5, TC-MU3-01, TC-MU3-02 and TC-JU4-01, plus a JU-10 sentence: "Error bars are graded one step ahead only. How uncertainty should grow over a long forecast is not tested."</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended. <em>Choice: step 1 only.</em></div>
+    </div>
+
+    <div class="finding critical">
+      <div class="finding-id">C2 · Critical · Action-region trials almost never carry an action at step 1</div>
+      <div class="finding-text"><strong>Found by:</strong> C-cal, B-cal, F-cal and F-blind.</div>
+      <div class="finding-text"><strong>Evidence:</strong> the unusual-action region (worlds.md:108) relies on sparse kicks, with a per-step probability of 0.01 for predator-prey and 0.002 for the pendulum. In the seed used (20260825), step 1 carried an out-of-band kick in 3 of 200 predator-prey trials and 0 of 200 pendulum trials. The label reads the whole kick sequence (trials.py:213), so it looks like an action test while mostly measuring no action. The fx-brittle fixture is therefore green in that region (24 and 19 of 200 by F-cal; 20 and 17 by F-blind), the same as in training. The skill and MU-5 in that region already measure null actions.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> in every action-axis evaluation trial, force an out-of-band kick at step 1. Its size and sign come from that step's existing random draws (r[0,1..2]), so no new random numbers are needed. Later steps are unchanged. A test checks that 100% of step-1 actions exceed the range, and the fx-brittle fixture then fails 200 of 200 in both worlds. Text: worlds ADR-W2 and ADR-J4.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended. <em>Choice: force an out-of-band kick at step 1 of every action-axis evaluation trial, taken from existing draws.</em></div>
+    </div>
+
+    <div class="finding critical">
+      <div class="finding-id">C3 · Critical · MU-5 accuracy-match gate is unwired and cannot be met after the freeze</div>
+      <div class="finding-text"><strong>Found by:</strong> all twelve panels.</div>
+      <div class="finding-text"><strong>Evidence:</strong> models.md:215 says judging "refuses to proceed" unless the two real models are accuracy-matched within 0.05. The check, <code>within_matching_margin</code> (prereg.py:751), has no caller, so nothing enforces it. It can only run after the one-time freeze, and the freeze cannot then be changed, so the stated remedy ("revise and re-run") is impossible. The code uses a strict comparison that allows exactly 0.05 (<code>&lt;=</code>), while the prose says "less than". The linear-CRPS skill is also dominated by kick-inflated spread (F-cal: pendulum training mean error 4e-6, CRPS 3.4e-4). Warm start made the test stricter: in predator-prey training the linear model's CRPS is about 13 times smaller than persistence's, and about 56 times smaller in the high-amplitude out-region (C-blind). Within an absolute 0.05 the two models must then agree within about 1.4e-5.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> publish the results anyway. Mark each task and region that misses the margin as "not accuracy-matched; headline not claimed here". Have wmj run compute and record the margin. Change the code to a strict "less than". Keep MU-5's scope per task and region, as written.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended. <em>Choice: publish and mark each unmatched task and region; code "&lt;" not "&lt;="; scope stays per task and region.</em></div>
+    </div>
+
+    <div class="finding critical">
+      <div class="finding-id">C4 · Critical · The freeze does not lock the measurement code</div>
+      <div class="finding-text"><strong>Found by:</strong> all twelve panels.</div>
+      <div class="finding-text"><strong>Evidence:</strong> the freeze certifies four files only (prereg.py:111): the recipe, the prediction, the thresholds and the FREEZE file. The measuring definitions live in uncertified code: the tolerances (lv.py:229 at 0.10; pendulum.py:214 at 0.05), the warm start, the trial count, the table sizes, the judge's statistics, the training constants and the roster. The manifest records no code identity (run.py:149–150), and verify re-runs whatever code is present. E-blind executed this in a clone: it changed a tolerance and imported an untracked model file, and the certify step still passed. E-cal found the same class of gap in the recipe, where epochs is set to 7 but the code uses 100.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> refuse a run from uncommitted or untracked code. Record the code commit in the manifest. List every source file changed since the freeze in both the manifest and the results page. Add a "Measurement definitions" section to the recipe, checked by machine against the code at run time: warm start, rollout rule, evaluation step, N, the climatology table (50 x 20,000 x 16), 64 divergence starts, probe tolerance 1e-9, world tolerances and horizons, regions, and training constants (A45.3).</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended. <em>Choice: allow changes to the code after the freeze, but list every changed file in the manifest and results page; refuse uncommitted or untracked code.</em></div>
+    </div>
+
+    <h2 id="important">Important Findings</h2>
+
+    <div class="finding important">
+      <div class="finding-id">I1 · Important · D21: the agreement check cannot fail a frozen forecast</div>
+      <div class="finding-text"><strong>Found by:</strong> all twelve panels.</div>
+      <div class="finding-text"><strong>Evidence (measured by F-cal and F-blind, pendulum out-near-inverted region):</strong> the activity ratio (mean forecast step length against the true step length) is 1.00 for the truth and 0.96–1.05 for a perfect-dynamics model that has lost the path. It is 0.00 for a frozen forecast. An energy error of plus 10% still gives about 1.0, so energy alone does not catch a frozen forecast. The energy term also fails honest lost-path models: an honest model started 0.001 from the truth, under kicks, has energy error 0.41–0.43 (F-cal). Sentence 10 of the judge's text claims more than the check can do.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> agrees = (|z| at or below the mark) AND (activity at or above its mark). The activity mark is pre-registered from a written recipe that uses no model, before the freeze. F-cal proposed 0.5 as a candidate, but the final value comes from the committed recipe (condition 2). Rewrite sentence 10 to say the judge is blind to a 10% energy error. Alternatives considered: "agrees" as null, or keep and disclose. The energy term was dropped (see the metadata section).</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended. <em>Choice: add a movement (activity) check; mark pre-registered from a no-model recipe before the freeze; disclose that the judge is blind to a 10% energy error.</em></div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I2 · Important · The prediction links the ensemble to a longer horizon that is judged on point error</div>
+      <div class="finding-text"><strong>Found by:</strong> 9 panels (triage count), calibrated and blind.</div>
+      <div class="finding-text"><strong>Evidence:</strong> prediction.md lines 24–26 and 49–52 say that the ensemble "earns the longer trust horizon". The trust horizon in horizon.py uses the median point error only (horizon.py:69) and has no spread input. The prediction's clause about longer horizons (prediction.md:36–38) therefore cannot be graded by the judge as written.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> add a dated note to prediction.md that splits the prediction into two separately judged claims: a calibration claim (judged at step 1) and a trust-horizon claim (judged on point error). Disclose the bearing of D19, which saw in-region one-step calibration before the note. Leave the rest of the prediction unchanged.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended (dated prediction note).</div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I3 · Important · The graded step is absent from the verdict (D20)</div>
+      <div class="finding-text"><strong>Found by:</strong> calibrated A, B and D; blind A, B, C and F.</div>
+      <div class="finding-text"><strong>Evidence:</strong> calibration and sharpness entries do not record the step they were graded at. Exception entries already carry horizon_step, so the A33 statement that exceptions lack it is wrong. Only calibration and sharpness lack the field.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> add horizon_step to the calibration and sharpness entries (it is 1 under C1), in ENTRY_FIELDS and BLOCK_KEYS. Chart 3 shows it in its label.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended.</div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I4 · Important · The fx-brittle fixture re-tests each input state</div>
+      <div class="finding-text"><strong>Found by:</strong> calibrated only (A-cal). B-cal noted a related mismatch in the same test.</div>
+      <div class="finding-text"><strong>Evidence:</strong> fixtures.py:197 decides "in region or out" for each input state, and the input is the model's own previous guess. A trial that starts inside the region is therefore judged out once its trajectory leaves the box. Measured on the training-region trials, the number leaving the box is: predator-prey 5 by step 1, 66 by step 100, 86 by step 200 and 122 by step 700; pendulum 3, 144, 169 and 200 by step 5,000. At step 1 the per-call and per-trial labels differ in 4 of 200 predator-prey trials and 2 of 200 pendulum trials (B-cal). Warm start also places 2 of 200 training starts outside the box.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> decide home or away once per trial, at the drawn point, latched from a warm-up call. Check the action at each step. Text: ADR-M4. Under C1 the step-1 effect on exceptions is minor, but the error curve and the trust horizon are still distorted without this fix.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended.</div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I5 · Important · Spec and test text say the opposite of the built code</div>
+      <div class="finding-text"><strong>Found by:</strong> calibrated A, B and D; blind B and D.</div>
+      <div class="finding-text"><strong>Evidence:</strong> judge.md:231–235 and :255 describe is_exception as derived from comparing the outcome distance to the band. The code computes it once as outcome_distance &gt; band_hi. reporting.md:67 says is_exception is "drawn as-is, never re-derived". reporting.md:85 says each vertical bar "is what the model said was 90% likely". The JU-10 disclosure count is "seven" in judge.md, reporting, TC-JU10-01, TC-JU9-01 and TC-RP-CARD-01, but the code has ten. judge.md:272 names results.py, which does not exist. judge.md:94 and :110 say "all dimensions", where the code uses a joint chi-square. judge.md:129 still says 200,000 steps. models.md:213 says M = 50,000, while the code uses 100,000. The ADR-004 pseudocode is stale; superseded backlog entries are unmarked; and nine either/or items are unresolved (A17.3, A19.1, A33.3, A36.5, A37.6 and A37.7a, A41.8, A44.1, A45.3, A48.5).</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> one pass to apply the backlog, using the panels' concrete wording. The reference is is_exception[i] == (outcome_distance[i] &gt; band_hi[i]), computed once, with an equality test (TC-JU9-03). The disclosure list is the ten strings in judge/limitations.py, in order, stated once in ADR-J7.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended.</div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I6 · Important · P6-C03 is not buildable from its guide; acceptance tests are missing</div>
+      <div class="finding-text"><strong>Found by:</strong> calibrated A and D; blind D.</div>
+      <div class="finding-text"><strong>Evidence:</strong> the implementation guide (line 83) says "publish out/", and A45 item 4 says something else. No outcome file is defined and there is no rule for what happens after the freeze. No TC-NF2-01 or TC-RP7-01 test exists in tests/, although P6-C02 is marked done. The deferred full-scope judged tests are not listed: TC-NF1-01, TC-NF1-02, TC-MU2-02, TC-MU3-01, TC-MU3-02, TC-MU3-03, TC-MU4-01, TC-RP7-01 and TC-NF2-01.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> an ordered P6-C03 checklist. (1) Run. (2) Copy the verdicts, manifest, results.html and charts to published/. (3) Verify. (4) Write published/outcome.md. Post-freeze rule: the prereg never changes; logged crash fixes that alter no measurement are allowed; failed results are published and disclosed. List the test IDs above.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended.</div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I7 · Important · The NF-2 time margin is an estimate; ADR-J6 is stale</div>
+      <div class="finding-text"><strong>Found by:</strong> calibrated D; blind A and D.</div>
+      <div class="finding-text"><strong>Evidence:</strong> the estimated run time is 500–580 s against a 600 s budget. D-cal measured about 550–575 s. ADR-J6 (judge.md:150) still says "5–6 minutes", and its fallback figure is 8.5 minutes (judge.md:152). Trajectory sampling, a rejected option, would add 15–22 minutes at 20 particles.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> rewrite ADR-J6. Time the whole run end to end with real-size stand-ins before the freeze. State the over-budget rule: the run reports the overrun and does not abort.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended.</div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I8 · Important · RP-1 narrowed without a requirement change</div>
+      <div class="finding-text"><strong>Found by:</strong> calibrated A and blind A.</div>
+      <div class="finding-text"><strong>Evidence:</strong> requirements.md:342 asks for predictions drawn with their stated confidence range and actual outcomes drawn over them. Chart 1 no longer draws ranges or outcomes; it shows the miss size against a fixed line (backlog line 1302). The chart meets the wider intent, but the requirement text was not amended.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> amend the RP-1 wording to "each outcome's distance from the prediction, in the model's own stated sizes, against the edge of its stated 90% region", or add a companion panel that draws the ranges.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended (amend RP-1 wording).</div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I9 · Important · NF-1 narrowed in the backlog only</div>
+      <div class="finding-text"><strong>Found by:</strong> calibrated A; blind A (minor).</div>
+      <div class="finding-text"><strong>Evidence:</strong> requirements.md:390 says results are reproducible "across machines of the same platform". Backlog A29 narrows this to the same CPU family and library build, which is the only condition under which byte-identity has been measured. The requirement itself was not changed.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> requirements v1.5 with a change note: "on the same CPU family and library build". Cross-cutting ADR-002 follows.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended.</div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I10 · Important · TC-JU8-02 cannot pass as written</div>
+      <div class="finding-text"><strong>Found by:</strong> blind only (A-blind).</div>
+      <div class="finding-text"><strong>Evidence:</strong> test-cases.md:380–382 requires a "exactly 95%-calibrated" model to land in the green band [12, 29]. Computed: a model that misses its joint 90% region 5% of the time lands in the band in 30.0% of runs, below the 70.0% the test needs. At a 10% miss rate it lands there 96.7% of the time, so the test is set against the wrong figure.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> change the wording to "exactly 90%-calibrated (each trial misses its joint 90% region with probability 0.10)". The JU-8 plain words, which say 95%, stay consistent with that.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended.</div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I11 · Important · The freeze has no outside witness</div>
+      <div class="finding-text"><strong>Found by:</strong> blind only (E-blind), which executed the attack.</div>
+      <div class="finding-text"><strong>Evidence:</strong> in a clone, a reset followed by a fresh freeze passes certification. Nothing outside the repository fixes when the freeze was made. The sentence in the limitations that the prereg was "fixed in advance" is therefore not disclosed in full.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> push the freeze to the public remote. wmj run requires the freeze commit to be reachable from origin. Add a disclosure sentence to the methods note and the JU-10 limitations.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended. <em>Choice: the freeze must be pushed to GitHub, and wmj run refuses unless the freeze commit is reachable from origin; a disclosure sentence is added to the methods and JU-10 limitations.</em></div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I12 · Important · Private terms (D23) never loaded; the confidentiality check was never run against them</div>
+      <div class="finding-text"><strong>Found by:</strong> calibrated E (E-cal) and blind E (E-blind).</div>
+      <div class="finding-text"><strong>Evidence:</strong> D23 is open, so the full confidentiality scan has checked against an empty list of private terms (NF-4 is unchecked). A freeze made now would make a later fix destructive, because the prereg cannot change.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> loading the private terms is a precondition of the freeze. wmj run refuses to publish with zero private terms loaded.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended. <em>Choice: private terms loaded (D23) before the freeze; wmj run refuses with zero private terms.</em></div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I13 · Important · No pre-push hook</div>
+      <div class="finding-text"><strong>Found by:</strong> calibrated E and blind E.</div>
+      <div class="finding-text"><strong>Evidence:</strong> the confidentiality checks run at commit and at startup, but nothing stops a push. E-blind asked for a pre-push barrier so that three layers of checks exist (test TC-NF4-04).</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> add a pre-push hook that runs the same scan.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended. <em>Choice: add a pre-push hook.</em></div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I14 · Important · Machine choice and library overrides create an unpinned second seed</div>
+      <div class="finding-text"><strong>Found by:</strong> calibrated only (E-cal).</div>
+      <div class="finding-text"><strong>Evidence:</strong> the environment overrides OPENBLAS_CORETYPE and NPY_* are not refused, and the reference machine is not named. A team could run on several machines and publish the one that comes out best, which is a second seed by another route (A29).</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> publication rule: the first completed run on the named reference environment is the one published. Refuse the library overrides. Record the environment in the manifest.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended. <em>Choice: the first completed run on the named reference environment is published; library overrides are refused and the environment is recorded.</em></div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I15 · Important · Published results, captions and charts sit outside verification</div>
+      <div class="finding-text"><strong>Found by:</strong> calibrated only (E-cal).</div>
+      <div class="finding-text"><strong>Evidence:</strong> reporting.md:121 leaves results.html and the charts unverified. The implementation guide (line 83) and A45 item 4 disagree about what is published.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> publish everything, and have verify byte-compare every published file except the PNG images.</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended.</div>
+    </div>
+
+    <div class="finding important">
+      <div class="finding-id">I16 · Important · "Familiar region" runs often leave the region later</div>
+      <div class="finding-text"><strong>Found by:</strong> calibrated only (A-cal).</div>
+      <div class="finding-text"><strong>Evidence:</strong> warm start keeps the drawn label, so a run labelled "familiar" can leave the training region later (the measurements under I4). A reader could take the label as a claim about the whole run.</div>
+      <div class="finding-recommend"><strong>Recommendation:</strong> a JU-10 sentence and a Chart 3 caption: "'Familiar' means the run started inside the training region; many runs leave it later."</div>
+      <div class="finding-recommend"><strong>Owner decision:</strong> Fix as recommended.</div>
+    </div>
+
+    <h2 id="ratified">Ratified</h2>
+    <p>Two items were ratified. Each was unanimous among the panels that assessed it.</p>
+    <div class="cluster">
+      <h3>Warm start (ratified, with corrections)</h3>
+      <p>After reset(), and before the first graded prediction, the harness makes one unscored call with the drawn point and a zero action. The graded rollout then starts from the true next state. The text is to be written into ADR-004 (pseudocode in cross-cutting, around lines 193–228), ADR-M1, ADR-J4 and models.md:189 (which said the first step falls back to persistence), and recorded in the recipe. ADR-M2's persistence fallback is no longer used for evaluation.</p>
+      <p>Evidence (F-cal and F-blind): for predator-prey, the linear model cold-started has 2% coverage and CRPS 4.7e-3; warm-started it has 97% coverage and CRPS 2.7e-4. For the pendulum, coverage goes from 0% to 100%. Cold-started, the linear model misses 196–200 of 200 trials; warm-started, 6 for predator-prey and 0 for the pendulum.</p>
+    </div>
+    <div class="cluster">
+      <h3>D8 (ratified)</h3>
+      <p>D8 is ratified: the judge's purity is guarded by a tripwire (the import and reflection gates) with byte-identity of re-runs as the backstop; the claim that the gates are complete is dropped, and no out-of-process sandbox is added. Every panel that assessed it agreed; a sandbox would add platform-dependent machinery for a single-author project. The only change is writing backlog A37's list of residual gaps into the specs.</p>
+    </div>
+
+    <h2 id="rejected">Rejected Options for D22</h2>
+    <table>
+      <caption>The three alternatives to step-1 grading that were considered and not adopted.</caption>
+      <thead>
+        <tr><th>Option</th><th>What it would do</th><th>Why it was not adopted</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Trajectory sampling</td>
+          <td>Run many particles per trial and grade the spread of the particle cloud at each step.</td>
+          <td>The honest fixture goes red-low at steps 10 and 100 (0–7 misses against a red-low cut-off). Runtime is 15 minutes to hours (20 particles adds 15–22 minutes). An ensemble's member identity cannot be expressed through the one-step interface. The verdict depends on the harness noise rule.</td>
+        </tr>
+        <tr>
+          <td>Re-anchor the fixture</td>
+          <td>Re-anchor the error bar so it is honest at every step.</td>
+          <td>A stateless model cannot know which step it is at, so it cannot be re-anchored.</td>
+        </tr>
+        <tr>
+          <td>Keep the long-horizon grading and disclose it</td>
+          <td>Keep grading at the long horizon and state the limit in the disclosures.</td>
+          <td>Every model would be red at the graded step, honest or not, so the test would say nothing.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Teacher-forced grading (feed the true previous state at each graded step, then grade that one-step bar) was also considered. It was not adopted; the owner chose step 1 only.</p>
+
+    <h2 id="minor">Minor Findings</h2>
+    <p>Report only; none of these changes a decision above. run.py:136 silently keeps duplicate JSON keys (executed: 1.63 became 99). The freeze procedure is unstated: the branch is 231 commits ahead of main, and a squash merge changes the freeze SHA. docs.py does not escape the source path and has <code>javascript:</code> links. A41.8: the judge accepts zero error, but Chart 2 refuses it, so the run writes nothing; draw a floor instead. A41.9: a capped horizon is reported with "≥", where JU-7 says "at least N". TC-RP7-01 should read "after one-time clone setup". The serializer does not pin indent, ASCII escaping or the final newline (serialize.py:32). JudgeInput omits the world and units (judge.md:202). The worlds table at worlds.md:262–270 should be per region. Seed purposes are incomplete (A25); TC-NF1-10 says "all ten"; TC-MU9-01 (A43.5), TC-NF6-10 and ADR-003 item 10 need wmj.harness.serialize. RP-4 wording on ties and fixtures needs fixing. The skill is CRPS-based, so the MU-5 match depends on the error bars, and the recipe should say so. The margin test is duplicated (prereg.within_matching_margin and comparison_table.matched). The preview and skeleton are not warm-started. verify treats an edited runtime_fingerprint as a note only. "Honest by construction" (models.md:232) holds only given an honest core; around a perfect core the error bar of about 1.12 is too wide. The agreement score is printed to three places; there is no <code>judge(inp)</code> entry (cross-cutting.md:222); ADR-004's pseudocode (cross-cutting.md:219) is stale. Orphaned modules action_response, chart-preview and list-models are harmless.</p>
+
+    <h2 id="coverage">Coverage Matrix (Panel A)</h2>
+    <table>
+      <caption>Requirements that are Partial or Missing in Panel A's reports. Every other requirement is Covered in both runs. WD-8, MU-10 and JU-13 are Won't.</caption>
+      <thead>
+        <tr><th>Requirement</th><th>Calibrated</th><th>Blind</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>MU-3</td><td>Partial</td><td>Partial</td></tr>
+        <tr><td>MU-5</td><td>Partial</td><td>Partial</td></tr>
+        <tr><td>MU-6</td><td>Partial</td><td>Partial</td></tr>
+        <tr><td>JU-4</td><td>Partial</td><td>Partial</td></tr>
+        <tr><td>JU-5</td><td>Partial</td><td>—</td></tr>
+        <tr><td>JU-6</td><td>Partial</td><td>Missing</td></tr>
+        <tr><td>JU-8</td><td>Partial</td><td>Partial</td></tr>
+        <tr><td>JU-9</td><td>—</td><td>Partial</td></tr>
+        <tr><td>JU-10</td><td>Partial</td><td>—</td></tr>
+        <tr><td>JU-11</td><td>Partial</td><td>Partial</td></tr>
+        <tr><td>RP-1</td><td>Partial</td><td>Partial</td></tr>
+        <tr><td>RP-3</td><td>—</td><td>Partial</td></tr>
+        <tr><td>RP-4</td><td>—</td><td>Partial</td></tr>
+        <tr><td>RP-7</td><td>—</td><td>Partial</td></tr>
+        <tr><td>NF-1</td><td>Partial</td><td>Partial</td></tr>
+        <tr><td>NF-2</td><td>—</td><td>Partial</td></tr>
+        <tr><td>NF-5</td><td>Partial</td><td>Partial</td></tr>
+      </tbody>
+    </table>
+    <p>JU-6 is the requirement with no working design: the calibrated run calls it Partial, the blind run Missing. The fix is I1. Orphans: action_response, chart-preview and list-models, which are harmless.</p>
+
+    <h2 id="metadata">Dual Review Metadata</h2>
+    <p>The table records which panels raised each finding, from the findings log.</p>
+    <table>
+      <caption>Which panels raised each finding.</caption>
+      <thead>
+        <tr><th>Finding</th><th>Calibrated</th><th>Blind</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>C1 (D22)</td><td>all six</td><td>all six</td><td>Both</td></tr>
+        <tr><td>C2 (action region)</td><td>B, C, F</td><td>F</td><td>Both</td></tr>
+        <tr><td>C3 (MU-5)</td><td>all six</td><td>all six</td><td>Both</td></tr>
+        <tr><td>C4 (freeze lock)</td><td>all six</td><td>all six</td><td>Both</td></tr>
+        <tr><td>I1 (D21)</td><td>all six</td><td>all six</td><td>Both; energy check disputed (below)</td></tr>
+        <tr><td>I2 (prediction)</td><td>9 of 12 (triage count)</td><td>9 of 12 (triage count)</td><td>Both</td></tr>
+        <tr><td>I3 (D20)</td><td>A, B, D</td><td>A, B, C, F</td><td>Both</td></tr>
+        <tr><td>I4 (fx-brittle latch)</td><td>A</td><td>—</td><td>Calibrated only</td></tr>
+        <tr><td>I5 (spec text)</td><td>A, B, D</td><td>B, D</td><td>Both</td></tr>
+        <tr><td>I6 (P6-C03)</td><td>A, D</td><td>D</td><td>Both</td></tr>
+        <tr><td>I10 (TC-JU8-02)</td><td>—</td><td>A</td><td>Blind only</td></tr>
+        <tr><td>I11 (freeze witness)</td><td>—</td><td>E</td><td>Blind only</td></tr>
+        <tr><td>I12 (private terms)</td><td>E</td><td>E</td><td>Both</td></tr>
+        <tr><td>I14 (machine choice)</td><td>E</td><td>—</td><td>Calibrated only</td></tr>
+        <tr><td>I15 (published outputs)</td><td>E</td><td>—</td><td>Calibrated only</td></tr>
+        <tr><td>I16 (familiar region)</td><td>A</td><td>—</td><td>Calibrated only</td></tr>
+      </tbody>
+    </table>
+
+    <div class="cluster">
+      <h3>One disagreement, resolved by measurement: the D21 energy check</h3>
+      <p>F-blind proposed an energy check for D21: median energy error at or below 0.05, and activity between 0.8 and 1.25. In its own test, a perfect twin shifted by 1e-6 gave energy error 0.0012–0.0015, so the proposal looked sound.</p>
+      <p>F-cal then measured a harder case: an honest model that has lost the path, started 0.001 from the truth, under kicks. Its energy error is 0.41–0.43, so an energy term fails honest models. Activity alone was robust in both runs (1.00 for the truth and 0.96–1.05 for the honest lost-path model).</p>
+      <p><strong>Decision:</strong> the energy check was dropped, and only the movement (activity) check was kept (I1). The two panels used different perturbation sizes, and the larger one is the case that matters for an honest model.</p>
+    </div>
+
+    <h2 id="limits">Limits of This Review</h2>
+    <div class="honesty-section">
+      <div class="honesty-section-header">What this review did not do</div>
+      <ul>
+        <li>The two real models were never built or evaluated, as the pre-registration rule requires. All measurements used the true worlds, the baselines and the fixture classes, with stand-in cores.</li>
+        <li>Timings come from this environment, not the reference machine. The NF-2 margin stays an estimate until the run is timed end to end (I7).</li>
+        <li>Several measured figures are from one named seed (20260825). Those figures show the size of the problem, not its exact value on every seed.</li>
+        <li>The blind panels never saw the review history, so each finding raised by only one run is marked as such, not as a disagreement. The one real disagreement (the D21 energy check) was settled by measurement.</li>
+        <li>The freeze (prereg/FREEZE) has not been made. Nothing in this report changes that until the five conditions in the verdict are met.</li>
+      </ul>
+    </div>
+
+    <p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+  </main>
+
+  <script>
+    (function () {
+      var toc = document.getElementById('toc');
+      if (!toc) return;
+      var heads = document.querySelectorAll('main h2[id]');
+      heads.forEach(function (h) {
+        var a = document.createElement('a');
+        a.href = '#' + h.id;
+        a.textContent = h.textContent;
+        a.className = 'toc-link';
+        toc.appendChild(a);
+      });
+      function onScroll() {
+        var y = window.scrollY + 120, cur = null;
+        heads.forEach(function (h) { if (h.offsetTop <= y) cur = h.id; });
+        document.querySelectorAll('.toc-link').forEach(function (l) {
+          l.classList.toggle('active', l.getAttribute('href') === '#' + cur);
+        });
+      }
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+    })();
+  </script>
+</body>
+</html>

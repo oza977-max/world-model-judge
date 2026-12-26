@@ -19,9 +19,12 @@ Project-level calibration layer for GVM review skills (`/gvm-design-review`, `/g
 | 6 | 2026-08-31 | design (dual/blind, post-v1.5-fix-all) | — (see per-panel) | 8 | 6 | 5 | 6 | 3 | 5 | 5 |
 | 9 | 2026-09-04 | design (dual/blind, backlog reconciliation) | — (see per-panel) | 7 | 7 | 7 | 6 | 7 | 5 | n/a |
 | 10 | 2026-09-28 | design (dual/blind, recipe-revision quick check) | — (see per-panel) | 6 | 5 | 5 | 4 | 3 | 3² | n/a |
+| 11 | 2026-12-26 | design (dual/blind, pre-freeze; strict) | — (see per-panel) | 4/5³ | 4/6³ | 5/4³ | 4/4³ | 5/5³ | 3/4²³ | n/a |
 | 1 | 2026-09-05 | code | — (see per-panel) | 9¹ | 7¹ | 6¹ | 6¹ | 7¹ | n/a¹ | n/a¹ |
 | 2 | 2026-10-06 | code (Phase 3; 3 combined panels A+D, B+C, E; strict) | — (see per-panel) | 7¹ | 7¹ | 8¹ | 7¹ | 6¹ | n/a¹ | n/a¹ |
 | 4 | 2026-10-27 | code (Phase 5 reporting; 3 combined panels A+D, B+C, E+security, plus 1 blind; strict) | — (see per-panel) | 8¹ | 7¹ | 7¹ | 8¹ | 6¹ | n/a¹ | n/a¹ |
+
+³ Round 11 records each panel as calibrated/blind. Panel F was the measurement-validity and freeze-readiness quality-attribute panel (ATAM (H,H) leaves: D22/warm start/D20, the D21 statistic, pre-registration integrity), recorded in the F1 column.
 
 ² Round 10's Panel F was a runtime/re-runnability quality-attribute panel (ATAM utility tree: NF-2's whole-run-in-minutes leaf rated H,H), recorded in the F1 column for a single history.
 
@@ -366,4 +369,20 @@ Genuinely verified sound: NF-4's `--batch` mechanism (three independent executio
 **Fix-check (2026-10-27):** an independent reviewer confirmed all seven fixes hold, with no regression: hostile settings via the cwd, `MPLCONFIGDIR`, `MATPLOTLIBRC` and a 36-setting file all gave byte-identical output; the real action-response check ran on all 8 registered models on both worlds; 300 fuzzed real-judge outputs passed Chart 1's new cross-check. Its three Minors (stale docstrings, an unactionable preview message, the "Flagged" sentence stronger than a three-level check supports) were fixed the same day.
 
 **Anchor examples:** best: the blind panel's mutation that flipped "not a finding" and passed 254 tests. Worst-missed by four per-chunk reviews: the ambient matplotlib configuration, because every chunk review ran in the same container.
+
+## Round 11 (2026-12-26) — pre-freeze review (design review)
+
+**Verdict (after owner triage): Build with caveats.** Scope: backlog A16–A48 and the open owner decisions (D22, D21, D20, the warm start, D8), the last review before the one-time freeze. Twelve reviewers: six defect-class panels (A coverage, B contracts, C structural, D implementability, E security and pre-registration integrity, F measurement validity), each calibrated and blind, strict criterion. Every panel said the freeze could not proceed as things stood. Merged to 4 Critical and 16 Important, plus about 25 Minor. Report: `design-review/design-review-011.html`; rulings and the work list: backlog A49.
+
+**The round's defining feature: seven panels measured the central defect independently, and the measurements decided the option.** A model's error bar is a one-step claim (MU-1), but it was graded at the task horizon (700 / 5,000 steps). The honest fixture held about 95% at step 1 and 0–1% at the graded step. The backlog's own record said "step 100": the owner had been told a milder version than the truth. The leading candidate fix, trajectory sampling, was measured by six panels and failed the other way (the honest fixture over-covers; a systematic-error model's verdict flips between 0.10 and 0.96 depending on the harness's noise rule). Step-1 grading was measured to pass the honest fixture and fail the overconfident one.
+
+**Other Criticals:** the action-axis out-region carried an out-of-range action at step 1 in 3/200 and 0/200 trials, so `fx-brittle` scored green there; the MU-5 accuracy-match gate had no caller and no remedy after a one-time freeze; the freeze certified four files but not the code that measures (Panel E executed a tolerance change and an untracked model file; certification still passed).
+
+**Owner triage (2026-12-26):** all 20 fixed as recommended, 0 deferred, 0 dismissed. Step-1 grading; forced step-1 kick in action regions; MU-5 publish-and-mark; code lock "allow but list changes"; D21 gains a movement check; all four freeze safeguards (private terms loaded, freeze pushed as an outside witness, pre-push hook, pinned-machine publication rule). Warm start and D8 ratified.
+
+**Recurring pattern:** a number carried in prose drifted from the code it described. "Step 100" (it was 700/5,000), "seven" disclosures (the code has ten), "M = 50,000" (100,000), the 200,000-step reference (now per-region 50 × 20,000). Fourth appearance of the stale-count class (Rounds 9, 10, code-review-003). Lesson to promote: any number in a decision record is re-derived from the code before the owner decides on it. **Second pattern:** a mechanism specified for a whole trial was checked only where it was convenient. The action-region label reads the whole kick sequence while the grading reads one step; `fx-brittle` reads each input while its label is per trial.
+
+**Calibrated vs blind:** both found every Critical cluster (D22, MU-5, the code lock). Calibrated-only: the `fx-brittle` latch (A), the unpinned machine as a second seed and `results.html` outside verify (E). Blind-only: TC-JU8-02 cannot pass as written (A), the freeze has no outside witness (E). **One disagreement, settled by measurement:** F-blind proposed an energy check for D21; F-cal measured that an honest forecast that has lost the path under kicks gets energy error 0.41–0.43, so the energy check was dropped and only the movement check kept.
+
+**Honest gap carried forward (BC-2):** the corrections will be written by the session that ran the review. As in Round 10, an independent fresh-context fix-check of every A49 item is a freeze condition.
 
