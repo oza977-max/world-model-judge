@@ -181,8 +181,6 @@ def _pendulum_thresholds() -> dict:
     from wmj.harness import derive_thresholds
 
     raw = derive_thresholds.build_thresholds()
-    # Stage D of P6-C02c writes the measured mark; remove this injection then
-    raw.setdefault("activity_threshold", {"lv": 1.0, "pendulum": 0.5})
     return {"agreement": raw["agreement_threshold"]["pendulum"], "activity": raw["activity_threshold"]["pendulum"]}
 
 

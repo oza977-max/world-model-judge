@@ -6,7 +6,7 @@ amber-outer = each tail <= 0.05% -> [8, 35]; red beyond. These integers are
 *computed* here and asserted against the spec's pinned values, so the
 derivation — not a hardcoded table — is what is tested (JU-11).
 
-In plain words: these tests check that the pass/fail bands are computed from the exact binomial arithmetic rather than chosen by eye, that the committed file matches the code, and that writing it can never leave a half-written file.
+In plain words: these tests check that the pass/fail bands are computed from the exact binomial arithmetic rather than chosen by eye; that the hedge alarm is set at the range a do-nothing forecast would honestly need one step ahead, measured from the training trajectories; that the two climatology marks are the measured D21 values; that the committed file matches the code; and that writing it can never leave a half-written file.
 """
 
 from __future__ import annotations
@@ -14,8 +14,10 @@ from __future__ import annotations
 import json
 
 import numpy as np
+import pytest
 
 from wmj.harness.derive_thresholds import (
+    ACTIVITY_THRESHOLD,
     AGREEMENT_THRESHOLD,
     binomial_bands,
     build_thresholds,
@@ -48,9 +50,53 @@ def test_green_is_strictly_inside_amber():
     assert a_lo < g_lo <= g_hi < a_hi
 
 
-def test_sharpness_hedge_threshold_is_the_world_scale_vector():
-    scale = np.array([4.0, 2.5])
-    assert np.array_equal(sharpness_hedge_threshold(scale), scale)
+def test_sharpness_hedge_threshold_is_the_90_percent_range_of_doing_nothing_one_step_ahead():
+    """Owner decision 2026-12-26 (P6-C02c): 2 x 1.6449 x the RMS one-step change of each quantity, over every step
+    of every trajectory given. Built here by hand on trajectories whose changes are known exactly."""
+    states = np.zeros((2, 4, 2))  # two trajectories, three steps each, two quantities
+    states[0, :, 0] = [0.0, 1.0, 2.0, 3.0]  # changes 1, 1, 1
+    states[1, :, 0] = [0.0, -1.0, -2.0, -3.0]  # changes -1, -1, -1: the sign does not matter
+    states[0, :, 1] = [5.0, 5.0, 8.0, 8.0]  # changes 0, 3, 0
+    states[1, :, 1] = [1.0, 1.0, 1.0, 1.0]  # changes 0, 0, 0
+    got = sharpness_hedge_threshold(states)
+    assert got.shape == (2,)
+    assert got[0] == 2.0 * 1.6449 * 1.0
+    assert got[1] == pytest.approx(2.0 * 1.6449 * np.sqrt(9.0 / 6.0), rel=1e-15)
+
+
+def test_sharpness_hedge_threshold_uses_the_judges_own_90_percent_multiplier():
+    from wmj.judge._normal import Z_90
+
+    states = np.cumsum(np.ones((1, 3, 1)), axis=1)
+    assert sharpness_hedge_threshold(states)[0] == 2.0 * Z_90
+
+
+@pytest.mark.parametrize("bad", [np.zeros((3, 2)), np.zeros((2, 1, 2)), np.full((1, 3, 1), np.nan)])
+def test_sharpness_hedge_threshold_refuses_what_has_no_one_step_change(bad):
+    with pytest.raises(ValueError):
+        sharpness_hedge_threshold(bad)
+
+
+def test_the_hedge_threshold_is_derived_from_the_training_trajectories_at_the_pre_registered_seed():
+    """The same data the models learn from: `build_training_data` at the recipe's run seed and counts, every step of
+    every training trajectory (no model involved). Recomputed here independently of the module's own cache."""
+    from pathlib import Path
+
+    from wmj.harness.prereg import parse_run_seed
+    from wmj.harness.training import build_training_data, parse_training_recipe
+    from wmj.models.base import SeedSource
+    from wmj.worlds import lv, pendulum
+
+    text = (Path(__file__).resolve().parents[3] / "prereg" / "recipe.md").read_text(encoding="utf-8")
+    seed, recipe = parse_run_seed(text), parse_training_recipe(text)
+    built = build_thresholds()["sharpness_hedge_threshold"]
+    for name, world in (("lv", lv.WORLD), ("pendulum", pendulum.WORLD)):
+        states = build_training_data(name, world, SeedSource(seed, None), recipe).states
+        change = np.diff(states, axis=1).reshape(-1, world.d)
+        expected = 2.0 * 1.6449 * np.sqrt(np.mean(change**2, axis=0))
+        assert built[name] == expected.tolist(), name
+        # the old rule (one scale-width) was inert at step 1; the new one is far tighter than the scale
+        assert np.all(np.asarray(built[name]) < 0.1 * world.scale), name
 
 
 def test_the_agreement_mark_is_the_measured_d21_value_per_world():
@@ -58,12 +104,20 @@ def test_the_agreement_mark_is_the_measured_d21_value_per_world():
     assert AGREEMENT_THRESHOLD == {"lv": 1.0, "pendulum": 1.63}
 
 
+def test_the_movement_mark_is_the_measured_d21_activity_value_per_world():
+    # D21 movement check: 0.90 x the smallest of 100 honest scores, rounded down (pendulum; build/measurements/
+    # d21-activity-mark.md); predator-prey has no switch step anywhere, so its 1.0 is inert
+    assert ACTIVITY_THRESHOLD == {"lv": 1.0, "pendulum": 0.89}
+
+
 def test_build_thresholds_has_both_worlds_and_the_bands():
     t = build_thresholds()
     assert t["bands"]["green"] == [12, 29]
     assert set(t["sharpness_hedge_threshold"]) == {"lv", "pendulum"}
-    assert t["sharpness_hedge_threshold"]["lv"] == [4.0, 2.5]
+    assert [len(t["sharpness_hedge_threshold"][w]) for w in ("lv", "pendulum")] == [2, 4]
     assert t["agreement_threshold"] == {"lv": 1.0, "pendulum": 1.63}
+    assert t["activity_threshold"] == {"lv": 1.0, "pendulum": 0.89}
+    assert set(t) == {"bands", "sharpness_hedge_threshold", "agreement_threshold", "activity_threshold"}
 
 
 def test_write_thresholds_is_byte_reproducible(tmp_path):
@@ -134,3 +188,17 @@ def test_editing_the_built_thresholds_never_changes_the_module_constant():
     built["agreement_threshold"]["lv"] = 99.0
     assert derive_thresholds.AGREEMENT_THRESHOLD == before
     assert derive_thresholds.build_thresholds()["agreement_threshold"] == before
+
+
+def test_editing_the_built_thresholds_never_changes_the_movement_mark_or_the_hedge_widths():
+    from wmj.harness import derive_thresholds
+
+    marks = dict(derive_thresholds.ACTIVITY_THRESHOLD)
+    widths = derive_thresholds.build_thresholds()["sharpness_hedge_threshold"]
+    built = derive_thresholds.build_thresholds()
+    del built["activity_threshold"]["pendulum"]
+    built["sharpness_hedge_threshold"]["lv"][0] = 99.0
+    del built["sharpness_hedge_threshold"]["pendulum"]
+    assert derive_thresholds.ACTIVITY_THRESHOLD == marks
+    again = derive_thresholds.build_thresholds()
+    assert again["activity_threshold"] == marks and again["sharpness_hedge_threshold"] == widths

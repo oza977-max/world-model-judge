@@ -103,7 +103,8 @@ def test_tc_nf1_09_each_judge_input_carries_every_region_of_its_world(recorded):
 def test_judge_inputs_are_in_the_judges_units(recorded):
     _result, inputs, _starts = recorded
     for inp in inputs:
-        assert np.array_equal(inp.thresholds.sharpness_hedge_threshold, np.ones(inp.outcomes.shape[2]))  # scale / scale
+        written = np.asarray(_standin.small_thresholds()["sharpness_hedge_threshold"][inp.world], dtype=float)
+        assert np.array_equal(inp.thresholds.sharpness_hedge_threshold, written / trials.WORLDS[inp.world].scale)  # state units / scale
         assert inp.thresholds.bands.n == N_SMALL
     lv_inputs = [inp for inp in inputs if inp.world == "lv"]
     assert np.max(np.abs(lv_inputs[0].outcomes)) < 4.0  # prey counts reach ~12; divided by the scale 4.0 they stay small
