@@ -7,3 +7,6 @@ out/
 out.partial/
 out-preview/
 out-skeleton/
+
+# NF-4: the private confidentiality terms are never committed
+src/wmj/harness/confidentiality_terms.local.txt

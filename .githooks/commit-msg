@@ -1,0 +1,6 @@
+#!/bin/sh
+# In plain words: search the commit message itself for the owner's private forbidden terms, and refuse the
+# commit if one is there (NF-4). The pre-commit hook cannot see the message; this one can.
+PY="${WMJ_PYTHON:-.venv/bin/python}"
+[ -x "$PY" ] || PY=python3
+PYTHONPATH="src${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m wmj.harness.confidentiality commit-msg "$1"

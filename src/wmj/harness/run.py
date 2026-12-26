@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from wmj.errors import WmjError
-from wmj.harness import trials
+from wmj.harness import confidentiality, trials
 from wmj.harness.fingerprint import runtime_fingerprint
 from wmj.harness.prereg import (
     certify_prereg,
@@ -67,9 +67,65 @@ def platform_name() -> str:
     return f"{sys.platform}-{platform.machine()}"
 
 
-def judged_run(repo: Path, out_dir: Path, *, now: int | None = None) -> Path:
-    """The whole run: certify, run every model, write `out_dir`. Returns `out_dir`."""
+HOOKS_PATH = ".githooks"
+HOOKS = ("pre-commit", "commit-msg")
+
+
+def startup_gates(repo: Path) -> tuple[str, ...]:
+    """The checks `wmj run` and `wmj verify` make before anything else (NF-4; cross-cutting, the second layer).
+
+    They repeat the whole confidentiality scan, whether or not the commit hooks ever ran, and check that the
+    hooks are switched on (`git config core.hooksPath .githooks`). Every problem is collected and reported
+    together. With no terms configured the scan still runs its generic patterns, so a sceptic without the
+    owner's private list can run `verify`; the configured terms are what the owner's own runs add. Returns the
+    terms used."""
     repo = Path(repo)
+    problems: list[str] = []
+    terms: tuple[str, ...] = ()
+    try:
+        terms = confidentiality.load_terms(repo / confidentiality.LOCAL_TERMS)
+        matches = confidentiality.scan_repository(repo, terms)
+        if matches:
+            problems.append("the confidentiality scan found (NF-4):\n" + confidentiality.format_report(matches))
+    except confidentiality.ConfidentialityError as error:
+        problems.append(f"the confidentiality scan could not run: {error}")
+    try:
+        configured = confidentiality.git_config(repo, "core.hooksPath")
+    except confidentiality.ConfidentialityError as error:
+        configured = None
+        problems.append(f"cannot read the git settings: {error}")
+    else:
+        if configured != HOOKS_PATH:
+            problems.append(
+                f"the commit hooks are not switched on (core.hooksPath is {configured or 'unset'}): run "
+                f"`git config core.hooksPath {HOOKS_PATH}` once in this clone"
+            )
+    missing = [hook for hook in HOOKS if not (repo / HOOKS_PATH / hook).is_file()]
+    if configured == HOOKS_PATH and missing:
+        problems.append(f"the commit hooks {missing} are missing from {HOOKS_PATH}/")
+    if problems:
+        raise RunCommandError("startup checks failed:\n" + "\n".join(f"* {p}" for p in problems))
+    return terms
+
+
+def scan_coverage(repo: Path) -> str:
+    """In words, what the confidentiality scan searched for (printed by the CLI after a run)."""
+    try:
+        terms = confidentiality.load_terms(Path(repo) / confidentiality.LOCAL_TERMS)
+    except confidentiality.ConfidentialityError:
+        return "the confidentiality scan's terms could not be read"
+    if not terms:
+        return "the confidentiality scan used the generic patterns only (no private terms configured)"
+    return f"the confidentiality scan used {len(terms)} private term(s) and the generic patterns"
+
+
+def judged_run(repo: Path, out_dir: Path, *, now: int | None = None, gated: bool = False) -> Path:
+    """The whole run: the startup gates, certify, run every model, write `out_dir`. Returns `out_dir`.
+
+    `gated=True` says the caller has just run `startup_gates` (as `verify` does), so they are not repeated."""
+    repo = Path(repo)
+    if not gated:
+        startup_gates(repo)
     certified = certify_prereg(repo, [], run_timestamp=int(time.time()) if now is None else now)
     check_out_dir(out_dir)  # a folder in the way is refused now, not after the whole run
     recipe, prediction = certified.text("recipe.md"), certified.text("prediction.md")
@@ -207,10 +263,11 @@ def compare_runs(fresh: Path, published: Path) -> VerifyReport:
 def verify(repo: Path, *, now: int | None = None) -> VerifyReport:
     """`wmj verify`: run again into a temporary folder and compare with `published/`."""
     repo = Path(repo)
+    startup_gates(repo)
     published = _published(repo)
     scratch = Path(tempfile.mkdtemp(prefix="wmj-verify-"))
     try:
-        fresh = judged_run(repo, scratch / OUT_DIR, now=now)
+        fresh = judged_run(repo, scratch / OUT_DIR, now=now, gated=True)
         return compare_runs(fresh, published)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

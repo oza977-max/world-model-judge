@@ -1,0 +1,12 @@
+# Confidentiality terms: a template only (NF-4). This file holds no real term, and never may.
+#
+# Copy it to confidentiality_terms.local.txt in this folder (git ignores that name, so it can never be
+# committed), or put the same lines in the environment variable WMJ_CONFIDENTIALITY_TERMS in your private
+# cloud-environment settings. One term per line, at least 3 characters; lines starting with # are comments.
+# Matching ignores upper and lower case.
+#
+# The kinds of term to list:
+#   - employer name, and its usual short forms
+#   - internal team or committee names
+#   - internal product, system or project code names
+#   - internal host or domain names

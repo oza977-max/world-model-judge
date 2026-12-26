@@ -94,6 +94,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"wmj run: {_stopped(error)} — {error}", file=sys.stderr)
             return 1
         print(f"wmj run: wrote {run.OUT_DIR}/ — open {run.OUT_DIR}/results.html")
+        print(f"wmj run: {run.scan_coverage(Path.cwd())}")
         return 0
 
     if args.command == "verify":
@@ -104,6 +105,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         for line in report.lines:
             print(f"wmj verify: {line}")
+        print(f"wmj verify: {run.scan_coverage(Path.cwd())}")
         return 0 if report.identical else 1
 
     if args.command == "list-models":

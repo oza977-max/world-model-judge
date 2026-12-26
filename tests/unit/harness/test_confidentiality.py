@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.unit.harness.test_prereg import _commit, _git, _init_repo
+from tests.unit.harness.test_prereg import _git, _init_repo
 from wmj.harness import confidentiality as conf
 
 TERM = "zorbaquix"  # invented for these tests
@@ -146,14 +146,16 @@ def test_no_file_and_no_variable_means_no_terms(tmp_path, monkeypatch):
     assert conf.load_terms(tmp_path / "absent.txt") == ()
 
 
-@pytest.mark.parametrize("bad", ["ab", "x", " "])
+@pytest.mark.parametrize("bad", ["ab", "x", "  ab  "])
 def test_a_term_too_short_to_mean_anything_is_refused(tmp_path, monkeypatch, bad):
-    monkeypatch.setenv(conf.TERMS_ENV, f"goodterm\n{bad}x" if bad == " " else f"goodterm\n{bad}")
-    if bad == " ":
-        assert conf.load_terms(tmp_path / "absent.txt") == ("goodterm",)  # a blank line is skipped, not a term
-    else:
-        with pytest.raises(conf.ConfidentialityError, match="at least 3"):
-            conf.load_terms(tmp_path / "absent.txt")
+    monkeypatch.setenv(conf.TERMS_ENV, f"goodterm\n{bad}")
+    with pytest.raises(conf.ConfidentialityError, match="at least 3"):
+        conf.load_terms(tmp_path / "absent.txt")
+
+
+def test_blank_lines_and_comments_are_not_terms(tmp_path, monkeypatch):
+    monkeypatch.setenv(conf.TERMS_ENV, "goodterm\n   \n# a note\n")
+    assert conf.load_terms(tmp_path / "absent.txt") == ("goodterm",)
 
 
 def test_the_local_terms_file_is_ignored_by_git_and_the_template_holds_no_term():

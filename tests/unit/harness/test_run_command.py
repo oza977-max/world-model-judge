@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import platform
 import shutil
+import subprocess
 import sys
 
 import pytest
@@ -50,7 +51,17 @@ def _frozen_repo(tmp_path, *, recipe=RECIPE, prediction=PREDICTION, freeze_at=1_
     _commit_prereg(repo, recipe=recipe, prediction=prediction,
                    thresholds=json.dumps(small_thresholds(), sort_keys=True), at=1_000_000)
     sha = _freeze(repo, at=freeze_at)
+    _switch_on_hooks(repo)  # after the commits: the hooks would refuse them, with no term configured
     return repo, sha
+
+
+def _switch_on_hooks(repo):
+    """The one-time setup the startup gates check (NF-4): the hooks present and `core.hooksPath` set."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    shutil.copytree(root / ".githooks", repo / ".githooks")
+    subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", ".githooks"], check=True)
 
 
 COMMAND_ROSTER = ("fx-brittle", "linear", "persistence", "standin")  # small: drawing every chart is the slow part
@@ -70,6 +81,9 @@ def _stand_in_roster(built):
 
 def _patch_stand_in(patch, built):
     """The stand-in roster at small sizes, through the production code path: discovery and sizes patched."""
+    from wmj.harness import confidentiality
+
+    patch.delenv(confidentiality.TERMS_ENV, raising=False)  # the scan's terms: none, whatever this machine has
     roster = _stand_in_roster(built)
     patch.setattr(trials, "roster", lambda: dict(roster))
     real_config = run.RunConfig
@@ -150,6 +164,7 @@ def test_tc_mu6_08_without_a_freeze_wmj_run_refuses_before_any_model_is_built(tm
     _init_repo(repo)
     _commit_prereg(repo, recipe=RECIPE, prediction=PREDICTION,
                    thresholds=json.dumps(small_thresholds(), sort_keys=True), at=1_000_000)  # never frozen
+    _switch_on_hooks(repo)
     monkeypatch.chdir(repo)
     assert cli.main(["run"]) == 1
     assert "wmj run: refused" in capsys.readouterr().err and "FREEZE" in _last_error(repo)
@@ -437,7 +452,7 @@ def quick_verify(one_run, monkeypatch):
         return made[-1]
 
     monkeypatch.setattr(run.tempfile, "mkdtemp", recording_mkdtemp)
-    monkeypatch.setattr(run, "judged_run", lambda repo, out_dir, now=None: shutil.copytree(one_run["repo"] / "out", out_dir))
+    monkeypatch.setattr(run, "judged_run", lambda repo, out_dir, now=None, gated=False: shutil.copytree(one_run["repo"] / "out", out_dir))
     return made
 
 
@@ -460,7 +475,7 @@ def test_wmj_verify_cleans_up_after_a_match_and_after_a_failed_run(published_cop
     assert cli.main(["verify"]) == 0
     assert "identical" in capsys.readouterr().out
 
-    def failing(repo, out_dir, now=None):
+    def failing(repo, out_dir, now=None, gated=False):
         raise run.RunCommandError("stopped part-way")
 
     monkeypatch.setattr(run, "judged_run", failing)
@@ -511,6 +526,7 @@ def test_a_certified_thresholds_file_nested_too_deep_is_refused_in_words(tmp_pat
     _init_repo(repo)
     _commit_prereg(repo, recipe=RECIPE, prediction=PREDICTION, thresholds="[" * 3000 + "]" * 3000, at=1_000_000)
     _freeze(repo, at=1_100_000)
+    _switch_on_hooks(repo)
     monkeypatch.chdir(repo)
     assert cli.main(["run"]) == 1
     assert "not valid JSON" in capsys.readouterr().err and stand_in == []
@@ -608,6 +624,7 @@ def test_a_certified_thresholds_file_that_is_not_one_object_is_refused(tmp_path,
     _init_repo(repo)
     _commit_prereg(repo, recipe=RECIPE, prediction=PREDICTION, thresholds="[1, 2]", at=1_000_000)
     _freeze(repo, at=1_100_000)
+    _switch_on_hooks(repo)
     monkeypatch.chdir(repo)
     assert cli.main(["run"]) == 1
     assert "must hold one JSON object" in capsys.readouterr().err and stand_in == []
@@ -626,6 +643,7 @@ def test_a_thresholds_file_missing_a_world_is_refused_not_failed(tmp_path, monke
     _init_repo(repo)
     _commit_prereg(repo, recipe=RECIPE, prediction=PREDICTION, thresholds=json.dumps(thresholds), at=1_000_000)
     _freeze(repo, at=1_100_000)
+    _switch_on_hooks(repo)
     monkeypatch.chdir(repo)
     assert cli.main(["run"]) == 1
     err = capsys.readouterr().err

@@ -1,0 +1,8 @@
+#!/bin/sh
+# In plain words: before git makes a commit, search the repository (and what is staged, which git has already
+# stored as objects) for the owner's private forbidden terms, and refuse the commit if any is found. With no
+# term configured it refuses too: a scan with nothing to look for would always say clean (NF-4).
+# Switched on once per clone with:  git config core.hooksPath .githooks
+PY="${WMJ_PYTHON:-.venv/bin/python}"
+[ -x "$PY" ] || PY=python3
+PYTHONPATH="src${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m wmj.harness.confidentiality pre-commit
