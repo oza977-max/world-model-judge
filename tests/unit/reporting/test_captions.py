@@ -75,16 +75,32 @@ CHART1 = (
     "confident should miss about {expected} of {n} times — it missed {observed}, which lands it in the "
     "{band} band drawn on the right."
 )
-CHART3 = (
-    "When the model said it was {level}% sure, was it right that often? Of every 100 ranges it drew at "
-    "90% confidence, about 90 should contain the true outcome. The solid line is familiar territory; the "
-    "dashed lines are territory it never saw in training — an honest model's lines all hug the diagonal."
+CHART3 = (  # reporting ADR-R3 (design-review-011): "about the next step" and the familiar-region note
+    "When the model said it was {level}% sure about the next step, was it right that often? Of every 100 ranges "
+    "it drew at 90% confidence, about 90 should contain the true outcome. The solid line is runs drawn from "
+    "familiar territory, the training region, though a run can drift out of it later; the dashed lines are "
+    "territory it never saw in training — an honest model's lines all hug the diagonal."
 )
+
+
+def adr_r3_chart3() -> str:
+    """Reporting ADR-R3's Chart 3 caption, read from the spec itself (the quoted text after "**Chart 3:**")."""
+    import re
+
+    spec = (Path(__file__).resolve().parents[3] / "specs" / "reporting.md").read_text(encoding="utf-8")
+    section = spec[spec.index("### ADR-R3"):spec.index("### ADR-R4")]
+    return re.search(r'^- \*\*Chart 3:\*\* "(.+?)" \*\(', section, flags=re.MULTILINE).group(1)
+
+
+def test_the_chart3_template_is_adr_r3s_text_word_for_word():
+    assert CHART3 == adr_r3_chart3()
+    assert c.chart3_caption(level=90) == adr_r3_chart3().format(level=90)
+    assert sentence_count(c.chart3_caption(level=90)) == 3
 
 
 def test_the_templates_are_the_pinned_text():
     assert c.CHART1_TEMPLATE == CHART1  # amended from ADR-R3 for the A39 item 9 chart (backlog)
-    assert c.CHART3_TEMPLATE == CHART3  # amended from ADR-R3 by owner decision: two dashed lines (backlog A39 item 23)
+    assert c.CHART3_TEMPLATE == CHART3  # ADR-R3 as amended by design-review-011 (the next step; drawn from familiar territory)
     assert c.CHART4_HEAD == "Ordinary accuracy and the judge's trust horizon, side by side."
     assert c.CHART4_DISAGREE == "Ordinary error says {A} and {B} are equals; the judge does not."
     assert c.CHART4_AGREE == (

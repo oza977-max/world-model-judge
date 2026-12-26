@@ -89,12 +89,19 @@ def set_crps(env, crps, task="lv-control", region="training"):
     return env
 
 
-def set_horizon(env, steps, task="lv-control", region="training", cycle=3.5):
-    """Give one trust-horizon entry a chosen length, with its world time and cycle fraction to match."""
+def set_horizon(env, steps, task="lv-control", region="training", cycle=3.5, capped=None):
+    """Give one trust-horizon entry a chosen length, with its world time and cycle fraction to match.
+
+    `capped` (the horizon is only a floor, judge ADR-J5) follows the entry's switch step unless given: a horizon that
+    reaches the switch step is capped there, any shorter one is measured."""
     dt = env["verdict"]["error_vs_horizon"]["dt"]
+    switch = next((c["switch_step"] for c in env["verdict"].get("climatology", {}).get("per_task", [])
+                   if (c["task"], c["region"]) == (task, region)), None)
     for entry in env["verdict"]["trust_horizons"]["per_task"]:
         if (entry["task"], entry["region"]) == (task, region):
-            entry.update(steps=steps, world_time=steps * dt, natural_units=f"{steps * dt / cycle:.2f} cycles")
+            if capped is None:
+                capped = (steps == switch) if switch is not None else (bool(entry.get("capped")) and steps >= 1)
+            entry.update(steps=steps, world_time=steps * dt, natural_units=f"{steps * dt / cycle:.2f} cycles", capped=capped)
     return env
 
 

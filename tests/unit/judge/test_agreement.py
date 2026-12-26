@@ -6,7 +6,9 @@ amount of the conserved quantity* (energy). These tests build predictions at exa
 of standard deviations from a chosen bin's mean, and check: nothing is reported when there is no
 switch step; only steps from the switch to the task's horizon count; the bin is the one measured
 at that trial and step (not frozen), from the trial's own region's table; the score is the
-average absolute standardised gap; and the pass mark is closed at the threshold.
+average absolute standardised gap; and the pass mark is closed at the threshold. The movement check that
+joins it (P6-C02c) has its own tests in `test_movement.py`; here its mark is set near zero, so only a forecast
+that does not move at all can fail on it.
 """
 
 from __future__ import annotations
@@ -46,7 +48,7 @@ def _tables():
     return (RegionClimatology("training", table(1.0, 1.0)), RegionClimatology("out-of-range", table(10.0, 5.0)))
 
 
-def _input(z_by_trial_step, bins_by_trial_step, *, curves=CURVES, tasks=None, threshold=1.0, tables=None):
+def _input(z_by_trial_step, bins_by_trial_step, *, curves=CURVES, tasks=None, threshold=1.0, tables=None, activity=1e-12):
     """Predicted mean = the chosen bin's mean + z * sd (same z in both quantities) at every [trial, step]."""
     kwargs = judge_input_kwargs()
     n = len(kwargs["region_labels"])
@@ -64,7 +66,7 @@ def _input(z_by_trial_step, bins_by_trial_step, *, curves=CURVES, tasks=None, th
     )
     if tasks is not None:
         kwargs["tasks"] = tasks
-    kwargs["thresholds"] = Thresholds(kwargs["thresholds"].bands, kwargs["thresholds"].sharpness_hedge_threshold, threshold)
+    kwargs["thresholds"] = Thresholds(kwargs["thresholds"].bands, kwargs["thresholds"].sharpness_hedge_threshold, threshold, activity)
     return JudgeInput(**kwargs)
 
 
@@ -76,11 +78,11 @@ def _flat(value, bins=0):
     return [[value] * H for _ in range(6)], [[bins] * H for _ in range(6)]
 
 
-def test_a_task_that_never_leaves_trajectory_grading_reports_nothing_all_three_fields_null():
+def test_a_task_that_never_leaves_trajectory_grading_reports_nothing_all_four_fields_null():
     quiet = (RegionCurve("training", np.zeros(H + 1)), RegionCurve("out-of-range", np.zeros(H + 1)))
     z, b = _flat(0.5)
     e = _entry(compute_climatology(_input(z, b, curves=quiet)), "lv-control", "training")
-    assert (e["switch_step"], e["agreement_mean_abs_z"], e["agrees"]) == (None, None, None)
+    assert (e["switch_step"], e["agreement_mean_abs_z"], e["agreement_activity"], e["agrees"]) == (None, None, None, None)
 
 
 def test_the_switch_step_is_recorded_per_task_and_region():
@@ -149,7 +151,8 @@ def test_each_regions_own_climatology_table_is_used():
 
 
 def test_agreement_holds_exactly_at_the_threshold_and_fails_just_above_it():
-    z, b = _flat(0.7)
+    z, _ = _flat(0.7)
+    b = BINS_PER_TRIAL  # the forecast moves from bin to bin, so the movement check cannot be what decides
     score = _entry(compute_climatology(_input(z, b)), "lv-control", "training")["agreement_mean_abs_z"]
     for threshold, agrees in ((score, True), (float(np.nextafter(score, 0.0)), False), (score * 2, True)):
         e = _entry(compute_climatology(_input(z, b, threshold=threshold)), "lv-control", "training")
@@ -164,6 +167,8 @@ def test_the_block_passes_the_verdict_doors_own_checks_and_is_plain_data():
     for e in block["per_task"]:
         assert e["switch_step"] is None or type(e["switch_step"]) is int
         assert e["agrees"] is None or type(e["agrees"]) is bool
+        assert (e["agreement_activity"] is None) is (e["switch_step"] is None)
+        assert e["agreement_activity"] is None or type(e["agreement_activity"]) is float
 
 
 def test_a_gap_too_large_to_represent_is_refused_not_scored():
@@ -209,7 +214,7 @@ def test_a_switch_step_beyond_the_tasks_horizon_is_no_switch_step_for_that_task(
 
     z, b = _flat(0.0)
     e = _entry(compute_climatology(_input(z, b, curves=late, tasks=(TaskSpec("short", "control", 1.0, 3),))), "short", "training")
-    assert (e["switch_step"], e["agreement_mean_abs_z"], e["agrees"]) == (None, None, None)
+    assert (e["switch_step"], e["agreement_mean_abs_z"], e["agreement_activity"], e["agrees"]) == (None, None, None, None)
 
 
 def test_a_sum_of_huge_standardised_gaps_is_averaged_without_overflow():

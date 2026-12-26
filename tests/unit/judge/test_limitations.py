@@ -1,31 +1,55 @@
-"""Tests for wmj.judge.limitations — the judge's own admissions, word for word (JU-10, ADR-J7).
+"""Tests for wmj.judge.limitations — the judge's own admissions, word for word (JU-10, ADR-J7, TC-JU10-01).
 
-In plain words: every verdict must say, in fixed wording that nobody can quietly soften, what
-this judge cannot do. These tests pin the ten sentences (the spec's seven plus three added after code-review-003 and D21, backlog A39), in
-order, and the four things the verdict lists as never tested.
+In plain words: every verdict must say, in fixed wording that nobody can quietly soften, what this judge
+cannot do. The expected sentences are read straight out of the judge spec's ADR-J7 list (the numbered,
+quoted sentences under its heading), so the code cannot drift from the reviewed text: the code's list must
+be exactly that list, word for word, in the same order, none missing and none added. The tests also check
+that the list still covers JU-10's mandatory topics, and pin the four things the verdict lists as never
+tested.
 """
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 from wmj.judge.limitations import JU10_DISCLOSURES, NOT_TESTED
 
-EXPECTED = (
-    "This method validates the middle of the distribution, not the extremes — it says nothing about how the model behaves on rare, disaster-scale events.",
-    "This toy world validates the judging harness, not any real-world model — a clean result here is not evidence that a real world model is trustworthy.",
-    "The judge, the models, and the thresholds share a single author. The blinding in JU-1 means the judge cannot favour a model for its identity — it does not mean this evaluation has banking's organisational independence: a separate team, reporting separately, empowered to challenge the model builder.",
-    "This project borrows banking's backtesting and ex-ante-threshold practices, not its ongoing monitoring or its power to force a stop. Deciding who has the authority to act on a bad verdict is exactly the gap this project's source essay names — it is not solved here.",
-    "The judge's own thresholds and metric choices are modelling decisions. They were fixed in advance and are not arbitrary, but they are not beyond challenge either.",
-    "The toy worlds contain no genuine off-model surprises by construction (no randomness, no hidden state, no high-dimensional input) — this judge's behaviour when a model meets a real surprise is untested.",
-    "'Control' and 'planning' name the tolerance regime used to grade a passive prediction, not a closed-loop decision. This judge does not test whether a model can choose its own actions to reach a goal — the actions it is graded against were chosen by someone else.",
-    "The 90% region takes each model at its word: its stated spreads are read as independent of one another, because the uncertainty format has no way to say how errors move together. A model whose errors are correlated misses that region more often than one time in ten even when each quantity's spread is honest, and so reads as somewhat overconfident; the per-quantity coverage is reported alongside so a reader can see it.",
-    "Before the judged run, the author looked at both practice models' calibration on held-out training pairs (one step, inside the training region): the self-predicted error bar was close to honest and the ensemble's too narrow, the opposite of the pre-registered prediction. The prediction was deliberately left unchanged, and the look is recorded in prereg/prediction.md.",
-    "The climatology-agreement test's pass mark was set from the true world's own measured scores, because the reference table is itself sampled and even the truth scores near, not at, the ideal. Measured before any model was judged, the test could not tell a forecast frozen at its start, or one with 10% too much energy, from the truth: it catches only forecasts that leave the world's typical states altogether.",
-)
+SPEC = Path(__file__).resolve().parents[3] / "specs" / "judge.md"
+ITEM = re.compile(r'^(\d+)\. `"(.+)"`$')
 
 
-def test_tc_ju10_01_the_ten_disclosures_are_present_verbatim_and_in_order():
-    assert JU10_DISCLOSURES == EXPECTED
-    assert isinstance(JU10_DISCLOSURES, tuple) and len(JU10_DISCLOSURES) == 10
+def adr_j7_sentences() -> tuple[str, ...]:
+    """The numbered, quoted sentences of judge ADR-J7, in the spec's order (numbered 1, 2, 3, ... with no gap)."""
+    text = SPEC.read_text(encoding="utf-8")
+    start = text.index("### ADR-J7")
+    end = text.index("\n## ", start)
+    found = [ITEM.match(line) for line in text[start:end].splitlines()]
+    items = [(int(m.group(1)), m.group(2)) for m in found if m]
+    assert [n for n, _ in items] == list(range(1, len(items) + 1)), "ADR-J7's list must be numbered 1, 2, 3, ... in order"
+    return tuple(sentence for _, sentence in items)
+
+
+def test_tc_ju10_01_the_disclosures_are_the_adr_j7_list_word_for_word_in_order():
+    expected = adr_j7_sentences()
+    assert len(expected) >= 7  # the spec's list was read, not an empty match
+    assert isinstance(JU10_DISCLOSURES, tuple)
+    assert JU10_DISCLOSURES == expected
+
+
+def test_tc_ju10_01_the_list_still_covers_ju10s_mandatory_topics():
+    text = [s.lower() for s in JU10_DISCLOSURES]
+    topics = {
+        "middle of the distribution only": "validates the middle of the distribution",
+        "toy, not the field": "toy world validates the judging harness",
+        "single author: blind, not independent": "single author",
+        "borrowed mechanism, not the whole practice": "borrows banking's backtesting",
+        "thresholds are modelling choices": "thresholds and metric choices are modelling decisions",
+        "no genuine off-model surprises (WD-8)": "no genuine off-model surprises",
+        "passive prediction, not action selection": "passive prediction, not a closed-loop decision",
+    }
+    for topic, phrase in topics.items():
+        assert any(phrase in s for s in text), topic
 
 
 def test_the_disclosures_are_plain_strings_with_no_placeholders_or_formatting_slots():

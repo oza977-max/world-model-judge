@@ -3,8 +3,8 @@
 In plain words: each independent test start is a bet that the truth lands inside the model's
 stated 90% range. These tests build outcomes at exactly known distances from the stated mean
 (including exactly on the edge), and check the misses are counted right, that the count falls in
-the right colour band at every band edge, that each task is checked at step 1 and at its own
-switch step, that the per-trial list the chart draws and the count are one fact, that a padded
+the right colour band at every band edge, that each task is checked at step 1 only (the one step a
+model states a range for, owner decision D22), that the per-trial list the chart draws and the count are one fact, that a padded
 (too-wide) model is flagged instead of rewarded, and that a model that really is 90% honest lands
 green about as often as the arithmetic says it should.
 """
@@ -118,26 +118,25 @@ def test_the_bands_are_copied_from_the_thresholds_as_contiguous_ranges_with_the_
     assert e["expected"] == pytest.approx(0.3) and type(e["expected"]) is float
 
 
-def test_each_task_is_checked_at_step_one_and_at_its_own_switch_step_one_entry_when_they_coincide():
-    inp = make_input()
+def test_each_task_is_checked_at_step_one_only_one_entry_per_task_and_region():
+    inp = make_input()  # planning switches at step 2 in training: that used to add a second entry there; no longer
     exceptions, trials = compute_exceptions_and_trials(inp)
     keys = [(e["task"], e["region"], e["horizon_step"]) for e in exceptions["per_task"]]
     assert keys == [
-        ("lv-control", "out-of-range", 1), ("lv-control", "training", 1),  # control switches at step 1 in both regions
-        ("lv-planning", "out-of-range", 1),  # planning switches at step 1 in the fast-drifting region: one entry
-        ("lv-planning", "training", 1), ("lv-planning", "training", 2),  # ... and at step 2 in training: two entries
+        ("lv-control", "out-of-range", 1), ("lv-control", "training", 1),
+        ("lv-planning", "out-of-range", 1), ("lv-planning", "training", 1),
     ]
     assert [(t["task"], t["region"], t["horizon_step"]) for t in trials["per_task"]] == keys
 
 
-def test_the_two_steps_of_a_task_are_scored_on_their_own_step():
-    # trial 0 misses at step 2 only, trial 1 misses at step 1 only
-    inp = _input({"training": [(0.0, 0.0)] * 3, "out-of-range": [(0.0, 0.0)] * 3}, step_offsets={(0, 2): (9.0, 0.0), (1, 1): (9.0, 0.0)})
+def test_a_miss_at_any_step_after_step_one_is_not_an_exception():
+    # trial 0 misses at step 2 only (planning's old judging step in training), trial 1 at step 1 only
+    inp = _input({"training": [(0.0, 0.0)] * 3, "out-of-range": [(0.0, 0.0)] * 3},
+                 step_offsets={(0, 2): (9.0, 0.0), (2, 5): (9.0, 9.0), (1, 1): (9.0, 0.0)})
     exceptions, trials = compute_exceptions_and_trials(inp)
-    assert _get(trials, "lv-planning", "training", 1)["is_exception"] == [False, True, False]
-    assert _get(trials, "lv-planning", "training", 2)["is_exception"] == [True, False, False]
-    assert _get(exceptions, "lv-planning", "training", 1)["observed"] == 1
-    assert _get(exceptions, "lv-planning", "training", 2)["observed"] == 1
+    for task in ("lv-control", "lv-planning"):
+        assert _get(trials, task, "training", 1)["is_exception"] == [False, True, False]
+        assert _get(exceptions, task, "training", 1)["observed"] == 1
 
 
 def test_regions_are_counted_on_their_own_trials_only():
@@ -234,7 +233,7 @@ def test_tc_ju8_01_a_single_long_rollout_is_refused_not_counted_as_independent_t
         divergence_curves=(RegionCurve("training", np.linspace(0, 1, long_steps + 1)),),
         climatology=(RegionClimatology("training", (ClimatologyBin(0.0, 1.0, np.zeros(D), np.ones(D), 5),)),),
         invariant_bins=np.zeros((1, long_steps), dtype=int),
-        thresholds=Thresholds(Bands(n=200, p=0.1, green=(12, 29), amber_outer=(8, 35)), np.ones(D), 1.0),
+        thresholds=Thresholds(Bands(n=200, p=0.1, green=(12, 29), amber_outer=(8, 35)), np.ones(D), 1.0, 0.5),
         tasks=(TaskSpec("t", "control", 0.1, 5),),
     )
     with pytest.raises(JudgeInputError, match="pre-registered bands"):
@@ -254,7 +253,7 @@ def _two_hundred(stated_sigma, true_sigma, rng):
         divergence_curves=(RegionCurve("r", np.array([0.0, 1.0])),),
         climatology=(RegionClimatology("r", (ClimatologyBin(0.0, 1.0, np.zeros(1), np.ones(1), 5),)),),
         invariant_bins=np.zeros((n, 1), dtype=int), tasks=(TaskSpec("t", "control", 0.1, 1),),
-        thresholds=Thresholds(Bands(n=200, p=0.1, green=(12, 29), amber_outer=(8, 35)), np.array([1.0]), 1.0),
+        thresholds=Thresholds(Bands(n=200, p=0.1, green=(12, 29), amber_outer=(8, 35)), np.array([1.0]), 1.0, 0.5),
     )
 
 
@@ -284,13 +283,13 @@ def test_a_whole_verdict_can_be_assembled_from_the_computed_blocks_for_the_same_
         error_vs_horizon={"dt": inp.dt, "per_region": [
             {"region": c.region_name, "steps": list(range(len(c.curve))), "median_error": [0.0] * len(c.curve),
              "divergence_reference": [float(v) for v in c.curve]} for c in inp.divergence_curves]},
-        climatology={"per_task": [{"task": t, "region": r, "switch_step": None, "agreement_mean_abs_z": None, "agrees": None}
+        climatology={"per_task": [{"task": t, "region": r, "switch_step": None, "agreement_mean_abs_z": None, "agreement_activity": None, "agrees": None}
                                   for t, r in pairs]},
         trust_horizons={"per_task": [{"task": t, "region": r, "tolerance": 0.1, "steps": 0, "world_time": 0.0,
-                                      "natural_units": None} for t, r in pairs]},
+                                      "natural_units": None, "capped": False} for t, r in pairs]},
     )
     record = verdict.to_dict()
-    assert len(record["exceptions"]["per_task"]) == 5 and len(record["skill"]["per_task_region"]) == 4
+    assert len(record["exceptions"]["per_task"]) == 4 and len(record["skill"]["per_task_region"]) == 4
 
 
 def test_compute_exceptions_and_trials_takes_only_a_real_judge_input():
@@ -301,7 +300,7 @@ def test_compute_exceptions_and_trials_takes_only_a_real_judge_input():
 
 def test_bands_with_no_amber_range_on_a_side_are_refused_rather_than_invented():
     kwargs = judge_input_kwargs()
-    kwargs["thresholds"] = Thresholds(Bands(n=3, p=0.1, green=(0, 1), amber_outer=(0, 2)), np.array([4.0, 2.5]), 1.0)
+    kwargs["thresholds"] = Thresholds(Bands(n=3, p=0.1, green=(0, 1), amber_outer=(0, 2)), np.array([4.0, 2.5]), 1.0, 0.5)
     with pytest.raises(JudgeInputError, match="amber"):
         compute_exceptions_and_trials(JudgeInput(**kwargs))
 
@@ -320,7 +319,7 @@ def test_a_width_exactly_at_the_hedge_threshold_is_not_flagged():
         inp = _input({"training": [(0.0, 0.0)] * 3, "out-of-range": [(0.0, 0.0)] * 3})
         old = inp.thresholds
         inp = JudgeInput(**{**judge_input_kwargs(), "outcomes": inp.outcomes, "predictions": inp.predictions,
-                            "thresholds": Thresholds(old.bands, np.array([threshold, threshold]), old.agreement_threshold)})
+                            "thresholds": Thresholds(old.bands, np.array([threshold, threshold]), old.agreement_threshold, old.activity_threshold)})
         e = _get(compute_exceptions_and_trials(inp)[0], "lv-control", "training", 1)
         assert e["low_side_sharpness_flag"] is flagged
 
@@ -337,18 +336,14 @@ def _stepwise_spread_input(spread_at_step):
     return JudgeInput(**kwargs)
 
 
-def test_each_row_is_flagged_from_the_width_at_its_own_step():
-    # spread 0.5 at every step except step 2, where it is 2.0: mean widths 1.64 (steps 1, 3...) and 6.58 (step 2), threshold 3.25
-    inp = _stepwise_spread_input([0.5, 2.0, 0.5, 0.5, 0.5])
-    flags = {k: e["low_side_sharpness_flag"] for e in compute_exceptions_and_trials(inp)[0]["per_task"]
-             for k in [(e["task"], e["region"], e["horizon_step"])]}
-    assert flags == {
-        ("lv-control", "out-of-range", 1): False,
-        ("lv-control", "training", 1): False,
-        ("lv-planning", "out-of-range", 1): False,
-        ("lv-planning", "training", 1): False,  # an honest model whose uncertainty grows with the step is not 'padded' at step 1 (code-review-003)
-        ("lv-planning", "training", 2): True,  # ... but is at the later step where the ranges really are wide
-    }
+def test_every_row_is_flagged_from_the_width_at_step_one_the_step_its_count_is_taken_at():
+    # threshold 3.25. Spread 0.5 at step 1 (width 1.64) and 2.0 later (width 6.58): never flagged, the later width is not graded
+    flags = lambda inp: {(e["task"], e["region"], e["horizon_step"]): e["low_side_sharpness_flag"]
+                         for e in compute_exceptions_and_trials(inp)[0]["per_task"]}
+    keys = [(t, r, 1) for t in ("lv-control", "lv-planning") for r in ("out-of-range", "training")]
+    assert flags(_stepwise_spread_input([0.5, 2.0, 2.0, 2.0, 2.0])) == dict.fromkeys(keys, False)
+    # ... and spread 2.0 at step 1 only: every task is flagged, whatever its later steps say
+    assert flags(_stepwise_spread_input([2.0, 0.5, 0.5, 0.5, 0.5])) == dict.fromkeys(keys, True)
 
 
 def _three_quantity_input(width_in_spreads_of_unit, threshold):
@@ -363,7 +358,7 @@ def _three_quantity_input(width_in_spreads_of_unit, threshold):
         divergence_curves=(RegionCurve("r", np.array([0.0, 1.0])),),
         climatology=(RegionClimatology("r", bins),), invariant_bins=np.zeros((n, 1), dtype=int),
         tasks=(TaskSpec("t", "control", 0.1, 1),),
-        thresholds=Thresholds(Bands(n=3, p=0.1, green=(1, 1), amber_outer=(0, 2)), np.array(threshold), 1.0),
+        thresholds=Thresholds(Bands(n=3, p=0.1, green=(1, 1), amber_outer=(0, 2)), np.array(threshold), 1.0, 0.5),
     )
 
 
@@ -394,7 +389,7 @@ def test_a_gap_or_width_too_large_to_represent_is_refused_even_when_warnings_are
         with pytest.raises(JudgeInputError, match="overflow"):
             compute_exceptions_and_trials(JudgeInput(**gap))
         # (c) a threshold vector whose mean overflows
-        huge = dict(kwargs, thresholds=Thresholds(kwargs["thresholds"].bands, np.array([1.7e308, 1.7e308]), 1.0))
+        huge = dict(kwargs, thresholds=Thresholds(kwargs["thresholds"].bands, np.array([1.7e308, 1.7e308]), 1.0, 0.5))
         with pytest.raises(JudgeInputError, match="threshold"):
             compute_exceptions_and_trials(JudgeInput(**huge))
 
@@ -413,7 +408,7 @@ def test_huge_and_tiny_gaps_are_measured_in_their_stated_sizes_not_overflowed_or
 
 def test_a_band_range_with_no_amber_above_green_is_also_refused():
     kwargs = judge_input_kwargs()
-    kwargs["thresholds"] = Thresholds(Bands(n=3, p=0.1, green=(1, 2), amber_outer=(0, 2)), np.array([4.0, 2.5]), 1.0)
+    kwargs["thresholds"] = Thresholds(Bands(n=3, p=0.1, green=(1, 2), amber_outer=(0, 2)), np.array([4.0, 2.5]), 1.0, 0.5)
     with pytest.raises(JudgeInputError, match="amber"):
         compute_exceptions_and_trials(JudgeInput(**kwargs))
 
@@ -437,7 +432,7 @@ def _n200(offsets_k, *, spread=1.0):
         divergence_curves=(RegionCurve("r", np.array([0.0, 1.0])),),
         climatology=(RegionClimatology("r", (ClimatologyBin(0.0, 1.0, np.zeros(1), np.ones(1), 5),)),),
         invariant_bins=np.zeros((n, 1), dtype=int), tasks=(TaskSpec("t", "control", 0.1, 1),),
-        thresholds=Thresholds(Bands(n=200, p=0.1, green=(12, 29), amber_outer=(8, 35)), np.array([3.0]), 1.0))
+        thresholds=Thresholds(Bands(n=200, p=0.1, green=(12, 29), amber_outer=(8, 35)), np.array([3.0]), 1.0, 0.5))
 
 
 def test_bands_and_the_hedging_flag_at_every_edge_of_the_real_two_hundred_trial_bands():
@@ -449,15 +444,17 @@ def test_bands_and_the_hedging_flag_at_every_edge_of_the_real_two_hundred_trial_
         assert e["low_side_sharpness_flag"] is (k <= 29), k  # flag edge is green_hi, not green_lo or amber edges
 
 
-def test_the_mean_and_spread_are_read_at_the_entrys_own_step_not_another():
+def test_the_mean_and_spread_are_read_at_step_one_not_another_step():
     kw = judge_input_kwargs(); n = len(kw["region_labels"])
-    mean = np.zeros((n, H, D)); spread = np.ones((n, H, D))
-    mean[:, 1, :] = 100.0; spread[:, 1, :] = 50.0          # step 2 only
-    out = np.zeros((n, H, D)); out[:, 1, :] = 100.0 + 60.0  # 60 from the step-2 mean in both quantities: radius 1.7 stated sizes, inside 2.146
+    mean = np.full((n, H, D), 7.0); spread = np.full((n, H, D), 1e-3)  # every later step: far off, with a tiny stated size
+    mean[:, 0, :] = 100.0; spread[:, 0, :] = 50.0          # step 1 only
+    out = np.zeros((n, H, D)); out[:, 0, :] = 100.0 + 60.0  # 60 from the step-1 mean in both quantities: radius 1.2 stated sizes, inside 1.517
     kw.update(predictions=Forecasts(mean, spread), outcomes=out)
     inp = JudgeInput(**kw)
-    t = _get(compute_exceptions_and_trials(inp)[1], "lv-planning", "training", 2)
-    assert t["is_exception"] == [False] * 3 and t["band_hi"] == [pytest.approx(HALF2)] * 3 and t["outcome_distance"] == [pytest.approx(60.0 / 50.0)] * 3
+    for task in ("lv-control", "lv-planning"):
+        t = _get(compute_exceptions_and_trials(inp)[1], task, "training", 1)
+        assert t["is_exception"] == [False] * 3 and t["band_hi"] == [pytest.approx(HALF2)] * 3
+        assert t["outcome_distance"] == [pytest.approx(60.0 / 50.0)] * 3
 
 
 def test_a_row_with_one_huge_and_one_tiny_gap_is_drawn_at_its_true_size():
@@ -506,7 +503,7 @@ def _honest(n, d, rng, stated, true=1.0):
         divergence_curves=(RegionCurve("r", np.array([0.0, 1.0])),),
         climatology=(RegionClimatology("r", bins),), invariant_bins=np.zeros((n, 1), dtype=int),
         tasks=(TaskSpec("t", "control", 0.1, 1),),
-        thresholds=Thresholds(Bands(n=n, p=0.1, green=(12, 29), amber_outer=(8, 35)), np.array([1.0] * d), 1.0),
+        thresholds=Thresholds(Bands(n=n, p=0.1, green=(12, 29), amber_outer=(8, 35)), np.array([1.0] * d), 1.0, 0.5),
     )
 
 

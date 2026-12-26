@@ -108,7 +108,7 @@ def test_the_real_table_and_measured_bins_feed_the_judges_climatology_block(buil
         tasks=(TaskSpec("t", "control", 0.1, steps),),
     )
     kwargs["thresholds"] = type(kwargs["thresholds"])(
-        type(kwargs["thresholds"].bands)(n=n, p=0.1, green=(1, 1), amber_outer=(0, 2)), np.ones(d), 1.0)
+        type(kwargs["thresholds"].bands)(n=n, p=0.1, green=(1, 1), amber_outer=(0, 2)), np.ones(d), 1.0, 0.5)
     entry = compute_climatology(JudgeInput(**kwargs))["per_task"][0]
     assert entry["switch_step"] is not None and np.isfinite(entry["agreement_mean_abs_z"])
 
@@ -147,7 +147,7 @@ def test_the_truth_score_over_the_judges_window_equals_the_judges_own_agreement_
         region_labels=tuple(RegionLabel("training", None) for _ in range(n)),
         divergence_curves=(RegionCurve("training", curve),), climatology=judge_tables(table, ("training",), world.scale),
         invariant_bins=bins, tasks=(TaskSpec("t", "control", 0.5, steps),),
-        thresholds=Thresholds(Bands(n=n, p=0.1, green=(1, 1), amber_outer=(0, 2)), np.ones(d), 1.0),
+        thresholds=Thresholds(Bands(n=n, p=0.1, green=(1, 1), amber_outer=(0, 2)), np.ones(d), 1.0, 0.5),
     )
     entry = compute_climatology(JudgeInput(**kwargs))["per_task"][0]
     assert entry["switch_step"] == switch

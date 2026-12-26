@@ -589,6 +589,7 @@ def test_the_rest_of_the_judge_input_is_the_worlds_own_declaration(recorded, wor
     for inp in (i for i in inputs if i.world == world):
         assert inp.dt == w.dt
         assert inp.thresholds.agreement_threshold == raw["agreement_threshold"][world]
+        assert inp.thresholds.activity_threshold == raw["activity_threshold"][world]  # the movement mark, per world (ADR-J5)
         assert inp.tasks == tuple(
             trials.TaskSpec(t.name, t.kind, t.tolerance, min(t.horizon, H_SMALL)) for t in w.tasks()
         )
@@ -660,6 +661,79 @@ def test_thresholds_without_a_worlds_entry_are_refused_by_name():
     del raw["agreement_threshold"]["pendulum"]
     with pytest.raises(trials.TrialsError, match="pendulum"):
         trials.judge_thresholds(raw, "pendulum", trials.WORLDS["pendulum"].scale)
+
+
+def test_a_missing_movement_mark_is_refused_by_name_for_the_world_and_for_the_whole_map():
+    raw = _standin.small_thresholds()
+    del raw["activity_threshold"]["pendulum"]
+    with pytest.raises(trials.TrialsError, match=r"activity_threshold.*'pendulum'"):
+        trials.judge_thresholds(raw, "pendulum", trials.WORLDS["pendulum"].scale)
+    trials.judge_thresholds(raw, "lv", trials.WORLDS["lv"].scale)  # the other world's mark is still there
+    del raw["activity_threshold"]
+    with pytest.raises(trials.TrialsError, match=r"activity_threshold.*'lv'"):
+        trials.judge_thresholds(raw, "lv", trials.WORLDS["lv"].scale)
+
+
+@pytest.mark.parametrize("bad", [0.0, -1.0, "0.5", None, float("inf")])
+def test_a_movement_mark_that_is_not_a_positive_number_is_refused(bad):
+    raw = _standin.small_thresholds()
+    raw["activity_threshold"]["lv"] = bad
+    with pytest.raises(trials.TrialsError, match="activity_threshold"):
+        trials.judge_thresholds(raw, "lv", trials.WORLDS["lv"].scale)
+
+
+# ---- P6-C02c: the real verdicts are graded at step 1 and carry the new fields ---------------------------------
+
+
+STEP_ONE_BLOCKS = ("calibration", "sharpness", "exceptions", "trials")
+
+
+def test_every_real_verdict_grades_its_error_bars_at_step_one_once_per_task_and_region(recorded):
+    result, _inputs, _starts = recorded
+    for env in result.envelopes:
+        verdict = env["verdict"]
+        pairs = [(e["task"], e["region"]) for e in verdict["skill"]["per_task_region"]]
+        for name in STEP_ONE_BLOCKS:
+            entries = verdict[name]["per_task"]
+            assert [e["horizon_step"] for e in entries] == [1] * len(pairs), (env["model_name"], name)
+            assert sorted((e["task"], e["region"]) for e in entries) == sorted(pairs), (env["model_name"], name)
+            for region in {r for _, r in pairs}:  # both tasks of a world hold the same step-1 numbers
+                same = [{k: v for k, v in e.items() if k != "task"} for e in entries if e["region"] == region]
+                assert all(other == same[0] for other in same), (env["model_name"], name, region)
+
+
+def test_the_real_step_one_numbers_are_the_judge_inputs_step_one_recomputed_by_hand(recorded):
+    from wmj.judge._chi2 import rms_limit
+    from wmj.judge.distance import miss_in_stated_sizes
+
+    _result, inputs, _starts = recorded
+    for inp in inputs:
+        verdict = trials.judge_one(inp)
+        names = np.array([label.region_name for label in inp.region_labels], dtype=object)
+        for entry in verdict["exceptions"]["per_task"]:
+            rows = np.flatnonzero(names == entry["region"])
+            whole = miss_in_stated_sizes(np.abs(inp.outcomes[rows, 0] - inp.predictions.mean[rows, 0]), inp.predictions.spread[rows, 0])
+            assert entry["observed"] == int(np.sum(whole > rms_limit(inp.outcomes.shape[2], 0.9)))
+        for entry in verdict["calibration"]["per_task"]:
+            rows = np.flatnonzero(names == entry["region"])
+            whole = miss_in_stated_sizes(np.abs(inp.outcomes[rows, 0] - inp.predictions.mean[rows, 0]), inp.predictions.spread[rows, 0])
+            assert entry["coverage"][2] == float(np.mean(whole <= rms_limit(inp.outcomes.shape[2], 0.9)))
+
+
+def test_every_real_verdict_carries_capped_and_agreement_activity_consistently(recorded):
+    result, _inputs, _starts = recorded
+    for env in result.envelopes:
+        verdict = env["verdict"]
+        switch = {(e["task"], e["region"]): e["switch_step"] for e in verdict["climatology"]["per_task"]}
+        for e in verdict["climatology"]["per_task"]:
+            assert "agreement_activity" in e
+            assert (e["agreement_activity"] is None) is (e["switch_step"] is None)
+            assert e["agreement_activity"] is None or (type(e["agreement_activity"]) is float and e["agreement_activity"] >= 0.0)
+        for e in verdict["trust_horizons"]["per_task"]:
+            assert type(e["capped"]) is bool
+            cap = switch[(e["task"], e["region"])]
+            if cap is not None:
+                assert e["capped"] is (e["steps"] == cap)
 
 
 @pytest.mark.parametrize("stateless", [True, False])

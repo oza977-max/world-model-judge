@@ -242,7 +242,7 @@ def test_a_three_region_verdict_gives_one_chart_per_region_task_and_step(tmp_pat
     kw["divergence_curves"] = tuple(RegionCurve(n, curve) for n in names)
     kw["climatology"] = tuple(RegionClimatology(n, kw["climatology"][0].bins) for n in names)
     old = kw["thresholds"]  # 6 trials over 3 regions: bands for n = 2 per region
-    kw["thresholds"] = Thresholds(Bands(n=2, p=0.1, green=(1, 1), amber_outer=(0, 2)), old.sharpness_hedge_threshold, old.agreement_threshold)
+    kw["thresholds"] = Thresholds(Bands(n=2, p=0.1, green=(1, 1), amber_outer=(0, 2)), old.sharpness_hedge_threshold, old.agreement_threshold, old.activity_threshold)
     env = _envelope(inp=JudgeInput(**kw))
     written = ep.render_exception_charts(env, tmp_path / "c", tmp_path / "t")
     assert len(written) == len(env["verdict"]["exceptions"]["per_task"]) and len(written) >= 3 * 2

@@ -171,8 +171,8 @@ def test_the_keying_table_is_the_specs():
     assert BLOCK_KEYS == {
         "skill": ("per_task_region", ("task", "region")),
         "error_vs_horizon": ("per_region", ("region",)),
-        "calibration": ("per_task", ("task", "region")),
-        "sharpness": ("per_task", ("task", "region")),
+        "calibration": ("per_task", ("task", "region", "horizon_step")),
+        "sharpness": ("per_task", ("task", "region", "horizon_step")),
         "exceptions": ("per_task", ("task", "region", "horizon_step")),
         "trials": ("per_task", ("task", "region", "horizon_step")),
         "climatology": ("per_task", ("task", "region")),
@@ -309,15 +309,17 @@ def test_the_per_trial_arrays_must_exist_and_have_equal_lengths(field):
 # --- TC-JU10-01: the fixed text cannot be altered ------------------------------------------------
 
 
-def test_tc_ju10_01_every_verdict_carries_the_ten_disclosures_verbatim():
-    assert build().limitations == JU10_DISCLOSURES and len(build().limitations) == 10
+def test_tc_ju10_01_every_verdict_carries_the_adr_j7_list_verbatim():
+    from tests.unit.judge.test_limitations import adr_j7_sentences
+
+    assert build().limitations == JU10_DISCLOSURES == adr_j7_sentences()
 
 
 def test_the_limitations_and_not_tested_text_is_checked_word_for_word_on_direct_construction():
     good = dict(world="lv", **blocks_copy())
     Verdict(**good, not_tested=NOT_TESTED, limitations=JU10_DISCLOSURES)
     for bad in (None, (), JU10_DISCLOSURES[:-1], JU10_DISCLOSURES[::-1],
-                JU10_DISCLOSURES[:9] + (JU10_DISCLOSURES[9] + " ",),
+                JU10_DISCLOSURES[:-1] + (JU10_DISCLOSURES[-1] + " ",),
                 tuple(s.replace("middle", "tails") for s in JU10_DISCLOSURES)):
         with pytest.raises(VerdictIncompleteError, match="limitations"):
             Verdict(**{**good, **blocks_copy()}, not_tested=NOT_TESTED, limitations=bad)
@@ -418,8 +420,8 @@ ENTRY_FIELDS_UNDER_TEST = {
     "sharpness": ("per_task", ["mean_width_90"]),
     "exceptions": ("per_task", ["n_trials", "expected", "observed", "band", "low_side_sharpness_flag"]),
     "trials": ("per_task", ["distance_unit", "outcome_distance", "band_lo", "band_hi", "is_exception"]),
-    "climatology": ("per_task", ["switch_step", "agreement_mean_abs_z", "agrees"]),
-    "trust_horizons": ("per_task", ["tolerance", "steps", "world_time", "natural_units"]),
+    "climatology": ("per_task", ["switch_step", "agreement_mean_abs_z", "agreement_activity", "agrees"]),
+    "trust_horizons": ("per_task", ["tolerance", "steps", "world_time", "natural_units", "capped"]),
 }
 
 
@@ -434,7 +436,7 @@ def test_every_required_value_field_must_be_present(group, field):
 @pytest.mark.parametrize(("group", "field"), [
     (g, f) for g, (_, fs) in ENTRY_FIELDS_UNDER_TEST.items() for f in fs
     if (g, f) not in {("climatology", "switch_step"), ("climatology", "agreement_mean_abs_z"),
-                      ("climatology", "agrees"), ("trust_horizons", "natural_units")}
+                      ("climatology", "agreement_activity"), ("climatology", "agrees"), ("trust_horizons", "natural_units")}
 ])
 def test_a_required_value_field_may_not_be_null_or_the_wrong_kind(group, field):
     for bad in (None, "n/a", object()):
@@ -448,7 +450,7 @@ def test_a_required_value_field_may_not_be_null_or_the_wrong_kind(group, field):
 
 def test_only_the_spec_names_may_be_null_no_switch_step_no_natural_cycle():
     blocks = blocks_copy()
-    blocks["climatology"]["per_task"][1].update(switch_step=None, agreement_mean_abs_z=None, agrees=None)
+    blocks["climatology"]["per_task"][1].update(switch_step=None, agreement_mean_abs_z=None, agreement_activity=None, agrees=None)
     blocks["trust_horizons"]["per_task"][0]["natural_units"] = None
     build(blocks)
 
@@ -818,7 +820,9 @@ def test_the_climatology_fields_are_all_null_or_all_present():
     for patch in ({"switch_step": None, "agrees": True, "agreement_mean_abs_z": 0.5},
                   {"switch_step": 4, "agrees": None, "agreement_mean_abs_z": 0.5},
                   {"switch_step": 4, "agrees": True, "agreement_mean_abs_z": None},
-                  {"switch_step": None, "agrees": None, "agreement_mean_abs_z": 0.5}):
+                  {"switch_step": None, "agrees": None, "agreement_mean_abs_z": 0.5},
+                  {"switch_step": 4, "agrees": True, "agreement_mean_abs_z": 0.5, "agreement_activity": None},
+                  {"switch_step": None, "agrees": None, "agreement_mean_abs_z": None, "agreement_activity": 0.9}):
         blocks = blocks_copy()
         blocks["climatology"]["per_task"][1].update(patch)
         with pytest.raises(VerdictIncompleteError, match="all null"):
@@ -953,7 +957,7 @@ def test_world_time_must_equal_steps_times_dt_to_a_billionth_and_exact_products_
         blocks["error_vs_horizon"]["dt"] = dt
         blocks["trust_horizons"]["per_task"][0].update(steps=steps, world_time=steps * dt)
         blocks["trust_horizons"]["per_task"][1].update(steps=0, world_time=0.0)
-        blocks["climatology"]["per_task"][0].update(switch_step=None, agreement_mean_abs_z=None, agrees=None)
+        blocks["climatology"]["per_task"][0].update(switch_step=None, agreement_mean_abs_z=None, agreement_activity=None, agrees=None)
         build(blocks)
 
 
@@ -967,7 +971,8 @@ def test_horizon_steps_are_one_based_and_trust_horizons_are_capped_at_the_switch
     blocks["climatology"]["per_task"][1]["switch_step"] = 40  # the trust horizon is 41
     with pytest.raises(VerdictIncompleteError, match="switch step"):
         build(blocks)
-    blocks["climatology"]["per_task"][1]["switch_step"] = 41  # equal is allowed (closed)
+    blocks["climatology"]["per_task"][1]["switch_step"] = 41  # equal is allowed (closed) ...
+    blocks["trust_horizons"]["per_task"][1]["capped"] = True  # ... and is then the cap: a floor (ADR-J5)
     build(blocks)
 
 
@@ -1061,7 +1066,7 @@ def test_dt_of_exactly_zero_is_refused_on_its_own_terms():
     for entry in blocks["trust_horizons"]["per_task"]:
         entry.update(steps=0, world_time=0.0)  # so the steps x dt rule cannot be what refuses it
     for entry in blocks["climatology"]["per_task"]:
-        entry.update(switch_step=None, agreement_mean_abs_z=None, agrees=None)
+        entry.update(switch_step=None, agreement_mean_abs_z=None, agreement_activity=None, agrees=None)
     with pytest.raises(VerdictIncompleteError, match="dt"):
         build(blocks)
 
@@ -1161,3 +1166,80 @@ def test_a_verdict_is_deliberately_unhashable_compare_with_to_dict():
     with pytest.raises(TypeError):
         hash(build())
     assert build() == build() and build().to_dict() == build().to_dict()
+
+
+# --- P6-C02c (design-review-011): the four step-1 blocks, the movement check, the capped horizon -----------
+
+STEP_ONE_BLOCKS = ("calibration", "sharpness", "exceptions", "trials")
+
+
+@pytest.mark.parametrize("group", STEP_ONE_BLOCKS)
+@pytest.mark.parametrize("step", [2, 3, 700, 5000])
+def test_tc_ju9_04_a_step_one_block_with_an_entry_at_any_other_step_is_refused_naming_the_block(group, step):
+    blocks = blocks_copy()
+    for name in (group, "exceptions", "trials") if group in ("exceptions", "trials") else (group,):
+        blocks[name]["per_task"][0]["horizon_step"] = step  # exceptions and trials stay paired, so only the step rule can refuse
+    with pytest.raises(VerdictIncompleteError, match=rf"^{group}\.per_task\[0\]\.horizon_step must be 1"):
+        build(blocks)
+
+
+@pytest.mark.parametrize("group", STEP_ONE_BLOCKS)
+def test_tc_ju9_04_a_second_entry_for_one_task_and_region_is_refused_in_every_step_one_block(group):
+    blocks = blocks_copy()
+    extra = dict(blocks[group]["per_task"][0])
+    extra["horizon_step"] = 1
+    blocks[group]["per_task"].append(extra)
+    with pytest.raises(VerdictIncompleteError, match=rf"^{group}\.per_task has two entries for the same key"):
+        build(blocks)
+
+
+@pytest.mark.parametrize("group", ("calibration", "sharpness"))
+def test_tc_ju9_04_calibration_and_sharpness_entries_must_carry_horizon_step(group):
+    blocks = blocks_copy()
+    del blocks[group]["per_task"][0]["horizon_step"]
+    with pytest.raises(VerdictIncompleteError, match="horizon_step"):
+        build(blocks)
+    assert build().to_dict()[group]["per_task"][0]["horizon_step"] == 1
+
+
+def test_the_climatology_entries_carry_agreement_activity_null_only_with_no_switch_step():
+    record = build().to_dict()["climatology"]["per_task"]
+    assert [e["agreement_activity"] for e in record] == [None, 0.98]
+    for bad in (-0.1, "0.9", True, float("inf")):
+        blocks = blocks_copy()
+        blocks["climatology"]["per_task"][1]["agreement_activity"] = bad
+        with pytest.raises(VerdictIncompleteError):
+            build(blocks)
+    blocks = blocks_copy()
+    blocks["climatology"]["per_task"][1]["agreement_activity"] = 0.0  # a frozen forecast: zero movement is a value
+    build(blocks)
+
+
+@pytest.mark.parametrize("bad", [None, 0, 1, "true", np.float64(1.0)])
+def test_capped_must_be_a_real_boolean_on_every_trust_horizon(bad):
+    blocks = blocks_copy()
+    blocks["trust_horizons"]["per_task"][0]["capped"] = bad
+    with pytest.raises(VerdictIncompleteError, match="capped"):
+        build(blocks)
+
+
+def test_a_capped_horizon_must_equal_its_switch_step_and_an_uncapped_one_must_stop_before_it():
+    blocks = blocks_copy()  # lv-planning: switch step 50, trust horizon 41
+    blocks["trust_horizons"]["per_task"][1]["capped"] = True  # 41 is below the cap, so it is a measured limit
+    with pytest.raises(VerdictIncompleteError, match="capped"):
+        build(blocks)
+    blocks = blocks_copy()
+    blocks["trust_horizons"]["per_task"][1].update(steps=50, world_time=1.0)  # reached the cap ...
+    with pytest.raises(VerdictIncompleteError, match="capped"):  # ... but claims to be a measured limit
+        build(blocks)
+    blocks["trust_horizons"]["per_task"][1]["capped"] = True
+    build(blocks)
+
+
+def test_a_capped_horizon_with_no_switch_step_cannot_be_zero_steps():
+    blocks = blocks_copy()  # lv-control: no switch step, so the cap is the task's horizon (at least 1)
+    blocks["trust_horizons"]["per_task"][0].update(steps=0, world_time=0.0, capped=True)
+    with pytest.raises(VerdictIncompleteError, match="capped"):
+        build(blocks)
+    blocks["trust_horizons"]["per_task"][0]["capped"] = False
+    build(blocks)

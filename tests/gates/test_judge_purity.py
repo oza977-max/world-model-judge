@@ -380,7 +380,7 @@ def _scratch_input(name: str, real_kwargs: dict):
     )
     out["tasks"] = tuple(t.TaskSpec(x.name, x.kind, x.tolerance, x.horizon) for x in real_kwargs["tasks"])
     th = real_kwargs["thresholds"]
-    out["thresholds"] = t.Thresholds(t.Bands(th.bands.n, th.bands.p, th.bands.green, th.bands.amber_outer), th.sharpness_hedge_threshold, th.agreement_threshold)
+    out["thresholds"] = t.Thresholds(t.Bands(th.bands.n, th.bands.p, th.bands.green, th.bands.amber_outer), th.sharpness_hedge_threshold, th.agreement_threshold, th.activity_threshold)
     return t.JudgeInput(**out)
 
 

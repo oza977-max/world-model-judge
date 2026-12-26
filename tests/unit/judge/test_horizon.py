@@ -4,8 +4,9 @@ In plain words: build forecasts whose distance from the truth is known exactly a
 check (1) the curve of typical (median) error per step, beside the world's own drift curve, and
 (2) the trust horizon — the last step up to which the typical error stayed within the task's
 tolerance at every step — at every edge: failing at step 1, failing part-way, landing exactly on
-the tolerance, being capped at the switch step, and having no switch step at all; plus the units
-(steps, world time, fraction of the natural cycle) and that the verdict door accepts the result.
+the tolerance, being capped at the switch step, and having no switch step at all; that `capped` says
+when the number is only a floor (the error never left tolerance before the cap, TC-JU7-03); plus the
+units (steps, world time, fraction of the natural cycle) and that the verdict door accepts the result.
 """
 
 from __future__ import annotations
@@ -201,7 +202,8 @@ def test_the_entries_are_one_per_task_and_region_in_the_fixed_order_and_pass_the
 
 
 def test_a_whole_nine_group_verdict_assembles_from_the_computed_blocks_and_trust_never_passes_the_switch():
-    inp = _with_distances({"training": [0.05] * 5, "out-of-range": [0.05] * 5})
+    gaps = [0.05, 0.06, 0.07, 0.08, 0.09]  # the truth moves from step to step, so the movement check has something to measure
+    inp = _with_distances({"training": gaps, "out-of-range": gaps})
     exceptions, trials = compute_exceptions_and_trials(inp)
     verdict = assemble_verdict(
         world=inp.world, skill=compute_skill(inp), error_vs_horizon=compute_error_vs_horizon(inp),
@@ -240,7 +242,7 @@ def _one_region(gaps_per_trial, *, bands, task=None, curve=None, steps=2):
         divergence_curves=(RegionCurve("r", np.zeros(steps + 1) if curve is None else curve),),
         climatology=(RegionClimatology("r", bins),), invariant_bins=np.zeros((n, steps), dtype=np.int64),
         tasks=(task or TaskSpec("t", "control", 1.0, steps),),
-        thresholds=Thresholds(Bands(**bands), np.array([1.0]), 1.0),
+        thresholds=Thresholds(Bands(**bands), np.array([1.0]), 1.0, 0.5),
     )
 
 
@@ -310,7 +312,7 @@ def _one_region_multi_quantity(gaps, *, tolerance):
         divergence_curves=(RegionCurve("r", np.zeros(steps + 1)),),
         climatology=(RegionClimatology("r", bins),), invariant_bins=np.zeros((n, steps), dtype=np.int64),
         tasks=(TaskSpec("t", "control", tolerance, steps),),
-        thresholds=Thresholds(Bands(**THREE), np.ones(d), 1.0),
+        thresholds=Thresholds(Bands(**THREE), np.ones(d), 1.0, 0.5),
     )
 
 
@@ -347,3 +349,39 @@ def test_a_natural_cycle_fraction_too_large_to_represent_is_refused():
     kwargs.update(predictions=Forecasts(np.zeros((n, H, D)), np.ones((n, H, D))), outcomes=np.zeros((n, H, D)))
     with pytest.raises(JudgeInputError, match="overflow"):
         compute_trust_horizons(JudgeInput(**kwargs))
+
+
+# --- TC-JU7-03 (design-review-011, A41 item 9): a horizon that never left tolerance is a floor ---------------
+
+
+def test_tc_ju7_03_a_horizon_that_leaves_tolerance_is_measured_and_one_that_never_does_is_capped_at_the_switch_step():
+    # control: tolerance 0.1, switch step 3. Model A leaves tolerance at step 3; model B never does up to the cap
+    a = _trust(compute_trust_horizons(_with_distances({"training": [0.05, 0.08, 0.2, 0.05, 0.05], "out-of-range": [0.05] * 5})),
+               "lv-control", "training")
+    b = _trust(compute_trust_horizons(_with_distances({"training": [0.05, 0.08, 0.09, 0.9, 0.9], "out-of-range": [0.05] * 5})),
+               "lv-control", "training")
+    assert (a["steps"], a["capped"]) == (2, False)
+    assert (b["steps"], b["capped"]) == (3, True)  # 3 is the switch step: the last graded step, so the number is a floor
+
+
+def test_capped_is_true_exactly_when_every_graded_step_is_within_tolerance():
+    cases = [
+        ([0.05, 0.08, 0.09, 0.31, 0.05], "lv-planning", 3, False),  # leaves at step 4, its switch step
+        ([0.05, 0.08, 0.09, 0.29, 0.05], "lv-planning", 4, True),  # within up to its switch step 4: capped there
+        ([0.5, 0.01, 0.01, 0.01, 0.01], "lv-control", 0, False),  # fails at step 1: an explicit zero, never capped
+        ([0.05, 0.08, 0.1, 0.9, 0.9], "lv-control", 3, True),  # exactly on the tolerance at the cap is still within it
+    ]
+    for gaps, task, steps, capped in cases:
+        t = _trust(compute_trust_horizons(_with_distances({"training": gaps, "out-of-range": [0.05] * 5})), task, "training")
+        assert (t["steps"], t["capped"]) == (steps, capped), (gaps, task)
+        assert type(t["capped"]) is bool
+
+
+def test_with_no_switch_step_a_horizon_that_never_leaves_tolerance_is_capped_at_the_tasks_own_horizon():
+    quiet = (RegionCurve("training", np.zeros(H + 1)), RegionCurve("out-of-range", np.zeros(H + 1)))
+    tasks = (TaskSpec("short", "control", 0.1, 3), TaskSpec("long", "planning", 0.1, 5))
+    inp = _with_distances({"training": [0.01, 0.01, 0.01, 0.5, 0.5], "out-of-range": [0.01] * 5}, curves=quiet, tasks=tasks)
+    block = compute_trust_horizons(inp)
+    assert (_trust(block, "short", "training")["steps"], _trust(block, "short", "training")["capped"]) == (3, True)
+    assert (_trust(block, "long", "training")["steps"], _trust(block, "long", "training")["capped"]) == (3, False)
+    assert (_trust(block, "long", "out-of-range")["steps"], _trust(block, "long", "out-of-range")["capped"]) == (5, True)

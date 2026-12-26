@@ -3,8 +3,9 @@
 In plain words: for each task, the chart plots how often the truth actually landed inside the
 model's ranges at the four stated confidence levels, one line per region, against a diagonal
 labelled "perfectly honest", with how wide the 90% ranges were printed above it (sharpness, JU-5),
-so honesty bought by vagueness is visible. The caption speaks in natural frequencies ("about 90 of
-every 100", TC-RP3-01). These tests feed it blocks made by the real judge and read the saved SVG back.
+so honesty bought by vagueness is visible. The ranges are graded one step ahead (owner decision D22),
+so every panel says "step 1" and the chart refuses an entry graded at any other step. The caption
+speaks in natural frequencies ("about 90 of every 100", TC-RP3-01). These tests feed it blocks made by the real judge and read the saved SVG back.
 """
 
 from __future__ import annotations
@@ -76,6 +77,7 @@ def test_the_header_strip_states_each_regions_sharpness_beside_its_task():
     for header, task in zip(chart.headers, chart.tasks, strict=True):
         text = header.get_text()
         assert text.startswith(f"task {task}") and "sharpness (mean 90% width):" in text
+        assert "graded one step ahead · step 1" in text  # ADR-R2: the panel states its step, read from horizon_step
         for entry in env["verdict"]["sharpness"]["per_task"]:
             if entry["task"] == task:
                 assert f"{entry['region']} {entry['mean_width_90']:.3g}" in text
@@ -108,6 +110,12 @@ def _spoiled(change):
         (lambda c, s, C, S: c.pop("per_dimension"), "calibration entry"),
         (lambda c, s, C, S: c.update(task=""), "non-empty"),
         (lambda c, s, C, S: C.update(per_task=[]) or S.update(per_task=[]), "no calibration entries"),
+        (lambda c, s, C, S: c.update(horizon_step=2), "horizon_step"),
+        (lambda c, s, C, S: s.update(horizon_step=3), "horizon_step"),
+        (lambda c, s, C, S: c.update(horizon_step=True), "horizon_step"),
+        (lambda c, s, C, S: c.update(horizon_step=1.0), "horizon_step"),
+        (lambda c, s, C, S: c.pop("horizon_step"), "calibration entry"),
+        (lambda c, s, C, S: s.pop("horizon_step"), "sharpness entry"),
     ],
 )
 def test_a_block_that_does_not_add_up_is_refused(change, match):
@@ -129,11 +137,12 @@ def test_render_refuses_before_writing_anything(tmp_path):
 def test_realistic_extremes_render_coverage_of_none_and_all_three_regions_and_a_fixture(tmp_path):
     regions = ("training", "out-near-inverted", "out-large-action")
     calibration = {"per_task": [
-        {"task": t, "region": r, "levels": list(cp.LEVELS), "coverage": cov, "n_trials": 200, "per_dimension": []}
+        {"task": t, "region": r, "horizon_step": 1, "levels": list(cp.LEVELS), "coverage": cov, "n_trials": 200, "per_dimension": []}
         for t in ("dp-control", "dp-planning")
         for r, cov in zip(regions, ([0.5, 0.8, 0.9, 0.95], [0.0, 0.0, 0.0, 0.0], [1.0, 1.0, 1.0, 1.0]), strict=True)
     ]}
-    sharpness = {"per_task": [{"task": e["task"], "region": e["region"], "mean_width_90": 1e-6 if e["coverage"][0] == 0 else 12.5}
+    sharpness = {"per_task": [{"task": e["task"], "region": e["region"], "horizon_step": 1,
+                               "mean_width_90": 1e-6 if e["coverage"][0] == 0 else 12.5}
                               for e in calibration["per_task"]]}
     env = {"model_name": "fx-overconfident", "is_fixture": True,
            "verdict": {"world": "pendulum", "calibration": calibration, "sharpness": sharpness}}
@@ -215,3 +224,17 @@ def test_the_caption_speaks_of_the_90_percent_level():
 
     _, chart = _figure()
     assert chart.caption == chart3_caption(level=90) and "said it was 90% sure" in chart.caption
+
+
+def test_a_chart3_entry_graded_at_any_step_but_one_is_refused_before_anything_is_written(tmp_path):
+    env = envelope()
+    env["verdict"]["calibration"]["per_task"][0]["horizon_step"] = 4
+    with pytest.raises(cp.CalibrationBlockError, match=r"horizon_step.*must be 1"):
+        cp.render_calibration_chart(env, tmp_path / "c", tmp_path / "t")
+    assert not (tmp_path / "c").exists()
+
+
+def test_the_saved_svg_names_the_step_and_the_caption_speaks_of_the_next_step(tmp_path):
+    paths = cp.render_calibration_chart(envelope(), tmp_path / "c", tmp_path / "t")
+    assert "graded one step ahead · step 1" in paths.svg.read_text(encoding="utf-8")
+    assert "sure about the next step" in paths.caption.read_text(encoding="utf-8")

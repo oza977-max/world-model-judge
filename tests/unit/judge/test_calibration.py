@@ -3,7 +3,8 @@
 In plain words: build forecasts whose true coverage is known exactly (outcomes placed at chosen
 distances from the stated mean, in units of the stated spread — including exactly on each
 confidence multiplier), and check the module counts them right: joint and per quantity, only at
-the task's own judging step, only within the region, closed at the edge.
+step 1 (the one step a model states a range for, owner decision D22), only within the region, closed
+at the edge.
 """
 
 from __future__ import annotations
@@ -24,8 +25,8 @@ from wmj.judge.calibration import (
     LEVELS,
     compute_calibration,
     region_rows,
-    task_region_step,
 )
+from wmj.judge.climatology import switch_step
 from wmj.judge.errors import JudgeInputError
 from wmj.judge.types import Forecasts, JudgeInput, RegionCurve, TaskSpec
 from wmj.judge.verdict import _check_block, _check_calibration
@@ -116,36 +117,47 @@ def test_the_stated_spread_scales_the_interval():
     assert _entry(compute_calibration(JudgeInput(**kwargs)), "lv-control", "training")["coverage"] == [0.0, 1.0, 1.0, 1.0]
 
 
-def test_each_task_is_judged_at_its_own_switch_step_and_no_other_step_matters():
+def test_tc_ju4_01_every_task_is_judged_at_step_one_and_no_other_step_matters():
     kwargs = judge_input_kwargs()
     n = len(kwargs["region_labels"])
-    # training curve [0, .2, .4, .6, .8, 1.0]: control (tau .1) switches at step 1, planning (tau .3) at step 2
+    # training curve [0, .2, .4, .6, .8, 1.0]: control (tau .1) switches at step 1, planning (tau .3) at step 2 —
+    # the switch step no longer moves the graded step (owner decision D22)
     outcomes = np.full((n, H, D), 99.0)  # far outside everywhere ...
-    outcomes[:, 0, :] = 0.0  # ... except step 1 (index 0), where the control task is judged: all covered
-    outcomes[:, 1, :] = 1.0  # step 2 (index 1): 1.0 away, covered only at spread >= 1.0/z
+    outcomes[:, 0, :] = 1.0  # ... except step 1 (index 0): 1.0 away, covered only from 80% up
     kwargs["outcomes"] = outcomes
     kwargs["predictions"] = Forecasts(np.zeros((n, H, D)), np.full((n, H, D), 1.0))
     block = compute_calibration(JudgeInput(**kwargs))
-    assert _entry(block, "lv-control", "training")["coverage"] == [1.0, 1.0, 1.0, 1.0]
-    # planning at step 2: |1.0| <= z*1.0 is false at 50% (0.6745) and true from 80% up
-    assert _entry(block, "lv-planning", "training")["coverage"] == [0.0, 1.0, 1.0, 1.0]
-    assert task_region_step(JudgeInput(**kwargs), JudgeInput(**kwargs).tasks[0], "training") == 1
-    assert task_region_step(JudgeInput(**kwargs), JudgeInput(**kwargs).tasks[1], "training") == 2
-    assert task_region_step(JudgeInput(**kwargs), JudgeInput(**kwargs).tasks[1], "out-of-range") == 1  # a faster-drifting region
+    for task in ("lv-control", "lv-planning"):
+        for region in ("training", "out-of-range"):
+            e = _entry(block, task, region)
+            # |1.0| in both quantities: RMS 1.0 stated sizes, against the joint limits 0.833 / 1.269 / 1.517 / 1.731 (d = 2)
+            assert e["coverage"] == [0.0, 1.0, 1.0, 1.0] and e["horizon_step"] == 1, (task, region)
 
 
-def test_a_task_that_never_switches_is_judged_at_the_end_of_its_horizon():
+def test_a_task_that_never_switches_is_still_judged_at_step_one_not_at_the_end_of_its_horizon():
     kwargs = judge_input_kwargs()
     n = len(kwargs["region_labels"])
     flat = np.full(H + 1, 0.001)  # the world never drifts past any tolerance
     kwargs["divergence_curves"] = tuple(type(c)(c.region_name, flat) for c in kwargs["divergence_curves"])
-    outcomes = np.full((n, H, D), 99.0)
-    outcomes[:, 2, :] = 0.0  # step 3: the control task's horizon is 3
-    outcomes[:, 4, :] = 0.0  # step 5: the planning task's horizon is 5
+    outcomes = np.zeros((n, H, D))
+    outcomes[:, 2, :] = 99.0  # step 3: the control task's horizon (its old judging step)
+    outcomes[:, 4, :] = 99.0  # step 5: the planning task's horizon
     kwargs["outcomes"] = outcomes
     kwargs["predictions"] = Forecasts(np.zeros((n, H, D)), np.ones((n, H, D)))
     block = compute_calibration(JudgeInput(**kwargs))
-    assert all(e["coverage"] == [1.0] * 4 for e in block["per_task"])
+    assert all(e["coverage"] == [1.0] * 4 and e["horizon_step"] == 1 for e in block["per_task"])
+
+
+def test_tc_ju4_01_a_models_two_tasks_carry_the_same_coverage_entry_for_each_region():
+    rng = np.random.default_rng(5)
+    kwargs = judge_input_kwargs()
+    n = len(kwargs["region_labels"])
+    kwargs["outcomes"] = rng.normal(size=(n, H, D))
+    kwargs["predictions"] = Forecasts(rng.normal(size=(n, H, D)), rng.uniform(0.2, 2.0, size=(n, H, D)))
+    block = compute_calibration(JudgeInput(**kwargs))
+    for region in ("training", "out-of-range"):
+        control, planning = _entry(block, "lv-control", region), _entry(block, "lv-planning", region)
+        assert {**control, "task": None} == {**planning, "task": None}
 
 
 def test_regions_are_scored_only_on_their_own_trials():
@@ -191,7 +203,7 @@ def test_tc_ju4_01_calibration_is_its_own_field_never_mixed_into_the_skill_score
 
     inp = make_input()
     cal, skill = compute_calibration(inp), compute_skill(inp)
-    assert set(cal["per_task"][0]) == {"task", "region", "levels", "coverage", "n_trials", "per_dimension"}
+    assert set(cal["per_task"][0]) == {"task", "region", "horizon_step", "levels", "coverage", "n_trials", "per_dimension"}
     assert not (set(cal["per_task"][0]) & {"vs_persistence", "vs_linear", "crps"})
     assert not (set(skill["per_task_region"][0]) & {"coverage", "levels", "per_dimension"})
 
@@ -219,7 +231,7 @@ def test_a_true_model_is_calibrated_at_every_level_on_a_large_sample():
         divergence_curves=(RegionCurve("r", np.array([0.0, 1.0])),),
         climatology=(RegionClimatology("r", (ClimatologyBin(0.0, 1.0, np.zeros(1), np.ones(1), 5),)),),
         invariant_bins=np.zeros((n, 1), dtype=int), tasks=(TaskSpec("t", "control", 0.1, 1),),
-        thresholds=Thresholds(Bands(n=n, p=0.1, green=(0, 1), amber_outer=(0, 2)), np.ones(1), 1.0),
+        thresholds=Thresholds(Bands(n=n, p=0.1, green=(0, 1), amber_outer=(0, 2)), np.ones(1), 1.0, 0.5),
     )
     coverage = compute_calibration(inp)["per_task"][0]["coverage"]
     assert coverage == [pytest.approx(p, abs=0.012) for p in (0.5, 0.8, 0.9, 0.95)]
@@ -251,7 +263,7 @@ def _many_regions(names, per_region):
         divergence_curves=tuple(RegionCurve(name, np.array([0.0, 0.5, 1.0])) for name in names),
         climatology=tuple(RegionClimatology(name, (ClimatologyBin(0.0, 1.0, np.zeros(1), np.ones(1), 5),)) for name in names),
         invariant_bins=np.zeros((n, 2), dtype=int), tasks=(TaskSpec("t", "control", 0.1, 2),),
-        thresholds=Thresholds(Bands(n=per_region, p=0.1, green=(0, 1), amber_outer=(0, per_region)), np.ones(1), 1.0),
+        thresholds=Thresholds(Bands(n=per_region, p=0.1, green=(0, 1), amber_outer=(0, per_region)), np.ones(1), 1.0, 0.5),
     )
 
 
@@ -288,33 +300,24 @@ CURVES_SWITCH_AT_3_AND_4 = (
 )
 
 
-def test_the_mean_and_the_spread_are_read_at_the_judging_step_not_at_step_one_or_the_last():
-    # control (tolerance 0.1) is judged at step 3, planning (0.3) at step 4; only that step's outcome is off, by 1.5 spreads
-    for miss_step, task, covered in ((3, "lv-control", [0.0, 0.0, 1.0, 1.0]), (4, "lv-planning", [0.0, 0.0, 1.0, 1.0])):
-        inp = _stepwise_input(CURVES_SWITCH_AT_3_AND_4, judge_input_kwargs()["tasks"], miss_step=miss_step, miss_in_spreads=1.5)
-        assert _entry(compute_calibration(inp), task, "training")["coverage"] == covered
-    # an outcome off at a step that is not the judging step is invisible
-    inp = _stepwise_input(CURVES_SWITCH_AT_3_AND_4, judge_input_kwargs()["tasks"], miss_step=5, miss_in_spreads=9.0)
-    assert _entry(compute_calibration(inp), "lv-control", "training")["coverage"] == [1.0, 1.0, 1.0, 1.0]
-
-
-def test_a_task_is_searched_and_judged_inside_its_own_horizon_not_the_worlds():
-    # the curve crosses at step 3, after this task's horizon of 2: no switch step, so it is judged at its last step, 2
-    tasks = (TaskSpec("short", "control", 0.1, 2),)
-    inp = _stepwise_input(CURVES_SWITCH_AT_3_AND_4, tasks, miss_step=3, miss_in_spreads=9.0)
-    assert task_region_step(inp, tasks[0], "training") == 2
-    assert _entry(compute_calibration(inp), "short", "training")["coverage"] == [1.0, 1.0, 1.0, 1.0]
+def test_the_mean_and_the_spread_are_read_at_step_one_not_at_the_switch_step_or_the_last():
+    # control (tolerance 0.1) switches at step 3, planning (0.3) at step 4: the old judging steps. Only step 1 is read now.
+    for task in ("lv-control", "lv-planning"):
+        inp = _stepwise_input(CURVES_SWITCH_AT_3_AND_4, judge_input_kwargs()["tasks"], miss_step=1, miss_in_spreads=1.5)
+        assert _entry(compute_calibration(inp), task, "training")["coverage"] == [0.0, 0.0, 1.0, 1.0]  # 1.5: in at 90 and 95 only
+    # an outcome off at any later step, the switch step included, is invisible
+    for miss_step in (2, 3, 4, 5):
+        inp = _stepwise_input(CURVES_SWITCH_AT_3_AND_4, judge_input_kwargs()["tasks"], miss_step=miss_step, miss_in_spreads=9.0)
+        for task in ("lv-control", "lv-planning"):
+            assert _entry(compute_calibration(inp), task, "training")["coverage"] == [1.0, 1.0, 1.0, 1.0], (miss_step, task)
 
 
 def test_the_switch_step_uses_the_exact_tolerance_so_a_hair_over_is_a_switch_and_equal_is_not():
     tolerance = 0.1
-    task = TaskSpec("t", "control", tolerance, 5)
     over = float(np.nextafter(tolerance, 1.0))
-    for step_value, expected_step in ((over, 1), (tolerance, 5)):
-        curves = (RegionCurve("training", np.array([0.0, step_value, tolerance, tolerance, tolerance, tolerance])),
-                  RegionCurve("out-of-range", np.zeros(H + 1)))
-        inp = _stepwise_input(curves, (task,), miss_step=1, miss_in_spreads=0.0)
-        assert task_region_step(inp, task, "training") == expected_step
+    for step_value, expected_step in ((over, 1), (tolerance, None)):
+        curve = np.array([0.0, step_value, tolerance, tolerance, tolerance, tolerance])
+        assert switch_step(curve, tolerance, 5) == expected_step
 
 
 def test_a_gap_too_large_to_represent_is_refused_not_counted_as_covered():
@@ -370,7 +373,7 @@ def _honest_input(n, d, rng, stated=1.0, true=1.0):
         region_labels=tuple(RegionLabel("r", None) for _ in range(n)),
         divergence_curves=(RegionCurve("r", np.array([0.0, 1.0])),), climatology=(RegionClimatology("r", bins),),
         invariant_bins=np.zeros((n, 1), dtype=int), tasks=(TaskSpec("t", "control", 0.1, 1),),
-        thresholds=Thresholds(Bands(n=n, p=0.1, green=(n // 10 - n // 20, n // 10 + n // 20), amber_outer=(n // 20, n // 5)), np.ones(d), 1.0),
+        thresholds=Thresholds(Bands(n=n, p=0.1, green=(n // 10 - n // 20, n // 10 + n // 20), amber_outer=(n // 20, n // 5)), np.ones(d), 1.0, 0.5),
     )
 
 

@@ -71,6 +71,7 @@ def judge_input_kwargs() -> dict:
             bands=Bands(n=3, p=0.1, green=(1, 1), amber_outer=(0, 2)),  # n matches the 3 trials per region
             sharpness_hedge_threshold=np.array([4.0, 2.5]),
             agreement_threshold=1.0,
+            activity_threshold=0.5,  # the movement check's mark (ADR-J5): a forecast must move at least half as much as the truth
         ),
     }
 
@@ -94,7 +95,8 @@ def band_for(observed: int) -> str:
 def good_blocks() -> dict:
     """Eight valid metric blocks (everything the judge computes except the two constant groups).
 
-    Two tasks in one region ("training"); every group covers both, as the spec requires.
+    Two tasks in one region ("training"); every group covers both, as the spec requires. The four step-1
+    blocks (calibration, sharpness, exceptions, trials) carry `horizon_step: 1` (judge §5, design-review-011).
     """
     keys = [("lv-control", "training"), ("lv-planning", "training")]
     flags = {"lv-control": [True, False, True, False], "lv-planning": [False, False, True, False]}
@@ -106,8 +108,9 @@ def good_blocks() -> dict:
             "divergence_reference": [0.0, 0.2, 0.4]}]},
         "calibration": {"per_task": [{
             "task": t, "region": r, "levels": [0.5, 0.8, 0.9, 0.95], "coverage": [0.5, 0.8, 0.9, 0.94],
-            "n_trials": 4, "per_dimension": [[0.5, 0.5], [0.8, 0.8], [0.9, 0.9], [0.95, 0.94]]} for t, r in keys]},
-        "sharpness": {"per_task": [{"task": t, "region": r, "mean_width_90": 0.18} for t, r in keys]},
+            "n_trials": 4, "per_dimension": [[0.5, 0.5], [0.8, 0.8], [0.9, 0.9], [0.95, 0.94]],
+            "horizon_step": 1} for t, r in keys]},
+        "sharpness": {"per_task": [{"task": t, "region": r, "horizon_step": 1, "mean_width_90": 0.18} for t, r in keys]},
         "exceptions": {"per_task": [
             {"task": t, "region": r, "horizon_step": 1, "n_trials": 4, "expected": 0.4,
              "observed": sum(flags[t]), "band": band_for(sum(flags[t])), "low_side_sharpness_flag": False,
@@ -118,14 +121,14 @@ def good_blocks() -> dict:
              "is_exception": flags[t]} for t, r in keys]},
         "climatology": {"per_task": [
             {"task": "lv-control", "region": "training", "switch_step": None,
-             "agreement_mean_abs_z": None, "agrees": None},
+             "agreement_mean_abs_z": None, "agreement_activity": None, "agrees": None},
             {"task": "lv-planning", "region": "training", "switch_step": 50,
-             "agreement_mean_abs_z": 0.6, "agrees": True}]},
+             "agreement_mean_abs_z": 0.6, "agreement_activity": 0.98, "agrees": True}]},
         "trust_horizons": {"per_task": [
             {"task": "lv-control", "region": "training", "tolerance": 0.1, "steps": 118, "world_time": 2.36,
-             "natural_units": "0.34 cycles"},
+             "natural_units": "0.34 cycles", "capped": False},
             {"task": "lv-planning", "region": "training", "tolerance": 0.3, "steps": 41, "world_time": 0.82,
-             "natural_units": None}]},
+             "natural_units": None, "capped": False}]},
     }
 
 
@@ -148,5 +151,5 @@ def reduce_to_quantities(kwargs: dict, d: int) -> dict:
         for t in kwargs["climatology"]
     )
     th = kwargs["thresholds"]
-    out["thresholds"] = Thresholds(th.bands, th.sharpness_hedge_threshold[:d], th.agreement_threshold)
+    out["thresholds"] = Thresholds(th.bands, th.sharpness_hedge_threshold[:d], th.agreement_threshold, th.activity_threshold)
     return out

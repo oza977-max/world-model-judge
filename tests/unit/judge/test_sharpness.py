@@ -1,7 +1,7 @@
 """Tests for wmj.judge.sharpness — how narrow the stated ranges are (ADR-J3, TC-JU5-01/02).
 
-In plain words: sharpness is the average width of the model's 90% ranges at the task's judging
-step: exactly 2 × 1.6449 × the stated spread. These tests check that formula by hand, that it
+In plain words: sharpness is the average width of the model's 90% ranges at step 1, the one step a
+model states a range for (owner decision D22): exactly 2 × 1.6449 × the stated spread. These tests check that formula by hand, that it
 scales one-for-one with the spread, that a model with tight honest ranges is sharper than one
 that hedges with wide ones at the same calibration, and that only the right step and region count.
 """
@@ -83,18 +83,18 @@ def test_tc_ju5_01_a_tight_honest_model_is_sharper_than_a_hedging_one_at_equal_c
         assert b["mean_width_90"] == pytest.approx(50 * a["mean_width_90"])
 
 
-def test_each_task_and_region_is_judged_at_its_own_step():
+def test_every_task_and_region_is_judged_at_step_one_whatever_its_switch_step():
     kwargs = judge_input_kwargs()
     n = len(kwargs["region_labels"])
-    spread = np.ones((n, H, D))
-    spread[:, 0, :] = 1.0  # step 1 (control in both regions; planning in out-of-range)
-    spread[:, 1, :] = 2.0  # step 2 (planning in training)
+    spread = np.full((n, H, D), 2.0)  # every later step, including planning's switch step in training (step 2)
+    spread[:, 0, :] = 1.0  # step 1
     kwargs["predictions"] = Forecasts(np.zeros((n, H, D)), spread)
     kwargs["outcomes"] = np.zeros((n, H, D))
     block = compute_sharpness(JudgeInput(**kwargs))
-    assert _entry(block, "lv-control", "training")["mean_width_90"] == pytest.approx(2 * 1.6449 * 1.0)
-    assert _entry(block, "lv-planning", "training")["mean_width_90"] == pytest.approx(2 * 1.6449 * 2.0)
-    assert _entry(block, "lv-planning", "out-of-range")["mean_width_90"] == pytest.approx(2 * 1.6449 * 1.0)
+    for task in ("lv-control", "lv-planning"):
+        for region in ("training", "out-of-range"):
+            e = _entry(block, task, region)
+            assert e["mean_width_90"] == pytest.approx(2 * 1.6449 * 1.0) and e["horizon_step"] == 1, (task, region)
 
 
 def test_entries_order_types_and_the_verdict_door():
@@ -103,7 +103,7 @@ def test_entries_order_types_and_the_verdict_door():
         ("lv-control", "out-of-range"), ("lv-control", "training"),
         ("lv-planning", "out-of-range"), ("lv-planning", "training"),
     ]
-    assert all(set(e) == {"task", "region", "mean_width_90"} and type(e["mean_width_90"]) is float for e in block["per_task"])
+    assert all(set(e) == {"task", "region", "horizon_step", "mean_width_90"} and type(e["mean_width_90"]) is float for e in block["per_task"])
     assert _check_block("sharpness", block) == block
 
 

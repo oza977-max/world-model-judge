@@ -216,7 +216,7 @@ def test_tc_ju4_02_a_wrong_centre_cannot_be_rescued_by_hedging_and_overconfidenc
             climatology=(RegionClimatology("r", (ClimatologyBin(0.0, 1.0, np.zeros(d), np.ones(d), 5),)),),
             invariant_bins=np.zeros((n, steps), dtype=int),
             tasks=(TaskSpec("t", "control", 0.1, steps),),
-            thresholds=Thresholds(Bands(n=n, p=0.1, green=(0, 40), amber_outer=(0, 60)), np.ones(d), 1.0),
+            thresholds=Thresholds(Bands(n=n, p=0.1, green=(0, 40), amber_outer=(0, 60)), np.ones(d), 1.0, 0.5),
         )
         return compute_skill(inp)["per_task_region"][0]["vs_persistence"]
 
@@ -308,7 +308,7 @@ def test_region_names_that_are_prefixes_of_each_other_stay_separate():
         divergence_curves=tuple(RegionCurve(name, np.array([0.0, 1.0])) for name in names),
         climatology=tuple(RegionClimatology(name, (ClimatologyBin(0.0, 1.0, np.zeros(1), np.ones(1), 5),)) for name in names),
         invariant_bins=np.zeros((n, 1), dtype=int), tasks=(TaskSpec("t", "control", 0.1, 1),),
-        thresholds=Thresholds(Bands(n=n_each, p=0.1, green=(0, 1), amber_outer=(0, n_each)), np.ones(1), 1.0),
+        thresholds=Thresholds(Bands(n=n_each, p=0.1, green=(0, 1), amber_outer=(0, n_each)), np.ones(1), 1.0, 0.5),
     )
     block = compute_skill(inp)["per_task_region"]
     assert [e["region"] for e in block] == names
@@ -381,7 +381,7 @@ def test_quantities_are_averaged_by_the_mean_not_the_median_checked_with_three_q
         divergence_curves=(RegionCurve("r", np.array([0.0, 1.0])),),
         climatology=(RegionClimatology("r", bins),),
         invariant_bins=np.zeros((n, 1), dtype=int), tasks=(TaskSpec("t", "control", 0.1, 1),),
-        thresholds=Thresholds(Bands(n=3, p=0.1, green=(1, 1), amber_outer=(0, 2)), np.ones(d), 1.0),
+        thresholds=Thresholds(Bands(n=3, p=0.1, green=(1, 1), amber_outer=(0, 2)), np.ones(d), 1.0, 0.5),
     )
     entry = compute_skill(inp)["per_task_region"][0]
     per_quantity = lambda sigma: [_crps(0.0, sigma, y) for y in (0.0, 1.0, 5.0)]

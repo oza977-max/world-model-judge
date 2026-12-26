@@ -120,3 +120,20 @@ def test_the_pages_claims_are_pinned_word_for_word():
 )
 def test_the_action_sentence_never_calls_a_baseline_or_a_fixture_a_finding(blind, fixture, baseline, expected):
     assert page.action_sentence(blind, 48, 0 if blind else 5, is_fixture=fixture, is_baseline=baseline).startswith(expected)
+
+
+# --- P6-C02c: the step-1 charts are identical across a world's two tasks, and the page says so (ADR-R2) --------
+
+
+def test_beside_each_models_step_one_charts_the_page_says_the_two_tasks_charts_are_identical():
+    assert page.STEP_ONE_NOTE == (
+        "The calibration chart and the miss charts are graded one step ahead, at step 1, the only step a model "
+        "states a range for. The step is the same for both tasks and no task tolerance enters these numbers, so "
+        "a model's charts for the two tasks are identical; both are drawn, each under its task's name."
+    )
+    html = page.render_page(CARD, NEVER, (_world(_section(), _section(name="ensemble")),))
+    note = page.escape(page.STEP_ONE_NOTE)
+    assert html.count(note) == 2  # once per model section
+    for section in html.split("<h3>")[1:]:
+        figures = section.split("<figure>")
+        assert note in figures[2] and section.index(note) < section.index("<h4>")  # after the calibration chart, before the miss rows

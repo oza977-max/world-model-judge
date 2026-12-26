@@ -26,9 +26,14 @@ RECIPE = TrainingRecipe(training_trajectories=40, subsample_pairs=400, kick_pair
 
 
 def small_thresholds(n: int = N_SMALL) -> dict:
-    """The real thresholds file's contents, with bands derived for `n` trials instead of 200."""
+    """The real thresholds file's contents, with bands derived for `n` trials instead of 200.
+
+    The movement check's mark (`activity_threshold`, judge ADR-J5) is not in the real file yet: it is measured
+    from the true world at P6-C02c stage D. Until then a stand-in mark is put into this in-memory copy only."""
     raw = derive_thresholds.build_thresholds()
     raw["bands"] = derive_thresholds.binomial_bands(n=n)
+    # Stage D of P6-C02c writes the measured mark; remove this injection then
+    raw.setdefault("activity_threshold", {"lv": 1.0, "pendulum": 0.5})
     return raw
 
 

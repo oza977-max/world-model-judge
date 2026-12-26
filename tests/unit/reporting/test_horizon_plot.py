@@ -1,5 +1,9 @@
 """Tests for wmj.reporting.horizon_plot — Chart 2 at P2-C05 scope.
 
+In plain words: Chart 2 draws how wrong the model gets as it predicts further ahead, beside the world's
+own drift. These tests check its layout, its colours, its refusals, and (P6-C02c) that a median error of
+exactly zero is drawn at a marked floor labelled "exact zero" rather than refused (A41 item 8).
+
 Reporting ADR-R2 Chart 2: one panel per region from
 `error_vs_horizon.per_region`; X starts at step 1 (index 0 is zero by
 construction and log(0) is undefined); world-time secondary axis =
@@ -98,7 +102,7 @@ def test_non_fixture_carries_no_fixture_label():
         lambda b: b["per_region"][0].pop("divergence_reference"),
         lambda b: b["per_region"][0]["steps"].__setitem__(0, 1),
         lambda b: b["per_region"][0]["median_error"].pop(),
-        lambda b: b["per_region"][0]["median_error"].__setitem__(5, 0.0),
+        lambda b: b["per_region"][0]["median_error"].__setitem__(5, -0.1),
         lambda b: b.__setitem__("per_region", []),
         # code-review-001 I5: every disjunct of every guard has a case
         # that reaches it, so no branch of the fail-loud path is a phantom.
@@ -113,7 +117,7 @@ def test_non_fixture_carries_no_fixture_label():
         ),
     ],
     ids=[
-        "no-dt", "no-reference", "steps-not-from-zero", "length-mismatch", "zero-on-log", "no-regions",
+        "no-dt", "no-reference", "steps-not-from-zero", "length-mismatch", "negative-on-log", "no-regions",
         "dt-negative", "dt-nan", "dt-wrong-type", "per-region-not-a-list", "entry-not-a-dict",
         "single-step",
     ],
@@ -222,7 +226,7 @@ def test_the_caption_points_at_switch_marks_only_when_there_are_some(tmp_path):
 
     env = envelope()
     for entry in env["verdict"]["climatology"]["per_task"]:  # a world with no switch step anywhere (predator-prey)
-        entry.update(switch_step=None, agreement_mean_abs_z=None, agrees=None)
+        entry.update(switch_step=None, agreement_mean_abs_z=None, agreement_activity=None, agrees=None)
     paths = render_horizon_charts(env, [], tmp_path / "c", tmp_path / "t")
     assert paths.caption.read_text(encoding="utf-8") == CHART2_SCOPED
     assert "switches to climate here" not in paths.svg.read_text(encoding="utf-8")
@@ -272,6 +276,7 @@ def test_a_baseline_from_another_world_or_run_is_refused(tmp_path, spoil, match)
         (lambda c: c["per_task"][0].update(switch_step=True), "switch_step"),
         (lambda c: c["per_task"][0].update(region="nowhere", switch_step=1), "no panel"),
         (lambda c: c["per_task"][0].pop("agrees"), "climatology entry"),
+        (lambda c: c["per_task"][0].pop("agreement_activity"), "climatology entry"),
         (lambda c: c.update(extra=1), "per_task"),
     ],
 )
@@ -475,7 +480,7 @@ def test_the_full_caption_is_used_only_when_every_task_has_its_marked_step(tmp_p
     env = envelope()
     entries = env["verdict"]["climatology"]["per_task"]
     unmarked = next(e for e in entries if e["switch_step"] is not None)
-    unmarked.update(switch_step=None, agreement_mean_abs_z=None, agrees=None)
+    unmarked.update(switch_step=None, agreement_mean_abs_z=None, agreement_activity=None, agrees=None)
     assert any(e["switch_step"] is not None for e in entries)  # some lines are still drawn
     paths = render_horizon_charts(env, [], tmp_path / "c", tmp_path / "t")
     assert paths.caption.read_text(encoding="utf-8") == CHART2_SCOPED
@@ -489,3 +494,69 @@ def test_a_task_name_too_long_to_place_is_refused_never_overprinted():
     switches = {r["region"]: [("c" * 40, 4750), ("p" * 40, 4900)] for r in block["per_region"]}
     with pytest.raises(HorizonBlockError, match="cannot be placed"):
         build_horizon_figure(block, "fx-x", True, switches=switches)
+
+
+# --- P6-C02c: an exact-zero median error is drawn at a marked floor, never refused (A41 item 8) ----------------
+
+
+def _with_zero(steps_at_zero=(5,), region=0):
+    block = _block(2)
+    for s in steps_at_zero:
+        block["per_region"][region]["median_error"][s] = 0.0
+    return block
+
+
+def _positive_plotted(chart):
+    values = [y for line in (*chart.model_lines, *chart.reference_lines, *(ln for _, _, ln in chart.baseline_lines))
+              for y in line.get_ydata()]
+    return [v for v in values if v != chart.zero_floor]
+
+
+def test_an_exact_zero_median_error_is_drawn_at_a_floor_below_every_non_zero_value_and_labelled():
+    block = _with_zero((5, 6))
+    before = list(block["per_region"][0]["median_error"])
+    chart = build_horizon_figure(block, model_label="persistence")
+    assert chart.zero_floor is not None and 0.0 < chart.zero_floor < min(_positive_plotted(chart))
+    ys = list(chart.model_lines[0].get_ydata())
+    assert ys[4] == ys[5] == chart.zero_floor  # steps 5 and 6 (the plot starts at step 1)
+    assert block["per_region"][0]["median_error"] == before  # the block itself is untouched
+    marks = [(i, line) for i, _name, line in chart.zero_marks if i == 0]
+    assert len(marks) == 1 and list(marks[0][1].get_xdata()) == [5, 6] and list(marks[0][1].get_ydata()) == [chart.zero_floor] * 2
+    assert any(t.get_text() == "exact zero" for t in chart.panels[0].texts)
+    assert not any(t.get_text() == "exact zero" for t in chart.panels[1].texts)  # only where a zero is drawn
+
+
+def test_a_chart_with_no_exact_zero_has_no_floor_and_no_label():
+    chart = build_horizon_figure(_block(2), model_label="persistence")
+    assert chart.zero_floor is None and chart.zero_marks == ()
+    assert not any(t.get_text() == "exact zero" for ax in chart.panels for t in ax.texts)
+
+
+def test_a_baselines_exact_zero_is_drawn_at_the_same_floor():
+    baseline = _block(2)
+    baseline["per_region"][1]["median_error"][3] = 0.0
+    chart = build_horizon_figure(_block(2), model_label="direct", baselines=(("persistence", baseline),))
+    assert chart.zero_floor is not None and chart.zero_floor < min(_positive_plotted(chart))
+    grey = next(line for i, name, line in chart.baseline_lines if i == 1 and name == "persistence")
+    assert list(grey.get_ydata())[2] == chart.zero_floor
+    assert [(i, name) for i, name, _ in chart.zero_marks] == [(1, "persistence")]
+    assert any(t.get_text() == "exact zero" for t in chart.panels[1].texts)
+
+
+def test_an_exact_zero_is_saved_with_its_label_and_nothing_is_refused(tmp_path):
+    from tests.unit.reporting._verdict_blocks import envelope
+    from wmj.reporting.horizon_plot import render_horizon_charts
+
+    env = envelope()
+    env["verdict"]["error_vs_horizon"]["per_region"][0]["median_error"][1] = 0.0
+    paths = render_horizon_charts(env, [], tmp_path / "c", tmp_path / "t")
+    assert "exact zero" in paths.svg.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("key, value", [("median_error", -1e-12), ("median_error", float("nan")), ("median_error", float("inf")),
+                                        ("divergence_reference", 0.0), ("divergence_reference", -0.5)])
+def test_a_negative_or_non_finite_error_and_a_zero_or_negative_world_reference_are_still_refused(key, value):
+    block = _block(1)
+    block["per_region"][0][key][4] = value
+    with pytest.raises(HorizonBlockError, match=key):
+        build_horizon_figure(block, model_label="persistence")

@@ -241,11 +241,11 @@ def test_thresholds_bands_must_nest_and_hedge_vector_must_match_the_quantities()
         Bands(n=0, p=0.1, green=(0, 0), amber_outer=(0, 0))
     bands = Bands(n=200, p=0.1, green=(12, 29), amber_outer=(8, 35))
     with pytest.raises(JudgeInputError, match="positive"):
-        Thresholds(bands, np.array([1.0, 0.0]), 1.0)
+        Thresholds(bands, np.array([1.0, 0.0]), 1.0, 0.5)
     with pytest.raises(JudgeInputError, match="agreement_threshold"):
-        Thresholds(bands, np.array([1.0, 1.0]), 0.0)
+        Thresholds(bands, np.array([1.0, 1.0]), 0.0, 0.5)
     with pytest.raises(JudgeInputError, match="one entry per quantity"):
-        make_input(thresholds=Thresholds(Bands(n=3, p=0.1, green=(0, 1), amber_outer=(0, 2)), np.ones(D + 1), 1.0))
+        make_input(thresholds=Thresholds(Bands(n=3, p=0.1, green=(0, 1), amber_outer=(0, 2)), np.ones(D + 1), 1.0, 0.5))
 
 
 def test_world_dt_and_cycle_length_rules():
@@ -289,7 +289,7 @@ EXACT_FIELDS = {
     TaskSpec: ["name", "kind", "tolerance", "horizon"],
     Forecasts: ["mean", "spread"],
     Bands: ["n", "p", "green", "amber_outer"],
-    Thresholds: ["bands", "sharpness_hedge_threshold", "agreement_threshold"],
+    Thresholds: ["bands", "sharpness_hedge_threshold", "agreement_threshold", "activity_threshold"],
     ClimatologyBin: ["invariant_lo", "invariant_hi", "mean", "sd", "n_samples"],
     RegionClimatology: ["region_name", "bins"],
     RegionCurve: ["region_name", "curve"],
@@ -364,9 +364,9 @@ def test_every_guard_inside_the_small_types_can_fail():
         with pytest.raises(JudgeInputError, match="pair"):
             Bands(n=200, p=0.1, green=(12, 29), amber_outer=pair)
     with pytest.raises(JudgeInputError, match="thresholds.bands must be a Bands"):
-        Thresholds("bands", np.ones(2), 1.0)
+        Thresholds("bands", np.ones(2), 1.0, 0.5)
     with pytest.raises(JudgeInputError, match="non-empty vector"):
-        Thresholds(Bands(n=200, p=0.1, green=(12, 29), amber_outer=(8, 35)), np.array([]), 1.0)
+        Thresholds(Bands(n=200, p=0.1, green=(12, 29), amber_outer=(8, 35)), np.array([]), 1.0, 0.5)
     with pytest.raises(JudgeInputError, match="at least one ClimatologyBin"):
         RegionClimatology("r", ())
     with pytest.raises(JudgeInputError, match="at least one ClimatologyBin"):
@@ -381,7 +381,7 @@ def test_boundary_values_are_accepted_exactly_at_the_edge():
     Bands(n=200, p=0.1, green=(0, 29), amber_outer=(0, 200))
     ClimatologyBin(0.0, 1e-9, np.zeros(1), np.ones(1), 1)
     RegionCurve("r", np.array([0.0, 0.0]))  # two points, zero allowed (a distance is never negative)
-    Thresholds(Bands(n=200, p=0.1, green=(12, 29), amber_outer=(8, 35)), np.array([1e-9]), 1e-9)
+    Thresholds(Bands(n=200, p=0.1, green=(12, 29), amber_outer=(8, 35)), np.array([1e-9]), 1e-9, 0.5)
 
 
 def test_values_are_normalised_to_plain_tuples_and_numbers_and_locked():
@@ -460,7 +460,7 @@ def test_the_smallest_possible_input_one_trial_one_step_one_quantity_is_accepted
         climatology=(RegionClimatology("r", (bin_,)),),
         invariant_bins=np.zeros((1, 1), dtype=int),
         tasks=(TaskSpec("t", "control", 0.1, 1),),
-        thresholds=Thresholds(Bands(n=1, p=0.1, green=(0, 1), amber_outer=(0, 1)), np.ones(1), 1.0),
+        thresholds=Thresholds(Bands(n=1, p=0.1, green=(0, 1), amber_outer=(0, 1)), np.ones(1), 1.0, 0.5),
     )
     assert inp.outcomes.shape == (1, 1, 1)
 
@@ -482,6 +482,7 @@ def test_copies_carry_the_same_values_not_just_the_same_lock():
         assert not np.array_equal(clone.predictions.mean, clone.predictions.spread)
         assert np.array_equal(clone.thresholds.sharpness_hedge_threshold, inp.thresholds.sharpness_hedge_threshold)
         assert clone.thresholds.agreement_threshold == inp.thresholds.agreement_threshold == 1.0
+        assert clone.thresholds.activity_threshold == inp.thresholds.activity_threshold == 0.5
         assert clone.thresholds.bands == inp.thresholds.bands
         assert clone.dt == inp.dt and clone.natural_cycle_length == inp.natural_cycle_length
         assert clone.world == inp.world and clone.tasks == inp.tasks and clone.region_labels == inp.region_labels
@@ -606,7 +607,7 @@ def test_each_regions_trial_count_must_equal_the_pre_registered_band_size():
     for bands_n in (2, 4, 200):
         bands = Bands(n=bands_n, p=0.1, green=(0, 1), amber_outer=(0, 2))
         with pytest.raises(JudgeInputError, match="pre-registered bands are for exactly"):
-            make_input(thresholds=Thresholds(bands, np.ones(D), 1.0))
+            make_input(thresholds=Thresholds(bands, np.ones(D), 1.0, 0.5))
     uneven = labels[:2] + (RegionLabel("out-of-range", "state"),) * 4  # 2 + 4: neither matches 3
     with pytest.raises(JudgeInputError, match="pre-registered bands"):
         make_input(region_labels=uneven)
@@ -661,7 +662,7 @@ def test_numpy_time_values_and_byte_strings_are_not_numbers():
         with pytest.raises(JudgeInputError):
             TaskSpec("a", "control", 0.1, bad)
     with pytest.raises(JudgeInputError):
-        Thresholds(Bands(n=3, p=0.1, green=(0, 1), amber_outer=(0, 2)), bytearray(b"ab"), 1.0)
+        Thresholds(Bands(n=3, p=0.1, green=(0, 1), amber_outer=(0, 2)), bytearray(b"ab"), 1.0, 0.5)
 
 
 def test_the_locked_arrays_cannot_be_unlocked_even_through_their_base():
@@ -687,3 +688,26 @@ def test_names_with_ordinary_spaces_and_accents_are_accepted_so_only_control_cha
     for ok in ("out of range", "naïve café", "日本語", " padded "):
         assert RegionLabel(ok, None).region_name == ok
         assert TaskSpec(ok, "control", 0.1, 3).name == ok
+
+
+# --- P6-C02c: the movement check's pre-registered mark (judge ADR-J5, owner decision D21) ---------------------
+
+
+@pytest.mark.parametrize("bad", [0.0, -0.5, float("inf"), float("nan"), True, "0.5", None, np.timedelta64(1), 10**400])
+def test_the_activity_threshold_must_be_a_positive_finite_number(bad):
+    bands = Bands(n=3, p=0.1, green=(0, 1), amber_outer=(0, 2))
+    with pytest.raises(JudgeInputError, match="activity_threshold"):
+        Thresholds(bands, np.ones(D), 1.0, bad)
+
+
+def test_the_activity_threshold_is_required_and_kept_as_a_plain_float_through_copy_and_pickle():
+    import copy
+    import pickle
+
+    bands = Bands(n=3, p=0.1, green=(0, 1), amber_outer=(0, 2))
+    with pytest.raises(TypeError):
+        Thresholds(bands, np.ones(D), 1.0)  # no default: a run cannot forget the mark
+    th = Thresholds(bands, np.ones(D), 1.0, np.float32(0.25))
+    assert type(th.activity_threshold) is float and th.activity_threshold == 0.25
+    for clone in (copy.deepcopy(th), pickle.loads(pickle.dumps(th)), copy.copy(th)):
+        assert clone.activity_threshold == 0.25 and clone.agreement_threshold == 1.0

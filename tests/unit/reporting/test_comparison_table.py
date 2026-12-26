@@ -393,3 +393,40 @@ def test_without_fixtures_the_agree_caption_keeps_the_spec_wording(tmp_path):
     envelopes = [e for e in _rows() if not e["is_fixture"]]
     paths = ct.render_comparison_chart(envelopes, tmp_path / "c", tmp_path / "t", MARGIN)
     assert paths.caption.read_text(encoding="utf-8") == chart4_caption(None)
+
+
+# --- P6-C02c: a capped trust horizon is a floor and prints as "≥ N" (A41 item 9, TC-JU7-03) -------------------
+
+
+def test_a_capped_horizon_prints_at_least_before_every_unit_and_a_measured_one_does_not():
+    assert ct._horizon_text(ct.Horizon(3, 0.06, "0.02 cycles", True)) == "≥ 3 steps\n≥ 0.06 time units\n≥ 0.02 cycles"
+    assert ct._horizon_text(ct.Horizon(1, 1.0, None, True)) == "≥ 1 step\n≥ 1 time unit\n—"  # "declared absent" stays a dash
+    assert ct._horizon_text(ct.Horizon(3, 0.06, "0.02 cycles", False)) == "3 steps\n0.06 time units\n0.02 cycles"
+
+
+def test_tc_ju7_03_the_table_shows_a_capped_cell_as_at_least_and_a_measured_cell_bare():
+    envelopes = _rows()
+    by = _named(envelopes)
+    set_horizon(by["direct"], 3, "lv-control", "training", capped=True)
+    set_horizon(by["ensemble"], 2, "lv-control", "training", capped=False)
+    comparison = ct.comparison_rows(envelopes, MARGIN)
+    chart = ct.build_comparison_figure(comparison)
+    column = 2 + comparison.columns.index(("lv-control", "training"))
+    cell = {r.name: chart.table[i + 1, column].get_text().get_text() for i, r in enumerate(comparison.rows)}
+    assert cell["direct"].startswith("≥ 3 steps\n≥ ")
+    assert cell["ensemble"].startswith("2 steps\n") and "≥" not in cell["ensemble"]
+
+
+@pytest.mark.parametrize("bad", [None, 0, 1, "true"])
+def test_a_trust_horizon_whose_capped_is_not_true_or_false_is_refused(bad):
+    envelopes = _rows()
+    envelopes[0]["verdict"]["trust_horizons"]["per_task"][0]["capped"] = bad
+    with pytest.raises(ct.ComparisonBlockError, match="capped"):
+        ct.comparison_rows(envelopes, MARGIN)
+
+
+def test_a_trust_horizon_without_capped_is_refused():
+    envelopes = _rows()
+    envelopes[0]["verdict"]["trust_horizons"]["per_task"][0].pop("capped")
+    with pytest.raises(ct.ComparisonBlockError, match="trust_horizons entry"):
+        ct.comparison_rows(envelopes, MARGIN)
