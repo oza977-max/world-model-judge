@@ -851,6 +851,7 @@ would not know about them.
    trial is kicked at least once, so a seed that broke it would fail
    loudly. The next review should decide whether to guarantee it by
    construction (e.g. force at least one kick per action-axis trial).
+   *Settled by design-review-011 (A49 item 3, 2026-12-26): guaranteed by construction — every evaluation trial in an action-axis region gets an out-of-range kick at step 1 (worlds ADR-W2/W4); closes D16.*
 
 *Where recorded:* `build/handovers/P3-C09.md`; independent review of
 P3-C09, pass 1 (findings 2, 7, 8).
@@ -906,6 +907,7 @@ measured.
    (P3-C03/C04) must refuse `None` when they build. Next review: either make
    the fields required and give those two callers a small pick, or write the
    optional-with-refusal rule into ADR-M1.
+   *Settled by design-review-011 (A49 item 8, 2026-12-26): optional with refusal — the three fields default to `None` and every MLP-training factory refuses `None` (cross-cutting `TrainingData`).*
 2. **The held-out set contains almost no kicked examples** (measured at full
    scale, seed 20260825). The spec draws the held-out set from the pairs *not*
    chosen for training. The training set takes 12,500 of the kick pairs the
@@ -1207,6 +1209,7 @@ the next design review.
 
 1. **Measured:** with 8 starts and default settings, 10 of 12 task/region pairs have no switch step (curve maxima 2e-7–4e-6 against tolerances 0.1–0.4); only the pendulum's `out-near-inverted` region has one (steps 4386 and 4775).
 2. **Owner decision D20 (2026-10-10):** keep the fallback rule; disclose it.
+   *Settled by design-review-011 (A49 item 2, 2026-12-26): D20 closed by D22 — calibration, sharpness and exceptions are measured at step 1 only, recorded as `horizon_step` (always 1) on every entry; one name per fact, not `evaluation_step` (item 3 below).*
 3. **Proposed spec change (not applied):** an `evaluation_step` field on every `calibration`, `sharpness` and `exceptions` entry, and one more fixed JU-10 sentence saying most pairs are judged at the end of the horizon. ADR-J7 fixes seven texts and the entry schemas are closed, so this needs a design-review round first.
 4. **Also reconcile:** ADR-J5 says the switch search runs "within the world's declared horizon"; A31 searches the task's horizon. Identical in both built worlds (task horizon = world horizon); P4-C05's trust-horizon cap must use the same rule as `switch_step`.
 5. **Related:** when `h_task == 1` the pair {1, h_task} is one `exceptions` entry, not two (a duplicate key is refused) — P4-C04 emits one.
@@ -1253,6 +1256,7 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
 3. **Open (D21):** the true world does not agree with a training-region table in the state-axis out-of-range regions (truth score 1.24 and ≈ 5 against a pass mark of 1.0). Per-region tables fix it at early times for most regions (`region_name` parameter, no judge change) but not at the horizons the tasks run to — only predator-prey is clear there. See `build/measurements/p4-c05b-d15.md`.
 4. **D15 answered, then corrected by review:** over the early steps kicks barely change the true world's score in the training region (LV 0.885 vs 0.885; pendulum 0.835 vs 0.851), but over the pendulum's full 5,000-step horizon they do (training region, scored over steps 1–5,000 against its own 200 × 1,000 table: 0.833 → 0.994; 1.21 in the judge's window) and they inflate `out-large-action` (2.65–3.10). Kicks therefore are **not** harmless on the long pendulum horizon. The judge scores only the window from the switch step, which exists in one place (pendulum `out-near-inverted`, control, step 4,750); there the true world scores 4.3 / 5.9 against its own spec-sized table (every one of 7 table seeds above the 1.0 pass mark) and 0.77–0.87 unkicked / 0.86–1.27 kicked against one built from 50 starts × 20,000 steps (3 of 7 table seeds above 1.0 when kicked). See D21.
 5. **Serialisation:** the table's open ends are ±∞, which the project's one serializer refuses (`allow_nan=False`, ADR-002 rule 4); `serialisable_table` writes them as `null` and `judge_tables` reads either form. Worlds §5's example shows `-Infinity`; the next design review must pin the encoding.
+   *Settled by design-review-011 (A49 item 8, 2026-12-26): the open edges are written as `null` in the serialised table (worlds §5).*
 6. **Spread floor:** a bin's spread must exceed 1e-9 of the quantity's size (or its scale), not merely be positive, or a flat quantity (spread ≈ 1e-16 from rounding) would give every standardised gap an enormous value.
 7. **`reference_run_steps`** now means the total pooled samples (starts × steps per start), not one run's length.
 
@@ -1268,6 +1272,7 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
 4. **`os.environ`:** judge spec §4 (and TC-JU12-01's wording "→ a raising proxy") still describe guarding the *instance*; cross-cutting ADR-002 and the guard mutate the *class* (`os._Environ`).
 5. **Undisclosed C-clock routes** that the guard does not stop (add to the residual or rig): `np.dtype('M8[s]').type('now')`, `np.array('now', dtype='M8[s]')`, `np.asarray(['now'], dtype='datetime64[ns]')`, `np.datetime64(b'now')`.
 6. **Routes beyond the spec's list that the guard now also rigs** (siblings of listed names): `time.gmtime`/`clock_gettime*`, `os.getrandom`/`os.open`, stdlib `random`, `uuid.uuid1`/`getnode`, more `socket` lookups, process-creation siblings. Still unrigged and not in the spec's list: `secrets`, `platform`, `multiprocessing`, `resource`, `threading`, `print`/`sys.stdout`/`sys.stdin`, `pathlib` file methods (they reach the rigged `io.open`/`os` underneath), `_io.open`, `posix.*`, `_socket.*`, `_posixsubprocess`, `import` of a not-yet-loaded module (the loader reads files). The next design review should decide which belong in the list.
+   *Settled by design-review-011 (A49 item 8, 2026-12-26): disclose all, rig none — the still-unrigged routes are written into the disclosed residual list (cross-cutting ADR-002 rule 3, judge §4); none is newly rigged (owner decision D8).*
 7. **"No guard fired" was not observable** if the judge caught the error. The guard now records every rigged call and refuses to exit cleanly if any was made; the error type derives from `BaseException` so an ordinary `except Exception` cannot swallow it.
 
 7a. **Further findings, pass 2:** `np.datetime64('today')` (and `b'now'`, `' NOW '`) read the wall clock through the same C entry point and are now tripped; `np.busday_count/offset(.., 'today')` and `np.sctypeDict['datetime64']('now')` still read it and are not rigged (add to item 5); a module-level read at import time was invisible to a guard that started after the import — the guard test now imports the judge in a fresh interpreter under the guard, and the scratch copies are imported under it; `types.py` `_plain_number` tests `isinstance(.., np.datetime64)`, which is False for real values inside the guard — inert (such values are refused either way) but worth knowing; further unrigged siblings: `os.access/read/write/pipe/umask/nice/getpgrp`, `time.mktime/tzset`, local-timezone readers (`datetime.fromtimestamp`, `astimezone`, naive `.timestamp()`).
@@ -1425,10 +1430,12 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
    - Chart 3's sharpness strip has a `task …` line, then one region per line (the spec shows one line joined by "·");
    - Chart 1's file name is `{world}-{model}-exceptions-{task}-{region}-h{step}` (ADR-R5 shows `{chart}` only).
 8. **Deferred to the design review (owner decision 2026-10-26):** an exact zero error at step ≥ 1 is accepted by the judge but refused by Chart 2's log axis, so the whole run writes nothing. The review decides between drawing zeros as a marked floor and refusing them at the door. No real model or baseline reaches exactly zero.
+   *Settled by design-review-011 (A49 item 8, 2026-12-26): an exact-zero error is drawn at a marked floor on Chart 2's log axis, never refused (reporting ADR-R2).*
 9. **For the design review (observations, not fixed):**
    - Chart 4 shows a trust horizon equal to the task's whole horizon exactly like a measured limit; the verdict does not say it is capped.
    - The page's methods note describes the ten-run check that P6 wires.
    - Line-end labels over about 30 characters clip at the figure edge.
+   *Settled by design-review-011 (A49 item 8, 2026-12-26): the first point — a capped trust horizon is shown as "≥ N", from the verdict's new `capped` flag (judge ADR-J5, TC-JU7-03); the other two observations are not settled by A49.*
 
 *Where recorded:* `code-review/code-review-004.html`; `REMEMBER.md` §3 (P6-C01 notes).
 
@@ -1471,6 +1478,7 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
    - **Region labels.** The state axis is judged at the drawn point, the point the region's box was drawn for. The start is one small step from it.
 
    The next design review must ratify this before the freeze, because it changes what every evaluation trial is.
+   *Settled by design-review-011 (A49 'Ratified', 2026-12-26): the warm start is ratified as written here (models ADR-M1, cross-cutting ADR-004).*
 
    **Two facts the review should see (review of P6-C01a, pass 2, measured at seed 11 and N = 200):**
    - **Some starts leave their box.** The quiet step carries a few starts just out of the box their point was drawn in:
@@ -1502,6 +1510,7 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
    - **(a) Trajectory sampling (the leading candidate).** Roll each trial out as a small cloud of guesses sampled from each step's stated distribution, and take the cloud's spread as the error bar at step h (Chua et al. 2018). The one-step interface is unchanged; the run costs several times more.
    - **(b) Re-anchor the honest fixture** to the graded step.
    - **(c) Amend TC-MU3-02 and disclose** that the check asks whether a one-step error bar stays valid over the whole horizon.
+   *Settled by design-review-011 (A49 item 1, 2026-12-26): D22 — error bars are graded at step 1 only; options (a)–(c) were rejected (A49 item 1 gives why); and the graded step was the task horizon, not step 100 (A49's correction to this item).*
 
 *Where recorded:* `build/prompts/P6-C01a.md`, `build/handovers/P6-C01a.md`, `REMEMBER.md` (Closed decisions; §2 D22).
 
@@ -1768,7 +1777,7 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
 
 **Settled while applying A49 to the documents (2026-12-26):**
 - **Publication layout.** `out/captions/` is published too (the captions live there, not in `out/charts/`), so `published/` holds `verdicts/`, `run-manifest.json`, `results.html`, `charts/` and `captions/`.
-- **`wmj verify` and the code commit (decided for P6-C02d).** The commit that publishes the results is later than the run's `code_commit`, so a re-run from it would differ on `code_commit` and `changed_since_freeze`. Verify sets those two fields aside in the byte comparison, as it does the machine description, and checks instead that the tracked content of `src/`, `pyproject.toml` and `requirements.lock` at the checkout equals that at the published `code_commit`. A difference is reported, never ignored. *(Added 2026-12-26 by the A49 fix-check: the set-aside covers the lines of `results.html` that print `code_commit` and `changed_since_freeze` too, not only `run-manifest.json`.)*
+- **`wmj verify` and the code commit (decided for P6-C02d).** The commit that publishes the results is later than the run's `code_commit`, so a re-run from it would differ on `code_commit` and `changed_since_freeze`. Verify sets those two fields aside in the byte comparison, as it does the machine description, and checks instead that the tracked content of `src/`, `pyproject.toml` and `requirements.lock` at the checkout equals that at the published `code_commit`. A difference is reported, never ignored. *(Added 2026-12-26 by the A49 fix-check: the set-aside covers the lines of `results.html` that print `code_commit` and `changed_since_freeze` too, not only `run-manifest.json`.)* *(Corrected 2026-12-26 by the A49 fix-check pass 3: on `results.html` it is the marked block that prints those two fields, delimited so `wmj verify` can set it aside exactly, not loose "lines".)*
 - **Overrides refused.** `OPENBLAS_CORETYPE` and any `NPY_*`; not `OPENBLAS_NUM_THREADS`, which the entry point itself pins to 1.
 - **The changed-file list** covers `src/`, `pyproject.toml` and `requirements.lock` (wider than item 5's "src/").
 - **The roster check** is made once the models are built (classifying a model needs its instance, A45 item 2), before any evaluation trial is rolled out.
@@ -1778,5 +1787,7 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
 - **Open risk for the real core (check at P6-C02c).** On the real `direct` core, `fx-brittle` can land red at step 1 only where the world's one-step movement is large against `direct`'s stated one-step spread. P6-C02c measures `direct`'s held-out one-step error on training data (a training-region measurement, permitted before the freeze) against each away region's one-step movement; if `fx-brittle` could not fail in some region, that goes to the owner before the freeze — it is never fixed by retuning the fixture after a judged result. *(Added 2026-12-26 by the A49 fix-check pass 2.)*
 - **The step-1 kick applies to the benchmark kicks too** *(ruled 2026-12-26 at the A49 fix-check pass 2)*. In each action-axis region, benchmark start `i`'s step-1 kick is forced out of range by the same formula as the evaluation trials (worlds ADR-W2), from that start's own `benchmark-kicks` draws; its twin gets the same sequence. Applied so like is compared with like (the R10-P6 principle); the divergence curves of action-axis regions will change, a truth-only measurement made before any model is judged. Text: worlds ADR-W2/W3, cross-cutting ADR-004, the guide's P6-C02c, TC-MU3-05 (d).
 - JU-10 sentence 12 reworded (2026-12-26, fix-check pass 1): 'by where it starts' → 'by the point it is drawn from', because the state axis is labelled at the drawn point (`trials.py` label_trial on the warm-up draw).
+- **A `reference_environment` mismatch refuses `wmj run`, never `wmj verify`** *(ruled 2026-12-26 at the A49 fix-check pass 3)*. `wmj run` refuses to start, before any model is built, when any of the five runtime-fingerprint fields (`platform`, `cpu_features`, `python`, `numpy`, `blas`) differs from the recipe's `reference_environment`, naming each differing field; so the only `wmj run` that can complete is one on the reference environment, and the first to complete is the published one. `wmj verify` runs on any machine and reports the differing fields beside its comparison, as it reports the machine description (cross-cutting ADR-002 rule 1; TC-NF1-11; built in P6-C02d).
+- **The movement check at step 1** *(fix-check pass 3, 2026-12-26; a P6-C02c design choice, to be confirmed by its review)*. `JudgeInput` holds steps 1 to H, not the start, so a window that begins at step 1 takes its movements from step 2, and a window of exactly one step at step 1 has no movement and is refused (judge ADR-J5).
 - **Old orphans noted, not Round 11 work:** TC-MU2-03, TC-NF6-10 and TC-NF6-11 are named in no chunk of the implementation guide (since design-review-009).
 
