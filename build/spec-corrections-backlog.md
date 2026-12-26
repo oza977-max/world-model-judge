@@ -1607,7 +1607,7 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
 
 1. **The private terms can live in the cloud, not only in a local file (owner concern 2026-12-23: nothing should depend on the owner's own machine).** The scan reads the union of two sources:
    - the spec's git-ignored `src/wmj/harness/confidentiality_terms.local.txt`;
-   - the environment variable `WMJ_CONFIDENTIALITY_TERMS`, one term per line, kept in the owner's private cloud-environment settings (environment "world-model-judge").
+   - the environment variable `WMJ_CONFIDENTIALITY_TERMS`, kept in the owner's private cloud-environment settings (environment "world-model-judge"), with the terms on one line separated by semicolons (item 6: the settings field may not keep line breaks).
 
    Neither source is ever in the repository. A term shorter than 3 characters is refused, because it would match almost everything. Reports name the place, never the matched text, so a report cannot leak a term.
 2. **Generic patterns:** internal-network hostnames ending in `.corp`, `.intranet` or `.lan`.

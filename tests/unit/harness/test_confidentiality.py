@@ -673,3 +673,25 @@ def test_a_hash_mark_never_swallows_the_terms_after_it(tmp_path, monkeypatch, va
 def test_a_channel_name_term_is_found(tmp_path):
     repo = _repo(tmp_path, {"a.txt": "ask in #qwv-chan please\n"})
     assert "file a.txt, line 1" in _where(conf.scan_repository(repo, ("#qwv-chan",)))
+
+
+# ---- review of P6-C02a, pass 6 (minors) ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("value", ["\u201cBlorvex;Snargle\u201d", "\u2018Blorvex\u2019;`Snargle`", "Blorvex\uff1bSnargle"])
+def test_curly_quotes_backticks_and_full_width_semicolons_are_handled(tmp_path, monkeypatch, value):
+    monkeypatch.setenv(conf.TERMS_ENV, value)
+    assert conf.load_terms(tmp_path / "absent.txt") == ("blorvex", "snargle")
+
+
+def test_a_dotted_short_form_is_a_short_term_matched_as_a_whole_word(tmp_path):
+    repo = _repo(tmp_path, {"a.txt": "subsample_pairs\n", "b.txt": "the U.B.S. office\n"})
+    places = _where(conf.scan_repository(repo, ("u.b.s.",)))
+    assert "file b.txt, line 1" in places and "file a.txt, line 1" not in places
+
+
+def test_an_exported_git_dir_never_redirects_the_scan_to_another_repository(tmp_path, monkeypatch):
+    clean = _repo(tmp_path / "one")
+    dirty = _repo(tmp_path / "two", {"a.txt": f"{TERM}\n"})
+    monkeypatch.setenv("GIT_DIR", str(clean / ".git"))  # as a git hook, or a stray shell setting, would leave it
+    assert "file a.txt, line 1" in _where(conf.scan_repository(dirty, (TERM,)))

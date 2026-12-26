@@ -68,6 +68,7 @@ STRUCTURAL = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:corp|intranet|lan)\b
 LINES = re.compile(r"\r?\n|\\n")  # line breaks, or a literal backslash-n typed into a settings field
 # A # starts a comment only when a space or the end follows it: "#team-chan" and "Desk #4" are terms.
 COMMENT_LINE = re.compile(r"#(?:\s|$)")
+QUOTES = "\"'`\u201c\u201d"  # straight, back and curly quotes around a term are not part of it
 INLINE_NOTE = re.compile(r"(?:^|\s)#(?:\s.*|$)")
 GAP = r"[\s\-_.]*"  # what may stand between the words of a term: spaces, line breaks, - _ . or nothing
 LETTER = r"[^\W\d_]"  # a letter: a short term must not have one right before or after it
@@ -136,14 +137,14 @@ def _split(text: str, source: str) -> list[str]:
     """Lines first, then comments dropped, then each line split on semicolons: a semicolon inside a comment
     must not turn the rest of the comment into terms."""
     pieces = []
-    for line in LINES.split(text.replace("\ufeff", "")):
-        line = line.strip().strip("\"'").strip()
+    for line in LINES.split(text.replace("\ufeff", "").replace("\uff1b", ";").translate(TYPOGRAPHY)):
+        line = line.strip().strip(QUOTES).strip()
         if COMMENT_LINE.match(line):  # "# a note; another" is a comment line, semicolons and all
             continue
         pieces += line.split(";")  # split first, so a note after one term can never swallow the next
     terms = []
     for raw in pieces:
-        term = INLINE_NOTE.sub("", raw).strip().strip("\"'").strip()  # "Acme # employer": the note is not the term
+        term = INLINE_NOTE.sub("", raw).strip().strip(QUOTES).strip()  # "Acme # employer": the note is not the term
         if not term:
             continue
         folded = _fold(term).strip()
@@ -176,7 +177,7 @@ def _loose(term: str) -> str:
 
 def _pattern(term: str) -> re.Pattern:
     body = _loose(term)  # "zorba quix" (or "zorba-quix") also finds zorba-quix, zorba_quix, zorbaquix
-    if len(term) <= WHOLE_WORD_UP_TO:
+    if sum(c.isalnum() for c in term) <= WHOLE_WORD_UP_TO:  # "U.B.S." is short: three letters
         body = rf"(?<!{LETTER}){body}(?!{LETTER})"  # not inside a word, but ZQX_TEAM and zqx2 still count
     return re.compile(body)
 
