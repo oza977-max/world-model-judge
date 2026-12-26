@@ -140,7 +140,7 @@ def test_chart1_refuses_a_number_that_cannot_be_true(kwargs, match):
 
 
 def test_chart3_takes_only_the_four_levels_the_judge_reports():
-    assert c.chart3_caption(level=90).startswith("When the model said it was 90% sure, was it right that often?")
+    assert c.chart3_caption(level=90).startswith("When the model said it was 90% sure about the next step, was it right that often?")
     assert c.sentence_count(c.chart3_caption(level=95)) == 3
     for bad in (85, 0.9, 90.0, True, "90", 100):
         with pytest.raises(c.CaptionSlotError, match="level"):

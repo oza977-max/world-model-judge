@@ -3,12 +3,16 @@
 In plain words: the verdict is the product. It has nine required groups — skill scores,
 error against the world's own drift, calibration and sharpness, exception counts against the
 pre-registered bands, the per-trial points behind those counts, the climatology check, the
-trust horizons, what was never tested, and the ten limitations. This module makes a
+trust horizons, what was never tested, and the judge's statement of its own limits. This module makes a
 `Verdict` that cannot be built unless all nine are present: it refuses (raises) if any
 group is missing, empty or null, if any entry lacks one of its required fields or carries one
 the spec does not define (so no identity field can ride along), if a number is not finite,
 if the groups do not cover the same (task, region) pairs, or if the exception counts disagree
-with the per-trial points they are made of. Once built, a verdict is read-only: its groups
+with the per-trial points they are made of. The four groups built from the model's stated error bars
+(calibration, sharpness, exceptions and the per-trial points) are graded at step 1 only, so each of
+their entries must say `horizon_step: 1` and each (task, region) has exactly one (owner decision D22,
+TC-JU9-04). A trust horizon says whether it is only a floor (`capped`), and that must agree with its
+switch step. Once built, a verdict is read-only: its groups
 are frozen (mappings that refuse writes, tuples instead of lists), so an inconsistent verdict
 cannot be produced by editing a good one by accident. Facts that identify a model or a fixture belong to
 the harness envelope that wraps a verdict (judge spec §5). The fixed text (limitations,
@@ -33,13 +37,15 @@ VERDICT_SCHEMA = "wmj-verdict/1"
 BLOCK_KEYS: dict[str, tuple[str, tuple[str, ...]]] = {
     "skill": ("per_task_region", ("task", "region")),
     "error_vs_horizon": ("per_region", ("region",)),
-    "calibration": ("per_task", ("task", "region")),
-    "sharpness": ("per_task", ("task", "region")),
+    "calibration": ("per_task", ("task", "region", "horizon_step")),
+    "sharpness": ("per_task", ("task", "region", "horizon_step")),
     "exceptions": ("per_task", ("task", "region", "horizon_step")),
     "trials": ("per_task", ("task", "region", "horizon_step")),
     "climatology": ("per_task", ("task", "region")),
     "trust_horizons": ("per_task", ("task", "region")),
 }
+STEP_ONE_BLOCKS = ("calibration", "sharpness", "exceptions", "trials")  # graded at step 1 only (owner decision D22)
+GRADED_STEP = 1
 BANNED_KEY_SUFFIXES = ("_in", "_out", "_in_region", "_out_region")  # suffix-encoded axes are banned (§5)
 TRIAL_ARRAYS = ("outcome_distance", "band_lo", "band_hi", "is_exception")
 MAX_DEPTH = 40
@@ -65,8 +71,10 @@ ENTRY_FIELDS: dict[str, dict[str, str]] = {
         "distance_unit": "str", "outcome_distance": "nonneglist", "band_lo": "nonneglist", "band_hi": "nonneglist",
         "is_exception": "boollist",
     },
-    "climatology": {"switch_step": "nonnegint?", "agreement_mean_abs_z": "nonneg?", "agrees": "bool?"},
-    "trust_horizons": {"tolerance": "pos", "steps": "nonnegint", "world_time": "nonneg", "natural_units": "str?"},
+    "climatology": {"switch_step": "nonnegint?", "agreement_mean_abs_z": "nonneg?", "agreement_activity": "nonneg?", "agrees": "bool?"},
+    "trust_horizons": {
+        "tolerance": "pos", "steps": "nonnegint", "world_time": "nonneg", "natural_units": "str?", "capped": "bool",
+    },
 }
 BLOCK_LEVEL_FIELDS: dict[str, tuple[str, ...]] = {"error_vs_horizon": ("dt",)}
 TASK_REGION_BLOCKS = ("skill", "calibration", "sharpness", "climatology", "trust_horizons")
@@ -185,10 +193,15 @@ def _kind_ok(kind: str, value) -> bool:
     raise AssertionError(kind)
 
 
-def _check_key_field(name: str, i: int, field: str, value) -> None:
+def _check_key_field(name: str, i: int, field: str, value, block: str = "") -> None:
     if field == "horizon_step":
         if not _is_int(value) or value < 1:
             raise _fail(f"{name}[{i}].horizon_step must be a whole number >= 1 (steps are 1-based, ADR-J4), got {_r(value)}")
+        if block in STEP_ONE_BLOCKS and value != GRADED_STEP:
+            raise _fail(
+                f"{name}[{i}].horizon_step must be 1, got {_r(value)}: the {block} group is graded at step 1 only, the one "
+                "step a model states a range for (owner decision D22, TC-JU9-04)"
+            )
     elif type(value) is not str or not value.strip():
         raise _fail(f"{name}[{i}] has no '{field}' (every entry carries its task/region/step keys)")
 
@@ -215,7 +228,7 @@ def _check_block(name: str, block) -> dict:
         for field in key_fields:
             if field not in entry:
                 raise _fail(f"{where} has no '{field}' (every entry carries its task/region/step keys)")
-            _check_key_field(f"{name}.{list_name}", i, field, entry[field])
+            _check_key_field(f"{name}.{list_name}", i, field, entry[field], name)
         unknown = set(entry) - set(key_fields) - set(required)
         if unknown:
             raise _fail(f"{where} has fields the spec does not define: {sorted(unknown)}")
@@ -297,10 +310,10 @@ def _pair(x) -> bool:
 
 def _check_climatology(block: dict) -> None:
     for i, entry in enumerate(block["per_task"]):
-        nulls = {entry["switch_step"] is None, entry["agreement_mean_abs_z"] is None, entry["agrees"] is None}
-        if len(nulls) != 1:
+        fields = ("switch_step", "agreement_mean_abs_z", "agreement_activity", "agrees")
+        if len({entry[f] is None for f in fields}) != 1:
             raise _fail(
-                f"climatology.per_task[{i}]: switch_step, agreement_mean_abs_z and agrees are all null "
+                f"climatology.per_task[{i}]: switch_step, agreement_mean_abs_z, agreement_activity and agrees are all null "
                 "(the task never left trajectory grading) or all present — never a mixture"
             )
 
@@ -342,6 +355,16 @@ def _check_cross_block(blocks: dict) -> None:
             raise _fail(
                 f"trust_horizons steps={e['steps']} for {(e['task'], e['region'])} exceeds the switch step {cap} — "
                 "the trust horizon is capped at the switch step (ADR-J5)"
+            )
+        if cap is not None and e["capped"] != (e["steps"] == cap):
+            raise _fail(
+                f"trust_horizons capped={e['capped']} for {(e['task'], e['region'])} but steps={e['steps']} and the switch "
+                f"step is {cap}: a horizon is capped exactly when it reached the switch step without leaving tolerance (ADR-J5)"
+            )
+        if e["capped"] and e["steps"] < 1:
+            raise _fail(
+                f"trust_horizons capped=True for {(e['task'], e['region'])} with steps=0: a horizon that failed at step 1 "
+                "is a measured zero, never a floor (ADR-J5)"
             )
     regions = {r for _, r in reference}
     covered = {e["region"] for e in blocks["error_vs_horizon"]["per_region"]}
@@ -439,7 +462,7 @@ class Verdict:
         limitations = tuple(self.limitations) if self.limitations is not None else None  # one pass: iterators too
         not_tested = tuple(self.not_tested) if self.not_tested is not None else None
         if limitations != JU10_DISCLOSURES:
-            raise _fail("limitations must be the ten JU-10 disclosures, verbatim and in order (ADR-J7)")
+            raise _fail("limitations must be the JU-10 disclosures of ADR-J7, verbatim and in order")
         if not_tested != NOT_TESTED:
             raise _fail("not_tested must be the fixed not-tested list (judge spec §5)")
         object.__setattr__(self, "limitations", JU10_DISCLOSURES)  # the constants themselves, not the caller's objects

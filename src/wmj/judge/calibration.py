@@ -4,7 +4,11 @@ In plain words: a model states, for every number it predicts, a typical size of 
 mistake. If it is honest, then about half the time the true value should land inside the
 range "prediction ± 0.67 of that size", about 80% of the time inside ± 1.28, 90% inside
 ± 1.64, and 95% inside ± 1.96. This module counts how often that actually happens, at those
-four levels, for each task and region, at the task's own judging step. The claim is about the
+four levels, for each task and region, at step 1. A model states its range for the next step only,
+so step 1 is the only step its range is graded at (owner decision D22, design-review-011); every
+entry says so (`horizon_step: 1`). The step is the same for both of a world's tasks and no task
+tolerance enters the count, so a model's two task entries for one region hold the same numbers. The
+claim is about the
 *whole answer*, all the quantities together, so a trial counts as "covered" when its misses,
 measured in the model's own stated sizes and combined over all the quantities, fall inside the
 joint region of that level (the chi-square region, `_chi2.py`: an honest model is covered 50%,
@@ -20,17 +24,12 @@ import numpy as np
 
 from wmj.judge._chi2 import rms_limit
 from wmj.judge._normal import LEVELS, Z_VALUES
-from wmj.judge.climatology import evaluation_step, switch_step
 from wmj.judge.distance import miss_in_stated_sizes
 from wmj.judge.errors import JudgeInputError
-from wmj.judge.regions import region_curve, region_rows, require_finite
+from wmj.judge.regions import region_rows, require_finite
 from wmj.judge.types import JudgeInput
 
-
-def task_region_step(inp: JudgeInput, task, region: str) -> int:
-    """The step (1-based) at which this task is judged in this region."""
-    curve = region_curve(inp, region)
-    return evaluation_step(switch_step(curve, task.tolerance, task.horizon), task.horizon)
+GRADED_STEP = 1  # the one step a stated error bar is graded at (owner decision D22): 1-based, array index 0
 
 
 def compute_calibration(inp: JudgeInput) -> dict:
@@ -41,7 +40,7 @@ def compute_calibration(inp: JudgeInput) -> dict:
     entries = []
     for task in inp.tasks:
         for region, rows in rows_by_region.items():
-            index = task_region_step(inp, task, region) - 1
+            index = GRADED_STEP - 1
             mean = inp.predictions.mean[rows, index, :]
             spread = inp.predictions.spread[rows, index, :]
             with np.errstate(over="ignore", invalid="ignore"):
@@ -56,6 +55,7 @@ def compute_calibration(inp: JudgeInput) -> dict:
                 {
                     "task": task.name,
                     "region": region,
+                    "horizon_step": GRADED_STEP,
                     "levels": list(LEVELS),
                     "coverage": joint,
                     "n_trials": int(rows.size),

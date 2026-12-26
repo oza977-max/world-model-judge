@@ -438,7 +438,7 @@ def test_the_agreement_score_is_unchanged_by_the_choice_of_units_when_table_and_
             climatology=judge_tables(t, ("training",), scale), invariant_bins=bins, tasks=(TaskSpec("t", "control", 0.1, steps),),
         )
         th = kwargs["thresholds"]
-        kwargs["thresholds"] = type(th)(type(th.bands)(n=n, p=0.1, green=(1, 1), amber_outer=(0, 2)), np.ones(2), 1.0)
+        kwargs["thresholds"] = type(th)(type(th.bands)(n=n, p=0.1, green=(1, 1), amber_outer=(0, 2)), np.ones(2), 1.0, th.activity_threshold)
         scores[tuple(scale)] = compute_climatology(JudgeInput(**kwargs))["per_task"][0]["agreement_mean_abs_z"]
     assert truth_mean_abs_z(t, raw, bins, first_step=1) == pytest.approx(next(iter(scores.values())), rel=1e-12)
     assert all(v == pytest.approx(next(iter(scores.values())), rel=1e-12) for v in scores.values())

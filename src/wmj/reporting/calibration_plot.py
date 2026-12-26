@@ -7,7 +7,10 @@ level. The diagonal, labelled "perfectly honest", is where an honest model's lin
 overconfident; above it means more cautious than it claimed. The training region is solid and every
 other region dashed, each labelled at its end. Above each panel the strip states how wide the model's
 90% ranges were in that region (sharpness, JU-5), because a model can sit on the diagonal by being
-vague.
+vague. A model states its ranges for the next step only, so they are graded at step 1 (owner decision
+D22): each panel says "graded one step ahead · step 1", read from the entries' `horizon_step`, and an
+entry graded at any other step is refused. The step is the same for both of a world's tasks, so a
+model's two panels are identical; both are drawn, each under its task's name.
 
 The error bars are display arithmetic, not a judgment (reporting §4). Each bar is plus or minus one
 binomial standard error at the stated level, sqrt(L × (1 − L) / n): how far an honest model's coverage
@@ -33,8 +36,9 @@ from wmj.reporting import captions, style
 from wmj.reporting.envelope import ChartPaths, chart_paths, read_envelope
 
 LEVELS = [0.5, 0.8, 0.9, 0.95]  # ADR-J2: exactly these four, in this order
-CALIBRATION_KEYS = frozenset({"task", "region", "levels", "coverage", "n_trials", "per_dimension"})
-SHARPNESS_KEYS = frozenset({"task", "region", "mean_width_90"})
+CALIBRATION_KEYS = frozenset({"task", "region", "horizon_step", "levels", "coverage", "n_trials", "per_dimension"})
+SHARPNESS_KEYS = frozenset({"task", "region", "horizon_step", "mean_width_90"})
+GRADED_STEP = 1  # the caption says "the next step": an entry graded at any other step cannot be drawn under it
 TRAINING = "training"  # the one reserved region name every world uses for its training region
 DIAGONAL_LABEL = "perfectly honest"
 
@@ -69,6 +73,11 @@ def _key(entry: object, keys: frozenset, name: str) -> tuple[str, str]:
     task, region = entry["task"], entry["region"]
     if type(task) is not str or not task or type(region) is not str or not region:
         raise CalibrationBlockError(f"ADR-R2 Chart 3: a {name} entry's task and region must be non-empty text, got {task!r}, {region!r}")
+    if type(entry["horizon_step"]) is not int or entry["horizon_step"] != GRADED_STEP:
+        raise CalibrationBlockError(
+            f"ADR-R2 Chart 3: {name} {(task, region)} horizon_step must be 1, got {entry['horizon_step']!r}: the chart "
+            "and its caption speak of the next step (owner decision D22)"
+        )
     return task, region
 
 
@@ -159,7 +168,9 @@ def build_calibration_figure(panels: dict[str, list[tuple[dict, float]]], model_
         ax.set_xticks(LEVELS, [str(round(v * 100)) for v in LEVELS])
         ax.tick_params(axis="x", labelsize=8)
         ax.set_xlabel("stated confidence (%)")
-        headers.append(ax.set_title(f"task {task}\n{_sharpness_strip(pairs)}", loc="left", fontsize=7.5))
+        step = pairs[0][0]["horizon_step"]  # checked to be 1 for every entry
+        headers.append(ax.set_title(f"task {task}\ngraded one step ahead · step {step}\n{_sharpness_strip(pairs)}",
+                                    loc="left", fontsize=7.5))
         if is_fixture:
             style.mark_fixture(ax)
     axes[0].set_ylabel("share of runs whose truth landed inside\n(bars: ±1 standard error of honest luck)")

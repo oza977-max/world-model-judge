@@ -6,7 +6,9 @@ In plain words: every model judged on one world, one row each, set side by side.
   rank, so an error number never appears alone (ADR-J1).
 - **Trust horizon.** The other columns give, for every task and region, how far ahead the judge says the
   model can be trusted, in steps, in world time and as a share of the world's natural cycle ("—" where the
-  world has none).
+  world has none). A horizon the judge marks `capped` never left the tolerance before the last step it is
+  graded on, so it is only a floor: its cell reads "≥ N steps", with "≥" before its world time and cycle
+  share too, never a bare N that would look like a measured limit (TC-JU7-03).
 - **Disagreement.** Where ordinary error puts one real model strictly ahead of another and some
   trust-horizon column puts it strictly behind, both rows are marked "⇄ disagree". When no pair
   disagrees, the caption says so plainly, and no row is marked, because the marker is not decoration
@@ -45,7 +47,8 @@ FIXTURE_FILL = "#fbe6d2"  # a light tint of the fixture orange for fixture rows 
 HEADER_FILL = "#f2f2f2"
 CHAR_INCHES = 0.062  # a generous average character width at the table's 7.5 pt, so columns never clip
 SKILL_KEYS = frozenset({"task", "region", "vs_persistence", "vs_linear", "crps"})
-HORIZON_KEYS = frozenset({"task", "region", "tolerance", "steps", "world_time", "natural_units"})
+HORIZON_KEYS = frozenset({"task", "region", "tolerance", "steps", "world_time", "natural_units", "capped"})
+AT_LEAST = "≥ "  # before every unit of a capped horizon (A41 item 9)
 
 
 class ComparisonBlockError(WmjError):
@@ -57,6 +60,7 @@ class Horizon:
     steps: int
     world_time: float
     natural_units: str | None
+    capped: bool = False  # the judge's `capped`: never left tolerance up to the cap, so the number is a floor
 
 
 @dataclass(frozen=True)
@@ -171,7 +175,9 @@ def _row(env, columns, tolerances, control: str) -> Row:
             raise ComparisonBlockError(f"ADR-R2 Chart 4: {env.model_name!r} trust horizon {column} is not a valid length")
         if h["natural_units"] is not None and (type(h["natural_units"]) is not str or not h["natural_units"].strip()):
             raise ComparisonBlockError(f"ADR-R2 Chart 4: {env.model_name!r} natural_units must be text or null")
-        cells.append(Horizon(h["steps"], h["world_time"], h["natural_units"]))
+        if type(h["capped"]) is not bool:
+            raise ComparisonBlockError(f"ADR-R2 Chart 4: {env.model_name!r} trust horizon {column} capped must be true or false, got {h['capped']!r}")
+        cells.append(Horizon(h["steps"], h["world_time"], h["natural_units"], h["capped"]))
     return Row(env.model_name, env.is_fixture, entry["crps"], entry["vs_persistence"], entry["vs_linear"], tuple(cells))
 
 
@@ -268,10 +274,12 @@ def _two(value: float) -> str:
 
 
 def _horizon_text(h: Horizon) -> str:
+    floor = AT_LEAST if h.capped else ""  # a capped horizon is a floor in every unit; "—" (no cycle) stays a dash
     steps = f"{h.steps} step" if h.steps == 1 else f"{h.steps} steps"
     shown = f"{h.world_time:g}"
     time = f"{shown} time unit" if shown == "1" else f"{shown} time units"  # singular when it reads as 1
-    return f"{steps}\n{time}\n{h.natural_units if h.natural_units is not None else '—'}"
+    cycle = "—" if h.natural_units is None else floor + h.natural_units
+    return f"{floor}{steps}\n{floor}{time}\n{cycle}"
 
 
 def build_comparison_figure(comparison: Comparison) -> ComparisonFigure:

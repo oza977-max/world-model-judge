@@ -217,13 +217,16 @@ class Bands:
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Thresholds:
-    """Everything fixed in advance (JU-11): bands, the hedging threshold per quantity, the agreement threshold."""
+    """Everything fixed in advance (JU-11): bands, the hedging threshold per quantity, the agreement threshold,
+    and the movement mark (`activity_threshold`, ADR-J5): how much of the truth's step-to-step movement a forecast
+    past the switch step must show, at least, to count as agreeing with the world."""
 
     __init_subclass__ = classmethod(_no_subclass)
 
     bands: Bands
     sharpness_hedge_threshold: np.ndarray
     agreement_threshold: float
+    activity_threshold: float
 
     def __post_init__(self) -> None:
         if type(self.bands) is not Bands:
@@ -233,9 +236,10 @@ class Thresholds:
             raise _bad("sharpness_hedge_threshold must be a non-empty vector of positive numbers")
         _set(self, "sharpness_hedge_threshold", hedge)
         _set(self, "agreement_threshold", _positive_finite("agreement_threshold", self.agreement_threshold))
+        _set(self, "activity_threshold", _positive_finite("activity_threshold", self.activity_threshold))
 
     def __reduce__(self):
-        return (Thresholds, (self.bands, self.sharpness_hedge_threshold, self.agreement_threshold))
+        return (Thresholds, (self.bands, self.sharpness_hedge_threshold, self.agreement_threshold, self.activity_threshold))
 
 
 @dataclass(frozen=True, slots=True, eq=False)

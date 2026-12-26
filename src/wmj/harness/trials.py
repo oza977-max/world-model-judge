@@ -144,17 +144,26 @@ def judge_thresholds(raw: dict, world_name: str, scale: np.ndarray) -> Threshold
     """The pre-registered thresholds for one world, in the judge's units.
 
     The hedge threshold is written in the world's own units, so it is divided by the scale vector like every
-    forecast (backlog A30). The bands and the agreement mark have no units."""
+    forecast (backlog A30). The bands, the agreement mark and the movement mark (`activity_threshold`, judge
+    ADR-J5) have no units. A missing movement mark is refused by name: the judge never runs without it."""
+    marks = raw.get("activity_threshold") if isinstance(raw, dict) else None
+    if not isinstance(marks, dict) or world_name not in marks:
+        raise TrialsError(
+            f"prereg/thresholds.json has no movement mark activity_threshold for {world_name!r}; the climatology check "
+            "needs it (judge ADR-J5)"
+        )
     try:
         bands = raw["bands"]
         hedge = np.asarray(raw["sharpness_hedge_threshold"][world_name], dtype=float)
         agreement = raw["agreement_threshold"][world_name]
+        activity = marks[world_name]
         if hedge.shape != np.shape(scale):  # one entry per quantity: a shorter list must not be stretched to fit
             raise ValueError(f"hedge threshold has {hedge.shape} entries, the world has {np.shape(scale)} quantities")
         return Thresholds(
             Bands(n=bands["n"], p=bands["p"], green=tuple(bands["green"]), amber_outer=tuple(bands["amber_outer"])),
             hedge / np.asarray(scale, dtype=float),
             agreement,
+            activity,
         )
     except (KeyError, TypeError, AttributeError, ValueError) as error:
         raise TrialsError(f"prereg/thresholds.json lacks the {world_name!r} thresholds the judge needs: {error!r}") from error

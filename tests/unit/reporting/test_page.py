@@ -134,6 +134,6 @@ def test_beside_each_models_step_one_charts_the_page_says_the_two_tasks_charts_a
     html = page.render_page(CARD, NEVER, (_world(_section(), _section(name="ensemble")),))
     note = page.escape(page.STEP_ONE_NOTE)
     assert html.count(note) == 2  # once per model section
-    for section in html.split("<h3>")[1:]:
+    for section in [s for s in html.split("<h3>")[1:] if not s.startswith(page.NEVER_TESTED_HEADING)]:  # the model sections
         figures = section.split("<figure>")
         assert note in figures[2] and section.index(note) < section.index("<h4>")  # after the calibration chart, before the miss rows

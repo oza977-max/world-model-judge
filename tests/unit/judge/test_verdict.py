@@ -272,11 +272,12 @@ def test_tc_ju9_03_property_holds_over_many_random_verdicts():
 
 def test_exceptions_and_trials_must_pair_up_one_to_one():
     blocks = blocks_copy()
-    blocks["exceptions"]["per_task"].append({**blocks["exceptions"]["per_task"][0], "horizon_step": 99})
+    # every entry is at step 1 now (TC-JU9-04), so an unpaired entry is one for a region the other block lacks
+    blocks["exceptions"]["per_task"].append({**blocks["exceptions"]["per_task"][0], "region": "elsewhere"})
     with pytest.raises(VerdictIncompleteError, match="no matching trials"):
         build(blocks)
     blocks = blocks_copy()
-    blocks["trials"]["per_task"].append({**blocks["trials"]["per_task"][0], "horizon_step": 99})
+    blocks["trials"]["per_task"].append({**blocks["trials"]["per_task"][0], "region": "elsewhere"})
     with pytest.raises(VerdictIncompleteError, match="matching exceptions"):
         build(blocks)
 
@@ -344,7 +345,7 @@ def test_the_verdict_holds_its_own_copy_and_to_dict_returns_fresh_copies():
     out = verdict.to_dict()
     out["skill"]["per_task_region"][0]["crps"] = 5.0
     out["limitations"].append("extra")
-    assert verdict.skill["per_task_region"][0]["crps"] == 0.03 and len(verdict.limitations) == 10
+    assert verdict.skill["per_task_region"][0]["crps"] == 0.03 and len(verdict.limitations) == len(JU10_DISCLOSURES)
     assert verdict.to_dict() != out
 
 
@@ -726,7 +727,7 @@ def test_iterators_cannot_smuggle_an_empty_limitations_or_not_tested_past_the_ch
     v = Verdict(world="lv", **blocks, not_tested=iter(NOT_TESTED), limitations=iter(JU10_DISCLOSURES))
     assert v.limitations == JU10_DISCLOSURES and v.not_tested == NOT_TESTED
     v2 = Verdict(world="lv", **blocks_copy(), not_tested=(x for x in NOT_TESTED), limitations=(x for x in JU10_DISCLOSURES))
-    assert len(v2.to_dict()["limitations"]) == 10
+    assert len(v2.to_dict()["limitations"]) == len(JU10_DISCLOSURES)
     with pytest.raises(VerdictIncompleteError, match="limitations"):
         Verdict(world="lv", **blocks_copy(), not_tested=NOT_TESTED, limitations=iter(()))
 
@@ -1177,8 +1178,7 @@ STEP_ONE_BLOCKS = ("calibration", "sharpness", "exceptions", "trials")
 @pytest.mark.parametrize("step", [2, 3, 700, 5000])
 def test_tc_ju9_04_a_step_one_block_with_an_entry_at_any_other_step_is_refused_naming_the_block(group, step):
     blocks = blocks_copy()
-    for name in (group, "exceptions", "trials") if group in ("exceptions", "trials") else (group,):
-        blocks[name]["per_task"][0]["horizon_step"] = step  # exceptions and trials stay paired, so only the step rule can refuse
+    blocks[group]["per_task"][0]["horizon_step"] = step  # each block is checked on its own, before any pairing check
     with pytest.raises(VerdictIncompleteError, match=rf"^{group}\.per_task\[0\]\.horizon_step must be 1"):
         build(blocks)
 

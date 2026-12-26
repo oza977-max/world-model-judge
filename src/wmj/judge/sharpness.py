@@ -2,8 +2,9 @@
 
 In plain words: a model can be perfectly "calibrated" by saying nothing useful — a range wide
 enough to catch everything. So whenever calibration is reported, so is how wide the model's 90%
-ranges were: the average width, over trials and quantities, at the same judging step as the
-calibration. Smaller is sharper. Width is exactly 2 × 1.6449 × the stated spread, so it can only
+ranges were: the average width, over trials and quantities, at the same step as the calibration,
+step 1, the one step a model states a range for (owner decision D22); every entry says so
+(`horizon_step: 1`). Smaller is sharper. Width is exactly 2 × 1.6449 × the stated spread, so it can only
 shrink if the model states smaller spreads (TC-JU5-02).
 """
 
@@ -12,7 +13,7 @@ from __future__ import annotations
 import numpy as np
 
 from wmj.judge._normal import Z_90
-from wmj.judge.calibration import task_region_step
+from wmj.judge.calibration import GRADED_STEP
 from wmj.judge.errors import JudgeInputError
 from wmj.judge.regions import region_rows, require_finite
 from wmj.judge.types import JudgeInput
@@ -33,6 +34,6 @@ def compute_sharpness(inp: JudgeInput) -> dict:
     entries = []
     for task in inp.tasks:
         for region, rows in rows_by_region.items():
-            index = task_region_step(inp, task, region) - 1
-            entries.append({"task": task.name, "region": region, "mean_width_90": mean_width_90(inp, rows, index + 1)})
+            entries.append({"task": task.name, "region": region, "horizon_step": GRADED_STEP,
+                            "mean_width_90": mean_width_90(inp, rows, GRADED_STEP)})
     return {"per_task": entries}

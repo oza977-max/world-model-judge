@@ -13,6 +13,14 @@ This module draws exactly what it is handed — the judge's
 schema guarantees `median_error[0] == 0.0` (no rollout has happened
 yet) and `log(0)` is undefined; the arrays themselves are untouched.
 
+An exact-zero median error at a later step (design-review-011, A41 item 8) also has no place on a log
+axis. It is not refused: it is drawn at a marked floor, a tenth of the smallest non-zero value drawn
+anywhere on the chart (so below every non-zero value of every panel, which share one axis), with a
+marker on each such point and a dotted line at the floor labelled "exact zero" at its right end
+(switch labels are placed clear of that label). A negative or
+non-finite error, and a world reference that is not positive, are still refused: the world's own drift
+from a perturbed copy is never exactly zero after step 0, so a zero there is a broken input.
+
 Full scope (P5-C03): the two simple baselines are drawn as grey lines
 from their own verdicts' blocks, and each task's switch step (from
 `climatology.per_task`) is a labelled vertical line on its region's panel:
@@ -47,7 +55,9 @@ from wmj.reporting.envelope import ChartPaths, chart_paths, read_envelope
 REQUIRED_ENTRY_KEYS = frozenset({"region", "steps", "median_error", "divergence_reference"})
 REFERENCE_LABEL = "world divergence\n(reference)"
 SWITCH_COLOUR = "#555555"  # the switch lines: dark neutral grey, dotted
-CLIMATOLOGY_KEYS = frozenset({"task", "region", "switch_step", "agreement_mean_abs_z", "agrees"})
+CLIMATOLOGY_KEYS = frozenset({"task", "region", "switch_step", "agreement_mean_abs_z", "agreement_activity", "agrees"})
+ZERO_LABEL = "exact zero"
+ZERO_FLOOR_FACTOR = 0.1  # the floor sits a decade below the smallest non-zero value drawn (a display choice, P6-C02c)
 
 
 class HorizonBlockError(WmjError):
@@ -70,6 +80,8 @@ class HorizonFigure:
     reference_lines: tuple = ()  # one per panel
     baseline_lines: tuple = ()  # (panel index, label, line)
     switch_lines: tuple = ()  # (panel index, task, line)
+    zero_floor: float | None = None  # where exact-zero median errors are drawn; None when there are none
+    zero_marks: tuple = ()  # (panel index, curve's label, marker line) for each curve with an exact zero
 
 
 def _validate(block: dict) -> tuple[float, list[dict]]:
@@ -109,11 +121,12 @@ def _validate(block: dict) -> tuple[float, list[dict]]:
                     f"entries, steps has {n}"
                 )
             plotted = values[1:]
-            if not np.all(np.isfinite(plotted)) or np.any(plotted <= 0.0):
+            lowest_allowed_is_zero = key == "median_error"  # an exact-zero error is drawn at the floor (A41 item 8)
+            if not np.all(np.isfinite(plotted)) or np.any(plotted < 0.0) or (not lowest_allowed_is_zero and np.any(plotted == 0.0)):
                 raise HorizonBlockError(
-                    f"ADR-R2 Chart 2: region {entry['region']!r} {key} has a non-positive or "
-                    "non-finite value at step >= 1; a log axis cannot draw it and a silent gap "
-                    "would misrepresent the run (reporting §7)"
+                    f"ADR-R2 Chart 2: region {entry['region']!r} {key} has a "
+                    f"{'negative' if lowest_allowed_is_zero else 'non-positive'} or non-finite value at step >= 1; a log "
+                    "axis cannot draw it and a silent gap would misrepresent the run (reporting §7)"
                 )
     return float(dt), entries
 
@@ -204,6 +217,17 @@ def _label_switches(ax: Axes, marks: list[tuple[str, float]], taken: list[Text])
     return placed
 
 
+def _zero_floor(entries: list[dict], baseline_entries: list[list[dict]]) -> float | None:
+    """Where exact-zero median errors are drawn: a decade below the smallest non-zero value on the chart, or None."""
+    errors = [np.asarray(e["median_error"], dtype=float)[1:] for e in [*entries, *(b for bs in baseline_entries for b in bs)]]
+    if not any(np.any(values == 0.0) for values in errors):
+        return None
+    references = [np.asarray(e["divergence_reference"], dtype=float)[1:] for e in entries]  # checked positive
+    smallest = min(float(np.min(values[values > 0.0])) for values in [*errors, *references] if np.any(values > 0.0))
+    floor = smallest * ZERO_FLOOR_FACTOR
+    return floor if floor > 0.0 else float(np.nextafter(0.0, 1.0))  # a value at the very bottom of float range
+
+
 def build_horizon_figure(
     error_vs_horizon: dict,
     model_label: str,
@@ -238,7 +262,19 @@ def build_horizon_figure(
 
     model_colour = style.line_colour(is_fixture)
     label = style.display_name(model_label, is_fixture)
-    secondaries, model_lines, reference_lines, baseline_lines, switch_lines = [], [], [], [], []
+    floor = _zero_floor(entries, [b for _, b in baseline_entries])
+    secondaries, model_lines, reference_lines, baseline_lines, switch_lines, zero_marks = [], [], [], [], [], []
+    zero_labels: dict[int, Text] = {}
+
+    def draw_error(ax, index, steps, values, name, **line_style):
+        """One median-error curve, its exact zeros drawn at the floor and marked (A41 item 8)."""
+        zero = values == 0.0
+        (line,) = ax.plot(steps, np.where(zero, floor if floor is not None else 1.0, values), **line_style)
+        if np.any(zero):
+            (marks,) = ax.plot(steps[zero], np.full(int(zero.sum()), floor), linestyle="none", marker="v",
+                               markersize=4.5, color=line_style["color"])
+            zero_marks.append((index, name, marks))
+        return line
     for index, (ax, entry) in enumerate(zip(axes, entries)):
         steps = np.asarray(entry["steps"])[1:]
         error = np.asarray(entry["median_error"], dtype=float)[1:]
@@ -248,15 +284,24 @@ def build_horizon_figure(
         ax.set_yscale("log")
         for name, b_entries in baseline_entries:
             b_error = np.asarray(b_entries[index]["median_error"], dtype=float)[1:]
-            (line,) = ax.plot(steps, b_error, color=style.BASELINE_COLOUR, linestyle="-", linewidth=1.0)
+            line = draw_error(ax, index, steps, b_error, name, color=style.BASELINE_COLOUR, linestyle="-", linewidth=1.0)
             baseline_lines.append((index, name, line))
-        (model_line,) = ax.plot(steps, error, color=model_colour, linestyle="-", linewidth=1.6)
+        model_line = draw_error(ax, index, steps, error, label, color=model_colour, linestyle="-", linewidth=1.6)
         (reference_line,) = ax.plot(steps, reference, color=style.DIVERGENCE_COLOUR, linestyle="--", linewidth=1.1)
         model_lines.append(model_line)
         reference_lines.append(reference_line)
+        if any(i == index for i, _, _ in zero_marks):  # the floor itself, labelled, on each panel that uses it
+            ax.axhline(floor, color=SWITCH_COLOUR, linestyle=":", linewidth=0.8)
+            zero_labels[index] = ax.annotate(  # at the right end of the floor; switch labels are placed clear of it
+                ZERO_LABEL, xy=(1.0, floor), xycoords=("axes fraction", "data"), xytext=(-3, 2),
+                textcoords="offset points", fontsize=7, color=SWITCH_COLOUR, va="bottom", ha="right")
         if last:
-            ends = [(steps[-1], error[-1], label, model_colour), (steps[-1], reference[-1], REFERENCE_LABEL, style.DIVERGENCE_COLOUR)]
-            ends += [(steps[-1], float(b_entries[index]["median_error"][-1]), name, style.BASELINE_COLOUR) for name, b_entries in baseline_entries]
+            def drawn(v: float) -> float:
+                return floor if v == 0.0 else v
+
+            ends = [(steps[-1], drawn(error[-1]), label, model_colour), (steps[-1], reference[-1], REFERENCE_LABEL, style.DIVERGENCE_COLOUR)]
+            ends += [(steps[-1], drawn(float(b_entries[index]["median_error"][-1])), name, style.BASELINE_COLOUR)
+                     for name, b_entries in baseline_entries]
             pending_labels = (ax, ends)
         for task, step in switches.get(entry["region"], []):
             line = ax.axvline(step, color=SWITCH_COLOUR, linestyle=":", linewidth=1.0)
@@ -281,6 +326,8 @@ def build_horizon_figure(
         fig.draw_without_rendering()  # places the fixture sentence's box, so its true extent can be read
     for index, ax in enumerate(axes):
         taken = [fixture_marks[index]] if fixture_marks else []
+        if index in zero_labels:
+            taken.append(zero_labels[index])
         _label_switches(ax, [(task, line.get_xdata()[0]) for i, task, line in switch_lines if i == index], taken)
     return HorizonFigure(
         figure=fig,
@@ -291,6 +338,8 @@ def build_horizon_figure(
         reference_lines=tuple(reference_lines),
         baseline_lines=tuple(baseline_lines),
         switch_lines=tuple(switch_lines),
+        zero_floor=floor,
+        zero_marks=tuple(zero_marks),
     )
 
 

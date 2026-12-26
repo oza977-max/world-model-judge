@@ -8,7 +8,9 @@ the internet. From the top it shows:
    reworded here, and come before any chart, so nobody reads a result without its limits;
 3. a short note on how the judge was kept honest, and what that check cannot catch (TC-JU12-04);
 4. for each world, the comparison table, then each model's charts. Every chart carries its caption
-   underneath as text.
+   underneath as text. A model's error bars are graded one step ahead (owner decision D22), so its
+   calibration chart and its miss charts are the same for both of a world's tasks; a fixed sentence
+   beside them says so (reporting ADR-R2).
 
 Every piece of text is escaped before it goes into the page, so a name can never become markup. Images are
 linked by relative path, so the `out/` folder can be copied anywhere and still works.
@@ -45,6 +47,13 @@ METHODS_NOTE = (
     "times, in separate processes, and the verdict files must be byte-for-byte identical every time. That "
     "guarantee holds on the same CPU family and the same library build; a different processor may round "
     "differently."
+)
+# Reporting ADR-R2 (design-review-011): the step-1 charts are identical across a world's two tasks, "and the
+# page says so beside them". The spec gives the rule, not the words; these are the build's (P6-C02c).
+STEP_ONE_NOTE = (
+    "The calibration chart and the miss charts are graded one step ahead, at step 1, the only step a model "
+    "states a range for. The step is the same for both tasks and no task tolerance enters these numbers, so "
+    "a model's charts for the two tasks are identical; both are drawn, each under its task's name."
 )
 STYLE = """
 body { font-family: Inter, "Helvetica Neue", Arial, sans-serif; color: #1a1a1a; background: #ffffff;
@@ -135,7 +144,7 @@ def _model(section: ModelSection) -> list[str]:
     if section.is_fixture:
         parts.append(f'<p class="fixture">{escape(style.FIXTURE_LABEL)}</p>')
     parts.append(f"<p>{escape(section.action)}</p>")
-    parts += [_figure(section.horizon), _figure(section.calibration)]
+    parts += [_figure(section.horizon), _figure(section.calibration), f"<p>{escape(STEP_ONE_NOTE)}</p>"]
     tasks = list(dict.fromkeys(task for task, _r, _s, _c in section.exceptions))
     for task in tasks:  # ADR-R2: a task's exception charts side by side
         parts.append(f"<h4>Misses against the stated 90% range — task {escape(task)}</h4>")
