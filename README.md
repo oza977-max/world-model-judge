@@ -2,7 +2,10 @@
 
 **A checker that decides how far ahead a learned simulator can be believed.**
 
-> **Status: being built.** The worlds, baselines, first chart and pre-registration tooling exist; the two models under test are not built yet, and the judge is only partly built. No verdict has been produced — nothing here is a result yet.
+> **Status: built, not yet run for real.** The two toy worlds, the models under test, the judge, the charts
+> and the commands are built and tested. The real run waits for the pre-registration to be frozen (see "Why
+> it refuses to run today" below), and the freeze waits for a final design review of the last decisions. No
+> verdict has been published, so nothing here is a result yet.
 
 ---
 
@@ -67,13 +70,81 @@ judged here are deliberately trivial, because the judging is the scarce thing.
 - The judge is plain arithmetic. Its only judgement calls are where its
   thresholds sit, and those are written down before any results are seen.
 
+## The two commands
+
+| Command | What it does |
+|---|---|
+| `python -m wmj run` | Judges every model on both worlds and writes `out/`: charts, verdict files, a run manifest and `results.html`. |
+| `python -m wmj verify` | The sceptic's command. Runs everything again in a temporary folder and compares the verdict files and the run manifest, byte for byte, with the published copies in `published/`, naming every difference. |
+
+`python -m wmj list-models` prints the models the run would judge.
+
+### Why it refuses to run today
+
+The recipes, the expected rankings and the pass marks were written down before any result was seen
+(`prereg/`). They count only once they are frozen, by committing the file `prereg/FREEZE`.
+
+`wmj run` checks that first: the freeze exists, nothing in `prereg/` has changed since, and the freeze came
+before the run. Until then it refuses, so the two real models cannot be measured early and the experiment
+cannot be tuned to its result. Even the random seed is fixed in the frozen recipe.
+
+### What you need
+
+- **A full clone of the repository.** `git clone` with its default settings is fine. A shallow or partial clone
+  is refused, because checking the freeze needs the whole history.
+- **Python 3.11** (the version it is built and tested on), and the pinned libraries: `pip install -r requirements.lock`, then
+  `pip install --no-deps -e .`
+- **The one-time hook setup** in each clone: `git config core.hooksPath .githooks`. `wmj run` and `wmj verify`
+  refuse until it is done.
+
+## Reproducibility, exactly
+
+- **Byte for byte, by design.** Running the same commit twice on the same CPU family with the same library
+  build is meant to give byte-identical verdict files and run manifest. That is what `wmj verify` checks. The
+  ten-run check of this with the real models can only happen after the freeze; until then it has been checked
+  on the smaller pipelines the tests run.
+- **Charts.** The SVG charts are byte-identical across runs too.
+- **PNG images are excluded** from the byte-for-byte promise. They are the same pictures, but image encoders
+  are not guaranteed to write the same bytes.
+- **Another machine.** On a different processor or library build the numbers can differ in the last digits.
+  The run manifest records the machine (`runtime_fingerprint`), and `wmj verify` says when the machines
+  differ.
+
+## Confidentiality
+
+The repository is public from its first commit, so nothing from the author's professional context may ever
+appear in it. Two checks guard that:
+
+- **The commit hooks** search every commit before it is made: its files, file names, message and author. They
+  search for a private list of forbidden terms, and for internal-network host names. They refuse to run at all
+  with no terms configured.
+- **`wmj run` and `wmj verify`** repeat the whole search, history included, every time, even if the hooks were
+  never switched on.
+
+The private terms are never in the repository. Put them in the environment variable
+`WMJ_CONFIDENTIALITY_TERMS`, on one line separated by semicolons, in your private environment settings. Or put
+them in `src/wmj/harness/confidentiality_terms.local.txt`, which git ignores; see
+`confidentiality_terms.example.txt` beside it.
+
+**Habit: run `python -m wmj verify` (or `run`) before every push.** It is the only check that also covers
+commits made without the hooks, such as a web edit or `--no-verify`.
+
 ## Repository
 
 ```
-requirements/   45 requirements, each with a plain-English restatement
+requirements/   the requirements, each with a plain-English restatement
 risks/          the four ways this project could fail, assessed up front
+specs/          the technical specification (Markdown, plus generated HTML pages)
+prereg/         the pre-registration: recipe, predictions and pass marks, frozen before any run
+src/wmj/        the code: worlds, models, judge, harness, reporting
+tests/          the tests and gates
+build/          the build record: one prompt and one handover per chunk, and the corrections backlog
+REMEMBER.md     the project's working memory: open decisions and deferred work
 CLAUDE.md       project context and standing rules
-HANDOVER.md     current state and what comes next
 ```
+
+The HTML pages under `specs/` and `requirements/` are generated from their Markdown by
+`python -m wmj.harness.docs --write`. Each page carries the SHA-256 fingerprint of the Markdown it came from,
+and a check refuses any page that has drifted.
 
 Built with the Grounded Vibe Methodology.

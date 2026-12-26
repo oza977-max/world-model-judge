@@ -1,10 +1,11 @@
 <!DOCTYPE html>
+<!-- generated-from: specs/architecture-overview.md sha256:3e9cdef6b19309c5b6f3276c91210e3ebd46296e81e5cf25a9f59ade34db3617 -->
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>World Model Judge — Architecture Overview</title>
-  <style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World Model Judge — Architecture Overview</title>
+<style>
     /* ── Reset & Base ── */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { font-size: 16px; -webkit-font-smoothing: antialiased; }
@@ -136,22 +137,6 @@
       border-left: 2px solid #e0e0e0;
     }
 
-    /* ── Change Note ── */
-    .change-note {
-      background: #fffaf0;
-      border-left: 3px solid #d4a574;
-      padding: 0.8rem 1rem;
-      margin: 1.5rem 0 2rem;
-      font-size: 0.95rem;
-      line-height: 1.6;
-      max-width: 780px;
-    }
-
-    .change-note strong {
-      font-weight: 600;
-      color: #333;
-    }
-
     /* ── Tables (Few's principles) ── */
     table {
       border-collapse: collapse;
@@ -194,6 +179,38 @@
       background: #f0f0e8;
       padding: 0.1rem 0.35rem;
       border-radius: 2px;
+    }
+
+    /* ── Code Blocks ── */
+    pre {
+      background: #f0f0e8;
+      padding: 1rem;
+      border-radius: 3px;
+      overflow-x: auto;
+      margin: 1.2rem 0;
+      font-size: 0.85rem;
+      line-height: 1.5;
+    }
+
+    pre code {
+      background: none;
+      padding: 0;
+      border-radius: 0;
+    }
+
+    /* ── Change Note ── */
+    .change-note {
+      background: #fff9e6;
+      border-left: 4px solid #d4af37;
+      padding: 1rem 1rem 1rem 1.5rem;
+      margin: 1.5rem 0 2rem;
+      max-width: 860px;
+      line-height: 1.7;
+    }
+
+    .change-note strong {
+      display: block;
+      margin-bottom: 0.5rem;
     }
 
     /* ── GVM Attribution ── */
@@ -279,41 +296,8 @@
       margin-bottom: 0.3rem;
     }
 
-    /* ── Figures ── */
-    figure {
-      margin: 1.5rem 0 2rem;
-      padding: 0;
-      text-align: center;
-    }
-
-    figure svg {
-      max-width: 100%;
-      height: auto;
-      display: inline-block;
-    }
-
-    figcaption {
-      font-size: 0.88rem;
-      color: #666;
-      font-style: italic;
-      margin-top: 0.5rem;
-      text-align: center;
-    }
-
-    /* ── Pre/Code Blocks ── */
-    pre {
-      background: #f0f0e8;
-      padding: 1rem;
-      border-radius: 2px;
-      overflow-x: auto;
-      margin: 1rem 0 1.5rem;
-    }
-
-    pre code {
-      background: none;
-      padding: 0;
-      font-size: 0.85rem;
-      line-height: 1.5;
+    .adr-body table {
+      margin: 0.8rem 0;
     }
 
     /* ── Responsive ── */
@@ -335,374 +319,171 @@
         padding: 0.6rem 0 0.6rem 1rem;
       }
     }
-  </style>
+
+    /* Generated pages (wmj.harness.docs): the contents list without bullets */
+    nav.toc ul { list-style: none; padding-left: 0; margin: 0; }
+</style>
 </head>
 <body>
-  
-<div style="background:#fdf0ef;border:2px solid #c0392b;padding:1rem 1.25rem;margin:0 0 1.5rem 0;font-family:system-ui,sans-serif;color:#7a2018;"><strong>⚠ This rendered page is stale.</strong> It was generated from an earlier version of the source. The authoritative, current specification is the Markdown file <code>specs/architecture-overview.md</code> (now v1.6, design-review-006 repair). This HTML twin is regenerated with a verified <code>generated-from</code> hash by the build's doc-generation step (implementation guide P6-C02, cross-cutting NF-5 spec-parity gate); until that build runs, read the <code>.md</code> for anything load-bearing. <em>Banner added design-review-005 to close the stale-twin finding without risking transcription errors from a hand re-render of technical content.</em></div>
 <nav class="toc" id="toc">
-    <div class="toc-title">Contents</div>
-  </nav>
-
-  <main>
-    <p class="date">25 August 2026</p>
-    <h1>World Model Judge — Architecture Overview</h1>
-    <p class="subtitle">Version 1.1 · 25 August 2026 · Synthesises: cross-cutting v1.1, worlds v1.1, models v1.1, judge v1.1, reporting v1.1</p>
-
-    <div class="change-note">
-      <strong>Change note (v1.1).</strong> Revised after <code>/gvm-design-review</code> design-review-001, whose Panel C specifically re-checked this document's own conceptual-integrity claims against the specs rather than taking them at face value — and found the "no second metric exists anywhere" line was factually wrong against the same document set: CRPS and the shared RMS distance are both genuinely in use, for different purposes. Corrected below. The container view's data flow also updated to reflect judge spec v1.1's harness-owned envelope, replacing the separately-described "verdicts + name/fixture map." See design-review-001.html for the full findings.
-    </div>
-
-    <p><strong>What this document is.</strong> The one-page-up view: how the pieces fit, the decisions that matter most, and an honest check that the whole thing coheres as one design rather than five documents stapled together.</p>
-
-    <p><strong>In plain words:</strong> if you read only one spec, read this one — it says what the system is, then points into the four domain specs for every detail.</p>
-
-    <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
-
-    <h2 id="expert-panel">Expert Panel</h2>
-
-    <table>
-      <thead>
-        <tr>
-          <th>Expert</th>
-          <th>Work</th>
-          <th>Role in This Document</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Simon Brown</td>
-          <td>C4 Model / <em>Software Architecture for Developers</em></td>
-          <td>Context and container views</td>
-        </tr>
-        <tr>
-          <td>Frederick Brooks</td>
-          <td><em>The Mythical Man-Month</em> / <em>The Design of Design</em></td>
-          <td>The conceptual-integrity review (§6)</td>
-        </tr>
-        <tr>
-          <td>Bass, Clements &amp; Kazman</td>
-          <td><em>Software Architecture in Practice</em> (4th ed.)</td>
-          <td>Quality-attribute framing (§4)</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <h2 id="system-context">1. System Context (C4 Level 1)</h2>
-
-    <p><strong>The system:</strong> one Python command-line pipeline (<code>python -m wmj run</code>) that builds two toy worlds, trains and rolls out models against them, judges every model blind, and writes verdicts and charts.</p>
-
-    <p><strong>People:</strong></p>
-    <ul>
-      <li><strong>Dev</strong> (the essay's reader) — opens <code>out/results.html</code>, reads two charts and their captions in ten minutes.</li>
-      <li><strong>Mor</strong> (the validator) — reads the model interface (models spec ADR-M1) and the verdict schema (judge spec §5) to judge adaptability.</li>
-      <li><strong>The sceptic</strong> — clones the public repo, runs <code>python -m wmj verify</code>, and byte-compares the published verdicts.</li>
-    </ul>
-
-    <p><strong>External systems:</strong> exactly one — <strong>the git repository itself</strong>, which serves as the pre-registration ledger: commit timestamps of <code>prereg/</code> files are the mechanical evidence that recipes, margins, and thresholds predate judging (MU-6/JU-11; models spec ADR-M5). There are no other external systems: no network, no services, no data sources beyond the equations.</p>
-
-    <h2 id="container-view">2. Container View (C4 Level 2)</h2>
-
-    <p>One deployable unit; the containers are the five packages plus two artefact stores. Data flows one way:</p>
-
-    <pre><code>[worlds]────trajectories, tasks,──────▶┌─────────┐
+<div class="toc-title">Contents</div>
+<ul>
+<li><a href="#expert-panel">Expert Panel</a></li>
+<li><a href="#1-system-context-c4-level-1">1. System Context (C4 Level 1)</a></li>
+<li><a href="#2-container-view-c4-level-2">2. Container View (C4 Level 2)</a></li>
+<li><a href="#3-key-decisions-the-adrs-that-shape-everything">3. Key Decisions (the ADRs that shape everything)</a></li>
+<li><a href="#4-quality-attributes-how-the-asrs-are-answered">4. Quality Attributes (how the ASRs are answered)</a></li>
+<li><a href="#5-domain-spec-index">5. Domain Spec Index</a></li>
+<li><a href="#6-conceptual-integrity-review-brooks">6. Conceptual Integrity Review (Brooks)</a></li>
+<li><a href="#changelog">Changelog</a></li>
+</ul>
+</nav>
+<main>
+<p class="date">Generated from <code>specs/architecture-overview.md</code>; edit the Markdown, never this page.</p>
+<h1>World Model Judge — Architecture Overview</h1>
+<p>Version 1.9 · 28 September 2026 · Synthesises: cross-cutting v2.0, worlds v1.6, models v2.0, judge v1.9, reporting v1.8 (only the NF-2 line, the models summary row and this banner changed at design-review-010; the rest of this overview predates it)</p>
+<blockquote>
+<p><strong>Change note (v1.8 — design-review-008 repair, execution-verified).</strong> Version references updated to the v1.8 suite. The §2 judge-isolation note is updated: the purity harness&#x27;s guards now generalize to every reachable binding of each guarded object (Round 8 found the v1.7 hardening had itself only patched the first binding found for <code>os.environ</code> and <code>numpy.random</code>, the same class of bug BC-4 names, recurring in different objects across three rounds), and the disclosed residual narrows to <code>ctypes</code> and pre-capture-before-install only — the <code>getrandom()</code>-via-unseeded-<code>Generator(PCG64())</code> route Round 7 disclosed is now closed. No conceptual-integrity claim in §6 changed; the container diagram (§2) needed no change — it already showed <code>[reporting]───▶[out/]</code> as the only write path, which design-review-008&#x27;s <code>out/</code> ownership decision (cross-cutting ADR-002 rule 4) now makes true in the prose too. See design-review-008.html.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.7 — design-review-007 repair, execution-verified).</strong> Version references updated to the v1.7 suite. The §2 judge-isolation note is corrected to match cross-cutting v1.7&#x27;s honest reframe of the purity harness: it is a <strong>best-effort tripwire over the known ambient-capability surface, with the ten-run byte-identity gate (TC-NF1-01) as the load-bearing reproducibility backstop</strong> — not a completeness guarantee. Round 7 executed escapes the in-process harness cannot catch (<code>ctypes</code> resident via numpy → raw syscalls; unseeded <code>Generator(PCG64())</code> → <code>getrandom()</code>), confirming BC-4: no finite enumeration closes Python&#x27;s reflection/syscall graph, so JU-12 is delivered by tripwire + byte-identity together with the residual disclosed. No conceptual-integrity claim in §6 changed. See design-review-007.html.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.6 — design-review-006 repair, execution-verified).</strong> Version references updated to the v1.6 suite. The §2 judge-isolation note is unchanged in substance but the runtime purity harness it names is now specified as <em>mutate-the-shared-object-in-place</em> (cross-cutting v1.6 ADR-002 rule 3) after Round 6 executed the v1.5 <code>sys.modules</code>-swap wording and proved it did not reach numpy&#x27;s pre-bound <code>os</code>. No conceptual-integrity claim changed. See design-review-006.html.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.5 — design-review-005 repair).</strong> Version references updated to the v1.5 spec suite (worlds v1.4). The envelope diagram in §2 used the field name <code>name</code> where the schema and every consumer use <code>model_name</code> — corrected (Round 5). The judge-isolation &quot;load-bearing wall&quot; §2 note now reflects the reframe cross-cutting v1.5 made: the <em>runtime</em> purity harness (TC-JU12-01) is the load-bearing control (it guards effects, so reflection escapes trip); the static AST gate is fast lint, not proof. No conceptual-integrity claim in §6 changed. See design-review-005.html.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.4).</strong> Revised in the design-review-004 repair session. Version references updated to the v1.4 spec suite (worlds v1.3). The NF-4 credibility line in §4 no longer mentions a &quot;CI-vs-local enforcement gap&quot;: Round 4 found the CI layer was a phantom — no CI system is built, configured, or listed anywhere in this design, and this document&#x27;s own §1 System Context says there are no external systems beyond git — so cross-cutting v1.4 deleted the claim rather than building the contradiction; the two real enforcement layers (pre-commit hook, <code>wmj run</code> startup gates) are what §4 now names. See design-review-004.html and the repair entry in reviews/calibration.md.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.3).</strong> Revised after <code>/gvm-design-review</code> design-review-003 (Round 3, dual/blind — 14 independent reviewers). Version references updated to the v1.3 spec suite. No new conceptual-integrity finding this round — Rounds 1–2&#x27;s fixes to this document held under independent re-check. See design-review-003.html for the full findings, including the two Build Checks promoted to <code>reviews/calibration.md</code> (schema/consumer granularity mismatch; self-verified enforcement-mechanism fixes requiring adversarial pressure-testing).</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.2).</strong> Revised after <code>/gvm-design-review</code> design-review-002 (Round 2). No conceptual-integrity claim in §6 was found false this round (Round 1&#x27;s correction held under independent re-check). Updated version references throughout to the v1.2 spec suite, and the NF-4 mention in §4 now reflects the redesigned local-terms-file scan mechanism (cross-cutting v1.3) rather than the v1.1 mechanism Round 2 found self-defeating. See design-review-002.html for the full findings.</p>
+</blockquote>
+<p><strong>What this document is.</strong> The one-page-up view: how the pieces fit, the decisions that matter most, and an honest check that the whole thing coheres as one design rather than five documents stapled together.</p>
+<p><strong>In plain words:</strong> if you read only one spec, read this one — it says what the system is, then points into the four domain specs for every detail.</p>
+<hr>
+<h2 id="expert-panel">Expert Panel</h2>
+<table>
+<thead>
+<tr><th>Expert</th><th>Work</th><th>Role in This Document</th></tr>
+</thead>
+<tbody>
+<tr><td>Simon Brown</td><td>C4 Model / <em>Software Architecture for Developers</em></td><td>Context and container views</td></tr>
+<tr><td>Frederick Brooks</td><td><em>The Mythical Man-Month</em> / <em>The Design of Design</em></td><td>The conceptual-integrity review (§6)</td></tr>
+<tr><td>Bass, Clements &amp; Kazman</td><td><em>Software Architecture in Practice</em> (4th ed.)</td><td>Quality-attribute framing (§4)</td></tr>
+</tbody>
+</table>
+<hr>
+<h2 id="1-system-context-c4-level-1">1. System Context (C4 Level 1)</h2>
+<p><strong>The system:</strong> one Python command-line pipeline (<code>python -m wmj run</code>) that builds two toy worlds, trains and rolls out models against them, judges every model blind, and writes verdicts and charts.</p>
+<p><strong>People:</strong></p>
+<ul>
+<li><strong>Dev</strong> (the essay&#x27;s reader) — opens <code>out/results.html</code>, reads two charts and their captions in ten minutes.</li>
+<li><strong>Mor</strong> (the validator) — reads the model interface (models spec ADR-M1) and the verdict schema (judge spec §5) to judge adaptability.</li>
+<li><strong>The sceptic</strong> — clones the public repo, runs <code>python -m wmj verify</code>, and byte-compares the published verdicts.</li>
+</ul>
+<p><strong>External systems:</strong> exactly one — <strong>the git repository itself</strong>, which serves as the pre-registration ledger: commit timestamps of <code>prereg/</code> files are the mechanical evidence that recipes, margins, and thresholds predate judging (MU-6/JU-11; models spec ADR-M5). There are no other external systems: no network, no services, no data sources beyond the equations.</p>
+<h2 id="2-container-view-c4-level-2">2. Container View (C4 Level 2)</h2>
+<p>One deployable unit; the containers are the five packages plus two artefact stores. Data flows one way:</p>
+<pre><code>[worlds]────trajectories, tasks,──────▶┌─────────┐
             divergence curves          │ harness │────JudgeInput────▶[judge]
 [models]────predictions + spreads─────▶│  (hub)  │◀───pure Verdict───  pure,
                                        └─────────┘                    no I/O
 [prereg/]──recipe, thresholds,             │ harness wraps the pure
-           git timestamps─────────────────▶│ Verdict in a {model_ref, name,
+           git timestamps─────────────────▶│ Verdict in a {model_ref, model_name,
                                             │ is_fixture, verdict, meta} envelope
-                                            └────────────▶[reporting]───▶[out/]</code></pre>
-
-    <figure>
-      <svg viewBox="0 0 780 370" width="780" height="370" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Container view: worlds, models and prereg feed the harness; the harness hands JudgeInput to the judge; the verdict flows to reporting and out">
-        <defs>
-          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#111"/>
-          </marker>
-        </defs>
-        <style>
-          .box { fill: #f7f7f0; stroke: #111; stroke-width: 2; rx: 4; }
-          .pure { fill: #f7f7f0; stroke: #669; stroke-width: 2; }
-          .store { fill: #ffffff; stroke: #999; stroke-width: 1.5; stroke-dasharray: 4 3; }
-          .name { font: 600 14px system-ui, sans-serif; fill: #111; }
-          .sub { font: 12px system-ui, sans-serif; fill: #999; }
-          .lbl { font: 12px system-ui, sans-serif; fill: #111; }
-          .flow { stroke: #111; stroke-width: 1.5; fill: none; marker-end: url(#arr); }
-        </style>
-
-        <rect class="box" x="20" y="40" width="130" height="60" rx="4"/>
-        <text class="name" x="85" y="65" text-anchor="middle">wmj.worlds</text>
-        <text class="sub" x="85" y="83" text-anchor="middle">LV · pendulum · RK4</text>
-
-        <rect class="box" x="20" y="200" width="130" height="60" rx="4"/>
-        <text class="name" x="85" y="225" text-anchor="middle">wmj.models</text>
-        <text class="sub" x="85" y="243" text-anchor="middle">baselines · fixtures · pair</text>
-
-        <rect class="store" x="20" y="290" width="130" height="44" rx="4"/>
-        <text class="name" x="85" y="309" text-anchor="middle">prereg/</text>
-        <text class="sub" x="85" y="325" text-anchor="middle">committed ledger</text>
-
-        <rect class="box" x="240" y="120" width="150" height="80" rx="4"/>
-        <text class="name" x="315" y="152" text-anchor="middle">wmj.harness</text>
-        <text class="sub" x="315" y="170" text-anchor="middle">seeds · gates · CLI (hub)</text>
-
-        <rect class="pure" x="480" y="60" width="140" height="70" rx="4"/>
-        <text class="name" x="550" y="88" text-anchor="middle">wmj.judge</text>
-        <text class="sub" x="550" y="106" text-anchor="middle">pure · imports nothing</text>
-
-        <rect class="box" x="480" y="210" width="140" height="70" rx="4"/>
-        <text class="name" x="550" y="238" text-anchor="middle">wmj.reporting</text>
-        <text class="sub" x="550" y="256" text-anchor="middle">charts · captions · page</text>
-
-        <rect class="store" x="668" y="226" width="92" height="44" rx="4"/>
-        <text class="name" x="714" y="245" text-anchor="middle">out/</text>
-        <text class="sub" x="714" y="261" text-anchor="middle">generated</text>
-
-        <path class="flow" d="M 150 70 L 260 70 L 260 120"/>
-        <text class="lbl" x="158" y="62">trajectories, curves, tasks</text>
-
-        <path class="flow" d="M 150 230 L 260 230 L 260 200"/>
-        <text class="lbl" x="158" y="224">predictions + spreads</text>
-
-        <path class="flow" d="M 150 312 L 300 312 L 300 200"/>
-        <text class="lbl" x="158" y="306">thresholds, recipe, timestamps</text>
-
-        <path class="flow" d="M 390 140 L 435 140 L 435 95 L 480 95"/>
-        <text class="lbl" x="394" y="156">JudgeInput (arrays only)</text>
-
-        <path class="flow" d="M 550 130 L 550 210"/>
-        <text class="lbl" x="558" y="174">pure Verdict</text>
-
-        <path class="flow" d="M 390 180 L 455 180 L 455 245 L 480 245"/>
-        <text class="lbl" x="394" y="175">wraps Verdict in envelope</text>
-
-        <path class="flow" d="M 620 245 L 668 245"/>
-
-        <text class="sub" x="20" y="360">Figure 1 — Container view (C4 L2). Blue border = pure package; dashed = artefact store. The judge returns a pure Verdict; the harness wraps it in an envelope (model ref, name, fixture flag, run metadata) before reporting ever sees it.</text>
-      </svg>
-    </figure>
-
-    <p>(design-review fix: the judge returns only a pure <code>Verdict</code>; the harness — never the judge — attaches identity and run metadata, per judge spec v1.1 §5.)</p>
-
-    <ul>
-      <li><strong><code>wmj.worlds</code></strong> — LV + pendulum, shared RK4 integrator, divergence benchmark, regions, tasks. Pure functions of (state, action).</li>
-      <li><strong><code>wmj.models</code></strong> — baselines, fixtures, the direct/ensemble pair; registry-only discovery. Sees <code>(state, action)</code> arrays, never world internals.</li>
-      <li><strong><code>wmj.judge</code></strong> — pure functions, arrays in → verdict out; imports stdlib + NumPy only; cannot represent a model's identity in its types.</li>
-      <li><strong><code>wmj.reporting</code></strong> — verdict records in → charts, captions, results page out; computes no metric of its own.</li>
-      <li><strong><code>wmj.harness</code></strong> — the only package that imports everything: seeding, orchestration, gates, prereg checks, CLI.</li>
-      <li><strong><code>prereg/</code></strong> (committed) and <strong><code>out/</code></strong> (generated) — the ledger and the product.</li>
-    </ul>
-
-    <p>The judge's isolation is the load-bearing wall: everything else may know about the judge; the judge knows about nothing (cross-cutting ADR-003, enforced by AST test).</p>
-
-    <h2 id="key-decisions">3. Key Decisions (the ADRs that shape everything)</h2>
-
-    <table>
-      <thead>
-        <tr>
-          <th>ADR</th>
-          <th>Decision</th>
-          <th>Spec</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>ADR-001</td>
-          <td>Pure NumPy stack; hand-rolled MLPs; deps = {numpy, matplotlib}</td>
-          <td>cross-cutting</td>
-        </tr>
-        <tr>
-          <td>ADR-002</td>
-          <td>Determinism via single-thread + explicit seeds + no ambient inputs + canonical serialization</td>
-          <td>cross-cutting</td>
-        </tr>
-        <tr>
-          <td>ADR-003</td>
-          <td>Five packages; judge imports nothing; blindness by type</td>
-          <td>cross-cutting</td>
-        </tr>
-        <tr>
-          <td>ADR-W1</td>
-          <td>Shared fixed-step RK4; drift measured, bounded at 1e-6 relative</td>
-          <td>worlds</td>
-        </tr>
-        <tr>
-          <td>ADR-W3</td>
-          <td>Divergence benchmark: empirical median curve per region, 64 seeded starts</td>
-          <td>worlds</td>
-        </tr>
-        <tr>
-          <td>ADR-M3</td>
-          <td>Same network twice: direct variance head vs 5-member ensemble with pre-registered <code>sqrt(1+1/K)</code> spread correction; 0.05 matching margin</td>
-          <td>models</td>
-        </tr>
-        <tr>
-          <td>ADR-M5</td>
-          <td>Pre-registration enforced by git commit ordering</td>
-          <td>models</td>
-        </tr>
-        <tr>
-          <td>ADR-J1</td>
-          <td>CRPS (closed-form Gaussian) as the strictly proper score; skill vs both baselines</td>
-          <td>judge</td>
-        </tr>
-        <tr>
-          <td>ADR-J4</td>
-          <td>N=200 independent trials; exact-binomial bands green [12,29] / amber / red, derived and committed</td>
-          <td>judge</td>
-        </tr>
-        <tr>
-          <td>ADR-J5</td>
-          <td>Per-task climate switch at divergence-exceeds-tolerance; conditioned climatology re-measured from the true trajectory; 16 equal-population bins, out-of-range and no-switch cases defined</td>
-          <td>judge</td>
-        </tr>
-        <tr>
-          <td>ADR-J7</td>
-          <td>The seven JU-10 limitations disclosures, authored verbatim (design-review addition)</td>
-          <td>judge</td>
-        </tr>
-        <tr>
-          <td>ADR-R3</td>
-          <td>Captions authored as templates in the spec, not improvised at render time</td>
-          <td>reporting</td>
-        </tr>
-        <tr>
-          <td>ADR-R5</td>
-          <td><code>wmj run</code> / <code>wmj verify</code> command pair; byte-identity scoped to verdicts + manifest</td>
-          <td>reporting</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <h2 id="quality-attributes">4. Quality Attributes (how the ASRs are answered)</h2>
-
-    <ul>
-      <li><strong>Reproducibility (NF-1, WD-7, MU-8):</strong> the four ADR-002 rules + the ten-run byte gate + <code>wmj verify</code>. Platform-scoped, stated in the manifest.</li>
-      <li><strong>Credibility (NF-4, NF-5, MU-4, JU-10):</strong> fixture labels burned into images; limitations as fixed constants in the judge; the forbidden-terms scan; the agreement-case caption that declines to manufacture a punchline.</li>
-      <li><strong>Separability (NF-6, JU-12, JU-1):</strong> enforced by import-graph AST test, purity-under-blocked-environment test, and identity-free types.</li>
-      <li><strong>Adaptability (MU-9):</strong> registry + one-interface rule; the zero-diff-outside-own-file test is the contract Mor checks.</li>
-      <li><strong>Performance (NF-2):</strong> 600-second budget with envelope math (judge spec ADR-J6); single-threaded by design and still two orders of magnitude inside budget.</li>
-      <li><strong>Comprehensibility (RP-5, NF-5):</strong> captions specified as content; plain-words docstrings; the ten-minute reader is a named quality attribute, not a hope.</li>
-    </ul>
-
-    <h2 id="domain-spec-index">5. Domain Spec Index</h2>
-
-    <table>
-      <thead>
-        <tr>
-          <th>Spec</th>
-          <th>Covers</th>
-          <th>In one line</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>cross-cutting.md</code></td>
-          <td>stack, determinism, structure, errors, deps</td>
-          <td>The rulebook: NumPy-only, four determinism rules, judge-imports-nothing.</td>
-        </tr>
-        <tr>
-          <td><code>worlds.md</code></td>
-          <td>WD-1..8</td>
-          <td>Two pinned worlds, one integrator, measured divergence, declared regions and tasks.</td>
-        </tr>
-        <tr>
-          <td><code>models.md</code></td>
-          <td>MU-1..10</td>
-          <td>Baselines with honest spreads, three one-corruption fixtures, the direct-vs-ensemble experiment, prereg mechanics.</td>
-        </tr>
-        <tr>
-          <td><code>judge.md</code></td>
-          <td>JU-1..13</td>
-          <td>The arithmetic of the verdict: CRPS, coverage, sharpness, derived bands, climate switch, trust horizons, full schema.</td>
-        </tr>
-        <tr>
-          <td><code>reporting.md</code></td>
-          <td>RP-1..8</td>
-          <td>Four charts with authored captions, fixture marking, machine-readable verdicts, one-command reproduction.</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <h2 id="conceptual-integrity">6. Conceptual Integrity Review (Brooks)</h2>
-
-    <p>Does it cohere as one design? The checks, run across all five specs:</p>
-
-    <ul>
-      <li><strong>One distance for error/tolerance/divergence, and one separate, deliberately different metric for anti-gaming scoring — corrected (design-review fix: the previous "no second metric exists anywhere" line was checked against the specs by Panel C and found false).</strong> The normalised RMS distance defined in worlds ADR-W3 is the divergence measure, the tolerance unit, the trust-horizon cutoff, and the chart axis — one metric, restated explicitly in judge spec v1.1 ADR-J5 rather than only asserted here. CRPS (judge spec ADR-J1) is a genuinely different metric, used only for the JU-4(b) anti-gaming skill summary, because that job specifically needs a strictly proper scoring rule over the full predictive distribution — a job RMS point-distance cannot do. Two metrics, two distinct and non-overlapping jobs, both named here so the claim is checkable rather than asserted. ✓ (corrected)</li>
-      <li><strong>One uncertainty vocabulary.</strong> Per-dimension mean + one standard deviation (MU-1), from the baselines to the fixtures to both unrigged models to every judge computation. ✓</li>
-      <li><strong>One serializer.</strong> Every byte-compared artefact goes through the cross-cutting canonical serializer; reporting adds none of its own. ✓</li>
-      <li><strong>One refusal discipline.</strong> Missing baseline, missing verdict field, prereg violation, gate failure — all stop the run before output exists; nothing degrades silently. ✓</li>
-      <li><strong>One pre-registration mechanism.</strong> MU-6 and JU-11 share the same git-timestamp machinery rather than two bespoke checks. ✓</li>
-      <li><strong>Tension found and resolved during synthesis:</strong> cross-cutting ADR-002 said canonical serialization covers "every artefact NF-1 compares"; reporting ADR-R5 scopes byte-identity to verdicts + manifest, excluding PNG encoding. These are consistent — NF-1's own wording covers <em>verdicts</em> — but the exclusion is now stated openly in the reporting spec and the README obligation, rather than discovered by a sceptic. Resolution: reporting's scoping stands; no spec change needed beyond the disclosure it already carries.</li>
-      <li><strong>Residual asymmetry, accepted:</strong> the judge defines its own input dataclasses instead of importing shared types — a deliberate duplication paid for NF-6 (cross-cutting ADR-003 records it). It is the design's one repetition, and it is load-bearing. ✓</li>
-    </ul>
-
-    <p>Verdict: the system reads as one mind's design. The single idea it expresses everywhere: <strong>decide the rules first, in writing, then let arithmetic apply them — and refuse loudly rather than improvise.</strong></p>
-
-    <h2 id="changelog">Changelog</h2>
-
-    <table>
-      <thead>
-        <tr>
-          <th>Version</th>
-          <th>Date</th>
-          <th>Change</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>1.0</td>
-          <td>2026-08-25</td>
-          <td>Initial version, synthesised after all four domain specs were individually approved.</td>
-        </tr>
-        <tr>
-          <td>1.1</td>
-          <td>2026-08-25</td>
-          <td>Design-review fixes (design-review-001): corrected the "no second metric exists anywhere" overclaim (CRPS and RMS distance are both genuinely in use, for distinct purposes); updated the container view to the harness-owned envelope; added ADR-J7 to Key Decisions.</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
-  </main>
-
-  <script>
-    (function () {
-      const toc = document.getElementById('toc');
-      const headings = document.querySelectorAll('h2[id], h3[id]');
-      const links = [];
-
-      headings.forEach(function (h) {
-        const a = document.createElement('a');
-        a.href = '#' + h.id;
-        a.textContent = h.textContent;
-        if (h.tagName === 'H3') a.classList.add('toc-h3');
-        toc.appendChild(a);
-        links.push({ el: a, target: h });
-      });
-
-      function onScroll() {
-        let current = links[0];
-        for (let i = 0; i < links.length; i++) {
-          if (links[i].target.getBoundingClientRect().top <= 80) current = links[i];
-        }
-        links.forEach(function (l) { l.el.classList.remove('active'); });
-        if (current) {
-          current.el.classList.add('active');
-          const tocEl = document.getElementById('toc');
-          const elTop = current.el.offsetTop - tocEl.offsetTop;
-          const elBot = elTop + current.el.offsetHeight;
-          if (elTop < tocEl.scrollTop || elBot > tocEl.scrollTop + tocEl.clientHeight) {
-            tocEl.scrollTop = elTop - tocEl.clientHeight / 2;
-          }
-        }
-      }
-
-      window.addEventListener('scroll', onScroll, { passive: true });
-      onScroll();
-    })();
-  </script>
+                                            └────────────▶[reporting]───▶[out/]
+</code></pre>
+<p>(design-review fix: the judge returns only a pure <code>Verdict</code>; the harness — never the judge — attaches identity and run metadata, per judge spec v1.8 §5, and writes the resulting envelope through the same canonical serializer as every other byte-compared artefact, cross-cutting v1.8 ADR-002 rule 4.)</p>
+<ul>
+<li><strong><code>wmj.worlds</code></strong> — LV + pendulum, shared RK4 integrator, divergence benchmark, regions, tasks. Pure functions of (state, action).</li>
+<li><strong><code>wmj.models</code></strong> — baselines, fixtures, the direct/ensemble pair; registry-only discovery. Sees <code>(state, action)</code> arrays, never world internals.</li>
+<li><strong><code>wmj.judge</code></strong> — pure functions, arrays in → verdict out; imports stdlib + NumPy only; cannot represent a model&#x27;s identity in its types.</li>
+<li><strong><code>wmj.reporting</code></strong> — verdict records in → charts, captions, results page out; computes no metric of its own.</li>
+<li><strong><code>wmj.harness</code></strong> — the only package that imports everything: seeding, orchestration, gates, prereg checks, CLI.</li>
+<li><strong><code>prereg/</code></strong> (committed) and <strong><code>out/</code></strong> (generated) — the ledger and the product.</li>
+</ul>
+<p>The judge&#x27;s isolation is the load-bearing wall: everything else may know about the judge; the judge knows about nothing (cross-cutting ADR-003). Its purity is enforced by two controls with divided roles: TC-JU12-01&#x27;s runtime effect-guarding harness is the <strong>primary tripwire</strong> (it mutates the shared <code>os</code>/<code>builtins</code>/<code>numpy.random</code> objects in place, at every level each is independently bound — module and private submodule alike — so an impure call through a documented API trips however it was reached and however it was constructed; Round 6/7/8 executed this, Round 8 generalizing the guards after finding two of them had only patched the first binding found), and the <strong>ten-run byte-identity gate (TC-NF1-01, run across separate processes) is the load-bearing reproducibility backstop</strong> that catches any impure read varying between runs, including routes the tripwire&#x27;s finite enumeration cannot name. Cross-cutting v1.7 dropped the harness&#x27;s earlier &quot;complete&quot; claim after Round 7 executed uncatchable in-process escapes (<code>ctypes</code>, <code>getrandom</code>) — BC-4 — so JU-12 is delivered by the two together with the residual disclosed, not by the harness alone; Round 8 found the disclosed residual itself narrower than stated (the <code>getrandom()</code> route is now closed) and corrected it. The static AST import gate remains fast lint on top.</p>
+<h2 id="3-key-decisions-the-adrs-that-shape-everything">3. Key Decisions (the ADRs that shape everything)</h2>
+<table>
+<thead>
+<tr><th>ADR</th><th>Decision</th><th>Spec</th></tr>
+</thead>
+<tbody>
+<tr><td>ADR-001</td><td>Pure NumPy stack; hand-rolled MLPs; deps = {numpy, matplotlib}</td><td>cross-cutting</td></tr>
+<tr><td>ADR-002</td><td>Determinism via single-thread + explicit seeds + no ambient inputs + canonical serialization</td><td>cross-cutting</td></tr>
+<tr><td>ADR-003</td><td>Five packages; judge imports nothing; blindness by type</td><td>cross-cutting</td></tr>
+<tr><td>ADR-W1</td><td>Shared fixed-step RK4; drift measured, bounded at 1e-6 relative</td><td>worlds</td></tr>
+<tr><td>ADR-W3</td><td>Divergence benchmark: empirical median curve per region, 64 seeded starts</td><td>worlds</td></tr>
+<tr><td>ADR-M3</td><td>Same network twice: direct variance head vs 5-member ensemble with pre-registered <code>sqrt(1+1/K)</code> spread correction; 0.05 matching margin</td><td>models</td></tr>
+<tr><td>ADR-M5</td><td>Pre-registration enforced by git commit ordering</td><td>models</td></tr>
+<tr><td>ADR-J1</td><td>CRPS (closed-form Gaussian) as the strictly proper score; skill vs both baselines</td><td>judge</td></tr>
+<tr><td>ADR-J4</td><td>N=200 independent trials; exact-binomial bands green [12,29] / amber / red, derived and committed</td><td>judge</td></tr>
+<tr><td>ADR-J5</td><td>Per-task climate switch at divergence-exceeds-tolerance; conditioned climatology re-measured from the true trajectory; 16 equal-population bins, out-of-range and no-switch cases defined</td><td>judge</td></tr>
+<tr><td>ADR-J7</td><td>The seven JU-10 limitations disclosures, authored verbatim (design-review addition)</td><td>judge</td></tr>
+<tr><td>ADR-R3</td><td>Captions authored as templates in the spec, not improvised at render time</td><td>reporting</td></tr>
+<tr><td>ADR-R5</td><td><code>wmj run</code> / <code>wmj verify</code> command pair; byte-identity scoped to verdicts + manifest</td><td>reporting</td></tr>
+</tbody>
+</table>
+<h2 id="4-quality-attributes-how-the-asrs-are-answered">4. Quality Attributes (how the ASRs are answered)</h2>
+<ul>
+<li><strong>Reproducibility (NF-1, WD-7, MU-8):</strong> the four ADR-002 rules + the ten-run byte gate + <code>wmj verify</code>. Platform-scoped, stated in the manifest.</li>
+<li><strong>Credibility (NF-4, NF-5, MU-4, JU-10):</strong> fixture labels burned into images; limitations as fixed constants in the judge; the forbidden-terms scan (a gitignored local terms file, enforced at exactly two local layers — the pre-commit hook and the <code>wmj run</code> startup gates, which also verify the hook is actually activated — with the residual gaps — including web-UI/no-pre-push bypasses — named rather than hidden, cross-cutting v1.6); the agreement-case caption that declines to manufacture a punchline.</li>
+<li><strong>Separability (NF-6, JU-12, JU-1):</strong> enforced by import-graph AST test, purity-under-blocked-environment test, and identity-free types.</li>
+<li><strong>Adaptability (MU-9):</strong> registry + one-interface rule; the zero-diff-outside-own-file test is the contract Mor checks.</li>
+<li><strong>Performance (NF-2):</strong> the whole run — training, rollouts, judging, charts — finishes in minutes so anyone can re-run it and check the verdict (NF-2&#x27;s purpose, requirements v1.4). Target 600 s on a 4-core laptop, a revisable engineering target; judge spec ADR-J6 carries the envelope assembled from measured per-call costs (≈ 5–6 min, with evaluation batched across trials). Single-threaded by design. <em>(The earlier &quot;two orders of magnitude inside budget&quot; claim was withdrawn at design-review-010: it rested on a FLOP count that ignored per-call cost.)</em></li>
+<li><strong>Comprehensibility (RP-5, NF-5):</strong> captions specified as content; plain-words docstrings; the ten-minute reader is a named quality attribute, not a hope.</li>
+</ul>
+<h2 id="5-domain-spec-index">5. Domain Spec Index</h2>
+<table>
+<thead>
+<tr><th>Spec</th><th>Covers</th><th>In one line</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cross-cutting.md</code></td><td>stack, determinism, structure, errors, deps</td><td>The rulebook: NumPy-only, four determinism rules, judge-imports-nothing.</td></tr>
+<tr><td><code>worlds.md</code></td><td>WD-1..8</td><td>Two pinned worlds, one integrator, measured divergence, declared regions and tasks.</td></tr>
+<tr><td><code>models.md</code></td><td>MU-1..10</td><td>Baselines with honest spreads, four one-corruption fixtures (<code>fx-action-blind</code> added design-review-009), the training recipe revised at design-review-010 (batched prediction, β-NLL, harness-drawn subsample, one-time freeze), the direct-vs-ensemble experiment, prereg mechanics.</td></tr>
+<tr><td><code>judge.md</code></td><td>JU-1..13</td><td>The arithmetic of the verdict: CRPS, coverage, sharpness, derived bands, climate switch, trust horizons, full schema.</td></tr>
+<tr><td><code>reporting.md</code></td><td>RP-1..8</td><td>Four charts with authored captions, fixture marking, machine-readable verdicts, one-command reproduction.</td></tr>
+</tbody>
+</table>
+<h2 id="6-conceptual-integrity-review-brooks">6. Conceptual Integrity Review (Brooks)</h2>
+<p>Does it cohere as one design? The checks, run across all five specs:</p>
+<ul>
+<li><strong>One distance for error/tolerance/divergence, and one separate, deliberately different metric for anti-gaming scoring — corrected (design-review fix: the previous &quot;no second metric exists anywhere&quot; line was checked against the specs by Panel C and found false).</strong> The normalised RMS distance defined in worlds ADR-W3 is the divergence measure, the tolerance unit, the trust-horizon cutoff, and the chart axis — one metric, restated explicitly in judge spec ADR-J5 rather than only asserted here. CRPS (judge spec ADR-J1) is a genuinely different metric, used only for the JU-4(b) anti-gaming skill summary, because that job specifically needs a strictly proper scoring rule over the full predictive distribution — a job RMS point-distance cannot do. Two metrics, two distinct and non-overlapping jobs, both named here so the claim is checkable rather than asserted. ✓ (corrected)</li>
+<li><strong>One uncertainty vocabulary.</strong> Per-dimension mean + one standard deviation (MU-1), from the baselines to the fixtures to both unrigged models to every judge computation. ✓</li>
+<li><strong>One serializer.</strong> Every byte-compared artefact goes through the cross-cutting canonical serializer; reporting adds none of its own. ✓</li>
+<li><strong>One refusal discipline.</strong> Missing baseline, missing verdict field, prereg violation, gate failure — all stop the run before output exists; nothing degrades silently. ✓</li>
+<li><strong>One pre-registration mechanism.</strong> MU-6 and JU-11 share the same git-timestamp machinery rather than two bespoke checks. ✓</li>
+<li><strong>Tension found and resolved during synthesis:</strong> cross-cutting ADR-002 said canonical serialization covers &quot;every artefact NF-1 compares&quot;; reporting ADR-R5 scopes byte-identity to verdicts + manifest, excluding PNG encoding. These are consistent — NF-1&#x27;s own wording covers <em>verdicts</em> — but the exclusion is now stated openly in the reporting spec and the README obligation, rather than discovered by a sceptic. Resolution: reporting&#x27;s scoping stands; no spec change needed beyond the disclosure it already carries.</li>
+<li><strong>Residual asymmetry, accepted:</strong> the judge defines its own input dataclasses instead of importing shared types — a deliberate duplication paid for NF-6 (cross-cutting ADR-003 records it). It is the design&#x27;s one repetition, and it is load-bearing. ✓</li>
+</ul>
+<p>Verdict: the system reads as one mind&#x27;s design. The single idea it expresses everywhere: <strong>decide the rules first, in writing, then let arithmetic apply them — and refuse loudly rather than improvise.</strong></p>
+<hr>
+<h2 id="changelog">Changelog</h2>
+<table>
+<thead>
+<tr><th>Version</th><th>Date</th><th>Change</th></tr>
+</thead>
+<tbody>
+<tr><td>1.0</td><td>2026-08-25</td><td>Initial version, synthesised after all four domain specs were individually approved.</td></tr>
+<tr><td>1.1</td><td>2026-08-25</td><td>Design-review fixes (design-review-001): corrected the &quot;no second metric exists anywhere&quot; overclaim (CRPS and RMS distance are both genuinely in use, for distinct purposes); updated the container view to the harness-owned envelope; added ADR-J7 to Key Decisions.</td></tr>
+<tr><td>1.2</td><td>2026-08-30</td><td>Design-review-002 (Round 2): version references updated to the v1.2 spec suite; NF-4 description updated to the redesigned local-terms-file scan; no new conceptual-integrity finding — Round 1&#x27;s fix held under independent re-check.</td></tr>
+<tr><td>1.3</td><td>2026-08-30</td><td>Design-review-003 (Round 3, dual/blind): version references updated to the v1.3 spec suite; no new conceptual-integrity finding.</td></tr>
+<tr><td>1.4</td><td>2026-08-31</td><td>Design-review-004 repair session: version references updated to the v1.4 spec suite (worlds v1.3); §4&#x27;s NF-4 line rewritten — the &quot;CI&quot; enforcement layer was a phantom contradicted by this document&#x27;s own System Context and is deleted from the design, leaving the two real local layers.</td></tr>
+<tr><td>1.5</td><td>2026-08-31</td><td>Design-review-005 repair: version references → v1.5 suite (worlds v1.4); envelope diagram field <code>name</code>→<code>model_name</code>; §2 judge-isolation note updated to the runtime-harness-is-load-bearing / static-gate-is-lint reframe; §4 NF-4 line notes the newly-disclosed web-UI/no-pre-push bypasses.</td></tr>
+<tr><td>1.6</td><td>2026-08-31</td><td>Design-review-006 repair: version references → v1.6 suite; §2 purity-harness note updated to mutate-in-place (Round 6 executed the <code>sys.modules</code>-swap failing). (Changelog row added in v1.7 — design-review-007 found v1.6 stamped the banner and change note but never added this table row.)</td></tr>
+<tr><td>1.7</td><td>2026-08-31</td><td>Design-review-007 repair (execution-verified): version references → v1.7 suite; §2 judge-isolation note corrected to tripwire-plus-byte-identity-backstop (BC-4 — Round 7 executed <code>ctypes</code>/<code>getrandom</code> escapes the in-process harness cannot catch, so the &quot;complete&quot; claim is dropped); the missing v1.6 changelog row added (I1).</td></tr>
+<tr><td>1.8</td><td>2026-08-31</td><td>Design-review-008 repair (execution-verified): version references → v1.8 suite; §2 updated for the generalized purity guards (every reachable binding, not just the first) and the narrowed residual (<code>getrandom()</code> route now closed); the <code>out/</code>-ownership decision made the container diagram&#x27;s existing <code>[reporting]───▶[out/]</code> path true in the prose too, no diagram change needed.</td></tr>
+<tr><td>1.9</td><td>2026-09-28</td><td>Design-review-010 fix-check: NF-2 line restated with its purpose and the measured envelope (the &quot;two orders of magnitude&quot; claim withdrawn); models row counts four fixtures and names the recipe revision; banner versions refreshed.</td></tr>
+</tbody>
+</table>
+<hr>
+<p><em>Developed using the Grounded Vibe Methodology</em></p>
+</main>
 </body>
 </html>

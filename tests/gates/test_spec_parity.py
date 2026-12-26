@@ -57,3 +57,22 @@ def test_the_check_names_a_page_whose_markdown_changed(tmp_path):
     changed = tmp_path / "specs" / "judge.md"
     changed.write_bytes(changed.read_bytes() + b"\nOne more line.\n")
     assert docs.stale_pages(tmp_path) == ["specs/judge.html"]
+
+
+def test_the_pre_commit_hook_refuses_a_markdown_change_without_its_page(tmp_path):
+    from tests.unit.harness.test_confidentiality import (
+        TERM,
+        _commit_with_env,
+        _repo,
+        _with_hooks,
+    )
+
+    repo = _repo(tmp_path, {"specs/note.md": "# Note\n\nfirst\n"})
+    (repo / "specs" / "note.html").write_text(docs.render_page(repo / "specs" / "note.md", repo), encoding="utf-8")
+    _commit_with_env(repo, "page", TERM)  # no hooks yet
+    _with_hooks(repo)
+    (repo / "specs" / "note.md").write_text("# Note\n\nfirst\nsecond\n")
+    result = _commit_with_env(repo, "change the text only", TERM)
+    assert result.returncode != 0 and "specs/note.html" in result.stderr
+    (repo / "specs" / "note.html").write_text(docs.render_page(repo / "specs" / "note.md", repo), encoding="utf-8")
+    assert _commit_with_env(repo, "text and page together", TERM).returncode == 0

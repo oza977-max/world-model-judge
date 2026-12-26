@@ -20,8 +20,8 @@ def body(markdown: str) -> str:
     ("# Title", "<h1>Title</h1>"),
     ("### Third", "<h3>Third</h3>"),
     ("one\ntwo\n\nthree", "<p>one\ntwo</p>\n<p>three</p>"),
-    ("**bold** and *it* and _it_ and `co<de>`", "<p><strong>bold</strong> and <em>it</em> and <em>it</em> and "
-                                                "<code>co&lt;de&gt;</code></p>"),
+    ("**bold** and *it* and _it_ and `co<de>`", ("<p><strong>bold</strong> and <em>it</em> and <em>it</em> and "
+                                                 "<code>co&lt;de&gt;</code></p>")),
     ("[a link](https://example.org/x?a=1&b=2)", '<p><a href="https://example.org/x?a=1&amp;b=2">a link</a></p>'),
     ("---", "<hr>"),
 ])

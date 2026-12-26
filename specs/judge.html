@@ -1,10 +1,11 @@
 <!DOCTYPE html>
+<!-- generated-from: specs/judge.md sha256:efb1463d6ae3935ef20b8b491c663fde53fb12be4879e467b39c6590b441ef94 -->
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>World Model Judge — Judge Specification</title>
-  <style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World Model Judge — Judge Specification</title>
+<style>
     /* ── Reset & Base ── */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { font-size: 16px; -webkit-font-smoothing: antialiased; }
@@ -318,303 +319,190 @@
         padding: 0.6rem 0 0.6rem 1rem;
       }
     }
-  </style>
+
+    /* Generated pages (wmj.harness.docs): the contents list without bullets */
+    nav.toc ul { list-style: none; padding-left: 0; margin: 0; }
+</style>
 </head>
 <body>
-  
-<div style="background:#fdf0ef;border:2px solid #c0392b;padding:1rem 1.25rem;margin:0 0 1.5rem 0;font-family:system-ui,sans-serif;color:#7a2018;"><strong>⚠ This rendered page is stale.</strong> It was generated from an earlier version of the source. The authoritative, current specification is the Markdown file <code>specs/judge.md</code> (now v1.6, design-review-006 repair). This HTML twin is regenerated with a verified <code>generated-from</code> hash by the build's doc-generation step (implementation guide P6-C02, cross-cutting NF-5 spec-parity gate); until that build runs, read the <code>.md</code> for anything load-bearing. <em>Banner added design-review-005 to close the stale-twin finding without risking transcription errors from a hand re-render of technical content.</em></div>
 <nav class="toc" id="toc">
-    <div class="toc-title">Contents</div>
-  </nav>
-
-  <main>
-    <p class="date">25 August 2026</p>
-    <h1>World Model Judge — Judge Specification</h1>
-    <p class="subtitle">Version 1.1 · 25 August 2026 · Domain 3 of Requirements v1.2 · References: cross-cutting spec v1.1, worlds spec v1.1, models spec v1.1</p>
-
-    <div class="change-note">
-      <strong>Change note (v1.1).</strong>
-      Revised after <code>/gvm-design-review</code> design-review-001 (four parallel defect-class panels). Fixed: the Verdict schema carried <code>is_fixture</code>, <code>model_ref</code>, and <code>meta</code> fields the judge structurally cannot produce (JU-1/JU-12 purity violations) — these move to a harness-owned envelope, and the pure Verdict now contains only what the judge itself computes. Added: a per-trial data block the exception chart needs (was missing entirely), an explicit <code>region</code> field on exception counts, fixed z_p constants (erf gives no inverse), a corrected φ formula and its array-vectorization strategy, an explicit restatement of the shared distance formula, concrete climatology bin-edge/reference-run numbers and edge-case behaviour (out-of-range invariant, no-switch-step), a pre-registered absolute sharpness threshold replacing an undefined "bottom-decile," and the seven JU-10 disclosures authored verbatim (ADR-J7, new) instead of left as a placeholder. See design-review-001.html for the full findings.
-    </div>
-
-    <p><strong>What this document is.</strong> The design of the product itself: every metric the judge computes, precisely enough to build from — the skill score, the calibration diagnostic, the scoring rule, sharpness, the climatology switch, the trust horizon, and the exception bands. This spec settles Open Questions 1 and 2 (bands and sample size, derived together) and the runtime half of Open Question 5.</p>
-
-    <p><strong>In plain words:</strong> this is the arithmetic of the verdict. Every number the judge produces is defined here before any model is judged, down to the formula — so when the verdict says "amber", the only remaining question is what the data was, never what the rule was.</p>
-
-    <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
-
-    <h2 id="expert-panel">Expert Panel</h2>
-
-    <table>
-      <thead>
-        <tr>
-          <th>Expert</th>
-          <th>Work</th>
-          <th>Role in This Document</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Tilmann Gneiting &amp; Adrian Raftery</td>
-          <td><em>Strictly Proper Scoring Rules</em> (JASA 2007)</td>
-          <td>The CRPS choice (ADR-J1) and its anti-gaming property</td>
-        </tr>
-        <tr>
-          <td>Gneiting, Balabdaoui &amp; Raftery</td>
-          <td><em>Probabilistic Forecasts, Calibration and Sharpness</em> (JRSS-B 2007)</td>
-          <td>Calibration and sharpness as distinct, jointly required checks (ADR-J2, ADR-J3)</td>
-        </tr>
-        <tr>
-          <td>Allan Murphy</td>
-          <td><em>What Is a Good Forecast?</em> (1993)</td>
-          <td>Skill-score form: always relative to a reference</td>
-        </tr>
-        <tr>
-          <td>A. Philip Dawid</td>
-          <td>The prequential principle (1984)</td>
-          <td>The judge's input contract: predictions and outcomes only</td>
-        </tr>
-        <tr>
-          <td>Edward Lorenz</td>
-          <td><em>Deterministic Nonperiodic Flow</em> (1963)</td>
-          <td>The divergence-relative grading and the JU-6 switch</td>
-        </tr>
-        <tr>
-          <td>Jolliffe &amp; Stephenson</td>
-          <td><em>Forecast Verification</em> (2nd ed.)</td>
-          <td>Independent-trials discipline in exception counting</td>
-        </tr>
-        <tr>
-          <td>Federal Reserve / OCC</td>
-          <td><em>SR 11-7</em> (2011)</td>
-          <td>The band structure: exceptions counted against ex-ante thresholds (public, generic description only — NF-4)</td>
-        </tr>
-        <tr>
-          <td>Michael Keeling</td>
-          <td><em>Design It!</em></td>
-          <td>ADR format; boundary-decision capture (design-review Panel B/C)</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
-
-    <h2 id="purpose">1. Purpose</h2>
-
-    <p>Covers requirements <strong>JU-1 through JU-13</strong>. The judge package (<code>wmj.judge</code>) is a set of pure functions (JU-12) over plain arrays (JU-1) producing one structured verdict (JU-9) with a limitations statement (JU-10), computed against thresholds fixed in advance (JU-11), containing no learned component (JU-13, Won't).</p>
-
-    <h2 id="architecturally-significant-requirements">2. Architecturally Significant Requirements</h2>
-
-    <ul>
-      <li><strong>JU-12 + NF-6</strong>: the judge is a leaf package — pure functions, no I/O, imports stdlib + NumPy only. Everything it needs arrives as arguments; everything it produces returns as values. This now includes <code>meta</code> fields (platform, prereg commit) that are environment reads — they are explicitly <strong>not</strong> part of the judge's own output (§5).</li>
-      <li><strong>JU-1</strong>: the input type is defined <em>inside</em> the judge package and has no field that could carry identity — blindness by construction, not by discipline. The judge's <em>output</em> type carries the same discipline: it cannot contain <code>is_fixture</code> or a model name either, since those are exactly the facts JU-1 forbids the judge from having received in the first place.</li>
-      <li><strong>JU-11 + OQ-1/OQ-2</strong>: bands must be <em>derived</em> from a declared test and sample size. This spec fixes the derivation; the resulting integers are computed once and committed in <code>prereg/thresholds.json</code> (models spec ADR-M5 mechanics).</li>
-      <li><strong>JU-9</strong>: the verdict record is the reporting layer's entire input — its schema is the project's most important API boundary contract (§5).</li>
-    </ul>
-
-    <h2 id="design-decisions">3. Design Decisions</h2>
-
-    <details class="adr" id="adr-j1">
-      <summary>
-        <span class="adr-id">ADR-J1</span>
-        <span class="adr-title">Scoring rule: CRPS, closed-form Gaussian, skill relative to baselines</span>
-        <span class="adr-status">Accepted</span>
-      </summary>
-      <div class="adr-body">
-        <h4>Status</h4>
-        <p>Accepted. [Requirement: JU-2, JU-4(b)] [Test: TC-JU2-01, TC-JU4-02]</p>
-
-        <h4>Context</h4>
-        <p>JU-4(b) requires a strictly proper scoring rule so misstated confidence cannot improve the summary score. JU-2 requires accuracy always reported as skill relative to both baselines.</p>
-
-        <h4>Options Considered</h4>
-        <ol>
-          <li><strong>CRPS (Continuous Ranked Probability Score)</strong> — strictly proper for distributions with finite first moment; closed form for Gaussians: <code>CRPS(μ,σ;y) = σ·[z(2Φ(z)−1) + 2φ(z) − 1/√π]</code>, z=(y−μ)/σ. In the units of the state (we use normalised units), robust to outliers, degrades gracefully as σ→0.</li>
-          <li><strong>Logarithmic score (Gaussian NLL)</strong> — strictly proper; but unbounded penalties explode on a single bad out-of-region prediction with small σ, letting one step dominate a summary — bad fit for a toy sample size.</li>
-          <li><strong>Interval/Winkler score</strong> — proper for a single interval level, narrower in what it validates; retained implicitly via the calibration diagnostic instead.</li>
-        </ol>
-
-        <h4>Decision</h4>
-        <p><strong>Decision:</strong> CRPS (option 1), computed per dimension on normalised state (worlds-spec scale vectors), averaged over dimensions.</p>
-
-        <h4>Φ and φ, exactly (design-review fix — the original text imprecisely attributed both to erf, and never addressed array shape)</h4>
-        <ul>
-          <li><code>Φ(z) = 0.5 · (1 + erf(z/√2))</code>, from stdlib <code>math.erf</code>.</li>
-          <li><code>φ(z) = (1/√(2π)) · exp(−z²/2)</code>, from stdlib <code>math.exp</code> and <code>math.pi</code> — <strong>not</strong> from <code>erf</code>; the earlier draft's claim that both come from erf was imprecise.</li>
-          <li><strong>Vectorization:</strong> <code>JudgeInput</code> arrays are NumPy-shaped <code>[n_trials, H, d]</code>, but <code>math.erf</code>/<code>math.exp</code> are scalar-only. Both are wrapped once, in <code>wmj/judge/_normal.py</code>, via <code>numpy.frompyfunc(math.erf, 1, 1)</code> (and a native <code>numpy.exp</code> call for φ, which <em>is</em> already array-native) — no SciPy dependency (NF-3).</li>
-        </ul>
-
-        <h4>Skill form (Murphy, JU-2)</h4>
-        <p><code>skill = 1 − CRPS_model / CRPS_baseline</code>, reported against persistence and linear separately, per task, per region, at one step. No absolute error is ever emitted without its skill counterpart (TC-JU2-01); the strictly-proper property is verified by TC-JU4-02's misstatement test.</p>
-      </div>
-    </details>
-
-    <details class="adr" id="adr-j2">
-      <summary>
-        <span class="adr-id">ADR-J2</span>
-        <span class="adr-title">Calibration diagnostic: central-interval coverage at four declared levels</span>
-        <span class="adr-status">Accepted</span>
-      </summary>
-      <div class="adr-body">
-        <h4>Status</h4>
-        <p>Accepted. [Requirement: JU-4(a)] [Test: TC-JU4-01]</p>
-
-        <h4>Decision</h4>
-        <p>Predictions are Gaussian per dimension (MU-1 mean/spread). The diagnostic computes observed coverage of central intervals at levels <strong>{50%, 80%, 90%, 95%}</strong>: for level p, the interval is μ ± z_(p)·σ per dimension.</p>
-
-        <h4>z_p values (design-review fix — erf gives the forward normal CDF only; there is no general inverse available without an iterative routine this project doesn't otherwise need)</h4>
-        <p>fixed constants, not computed by a general inverse-CDF, since exactly four levels are ever used:</p>
-        <table>
-          <thead>
-            <tr>
-              <th>p</th>
-              <th>z_p</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>0.50</td>
-              <td>0.6745</td>
-            </tr>
-            <tr>
-              <td>0.80</td>
-              <td>1.2816</td>
-            </tr>
-            <tr>
-              <td>0.90</td>
-              <td>1.6449</td>
-            </tr>
-            <tr>
-              <td>0.95</td>
-              <td>1.9600</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <p>(Each is Φ⁻¹((1+p)/2), the standard two-sided central-interval multiplier, taken from published normal-quantile tables and hardcoded in <code>wmj/judge/_normal.py</code> alongside the Φ/φ helpers.)</p>
-
-        <p>An outcome "covers" if <em>all</em> dimensions fall inside (the joint event is what a user of the prediction experiences; per-dimension coverage is also recorded for diagnosis). Coverage is computed separately in-region and out-of-region (WD-5 labels), over the independent-trial set only (§ADR-J4 sampling). The diagnostic and the ADR-J1 summary are distinct fields in the verdict and never combined (JU-4's "never conflate", TC-JU4-01).</p>
-      </div>
-    </details>
-
-    <details class="adr" id="adr-j3">
-      <summary>
-        <span class="adr-id">ADR-J3</span>
-        <span class="adr-title">Sharpness: mean 90% interval width, reported beside calibration</span>
-        <span class="adr-status">Accepted</span>
-      </summary>
-      <div class="adr-body">
-        <h4>Status</h4>
-        <p>Accepted. [Requirement: JU-5] [Test: TC-JU5-01, TC-JU5-02]</p>
-
-        <h4>Decision</h4>
-        <p>Sharpness = mean over trials and dimensions of the stated 90% central-interval width (2·z₀.₉₀·σ, using the z₀.₉₀ = 1.6449 constant from ADR-J2), in normalised units, per region. Smaller is sharper; it is monotone in stated σ by construction (TC-JU5-02's property). Reported in the same verdict block as calibration so neither is readable without the other (GBR: maximise sharpness subject to calibration).</p>
-      </div>
-    </details>
-
-    <details class="adr" id="adr-j4">
-      <summary>
-        <span class="adr-id">ADR-J4</span>
-        <span class="adr-title">Exception counting and bands: binomial acceptance regions at N = 200 (settles OQ-1 and OQ-2)</span>
-        <span class="adr-status">Accepted</span>
-      </summary>
-      <div class="adr-body">
-        <h4>Status</h4>
-        <p>Accepted. [Requirement: JU-8, JU-11] [Test: TC-JU8-01, TC-JU8-02, TC-JU8-03]</p>
-
-        <h4>Context</h4>
-        <p>JU-8 demands exceptions counted over statistically independent trials, compared to the model's implied rate with a declared test at a declared sample size, against bands fixed in advance with declared false-alarm probabilities. Open Questions 1 and 2 defer the numbers to this spec.</p>
-
-        <h4>The Declared Design</h4>
-        <ul>
-          <li><strong>Independent trials: N = 200</strong> per (model, world, region, task). Each trial is a rollout from its own evaluation starting condition (disjoint from training and from each other — models spec MU-7 mechanics) with its own seeded action sequence. Trials are represented as the first axis of every <code>[n_trials, H, d]</code> array in <code>JudgeInput</code> (§4) — a trial's own row <em>is</em> its boundary; there is no flat/concatenated representation and therefore no separate boundary-marker field anywhere in the contract (design-review fix: an earlier draft's cross-cutting/models documents named a <code>trial_boundaries</code> array that this pre-shaped-array design makes unnecessary and undefined — removed there, see cross-cutting v1.1 and models v1.1 changelogs).</li>
-          <li><strong>Exception definition:</strong> at each <strong>pre-declared horizon step h ∈ {1, h_task}</strong> (h_task = the task's JU-6 switch step, per task), the trial's outcome at step h either falls inside the model's stated 90% central interval (all dimensions, ADR-J2 joint convention) or is an exception. One observation per trial per horizon — never pooled within a rollout (TC-JU8-01 rejects correlated pooling by construction: each trial occupies its own row in the array's trial axis, and the counter consumes one designated step per trial, never steps from two different trials' rows treated as if independent).</li>
-          <li><strong>The test:</strong> exact two-sided binomial test against p = 0.10 at n = 200. Expected exceptions: 20.</li>
-          <li><strong>Bands, derived (not chosen by eye — JU-11):</strong>
-            <ul>
-              <li><strong>Green</strong> — count inside the central 95% binomial acceptance region for Bin(200, 0.10): <strong>[12, 29]</strong>.</li>
-              <li><strong>Amber</strong> — outside green but inside the central 99.9% region: <strong>[8, 11] or [30, 35]</strong>.</li>
-              <li><strong>Red</strong> — <strong>≤ 7 or ≥ 36</strong>.</li>
-              <li>False-alarm probability for a perfectly calibrated model, from the exact binomial CDF: <strong>3.3%</strong> of landing outside green (declared bound ≤ 5%), <strong>0.087%</strong> outside amber (declared bound ≤ 0.1%) — declared per band, per JU-8. The integer boundaries above are computed from the exact binomial CDF by a build-time derivation script whose output is committed to <code>prereg/thresholds.json</code>; the committed file is what the judge reads (via its arguments), and TC-JU8-02 checks a known-calibrated fixture lands green at the declared rate.</li>
-              <li><strong>Low-side counts are flagged, not rewarded, against an absolute pre-registered threshold, not a decile (design-review fix):</strong> a green-or-better count is cross-checked against sharpness (ADR-J3); if that region/task's mean 90%-interval width exceeds a fixed value declared in <code>prereg/thresholds.json</code> (<code>sharpness_hedge_threshold</code>, set per world from the world's own scale vector at pre-registration time, before any model is judged — worlds spec ADR-W3 defines the scale), the JU-5 cross-flag fires (TC-JU8-03). The original "bottom-decile" wording is removed: with ~8 contestants per (model, world, region) a decile has no statistical meaning; an absolute, pre-registered width bound does.</li>
-            </ul>
-          </li>
-        </ul>
-
-        <h4>Why N=200</h4>
-        <p>At p=0.10 the green region [12,29] distinguishes a true 90% model from a fixture at 70% true coverage (expected 60 exceptions — deep red) and from a padded 99% model (expected 2 — red on the low side) with power ≈ 1; it is the smallest round sample where the amber band is non-degenerate at both ends, and it fits the NF-2 budget with two orders of magnitude to spare (§ADR-J6). Assumption 2 of the requirements (independent trials shrink the usable sample) is answered by construction: the 200 are independent starts, not steps.</p>
-      </div>
-    </details>
-
-    <details class="adr" id="adr-j5">
-      <summary>
-        <span class="adr-id">ADR-J5</span>
-        <span class="adr-title">The JU-6 switch and conditioned climatology</span>
-        <span class="adr-status">Accepted</span>
-      </summary>
-      <div class="adr-body">
-        <h4>Status</h4>
-        <p>Accepted. [Requirement: JU-6, JU-3, JU-7] [Test: TC-JU6-01, TC-JU6-02, TC-JU3-01, TC-JU7-01, TC-JU7-02]</p>
-
-        <h4>The Shared Distance Metric (design-review fix — this was asserted in worlds.md and architecture-overview.md but never actually restated or cited here, despite every formula in this document otherwise being given in full)</h4>
-        <p>Every "normalised error" and "normalised distance" in this ADR is worlds spec ADR-W3's metric, restated here so the two specs cannot silently drift apart: RMS over state dimensions each divided by the world's declared scale vector (worlds.md §4) — <code>distance(a, b) = sqrt(mean_d(((a_d − b_d) / scale_d)²))</code>. This is the <em>same</em> function used for WD-4's divergence curves, JU-3's error-vs-horizon, and every task's tolerance τ. It is a different metric from CRPS (ADR-J1): CRPS scores the full predictive distribution for the anti-gaming skill summary; this RMS distance scores point predictions against tolerances and divergence. Both are deliberate and distinct — see architecture-overview v1.1's corrected conceptual-integrity note.</p>
-
-        <h4>Decision</h4>
-        <ul>
-          <li><strong>Switch step per task:</strong> the first step where the world's own divergence curve (WD-4, the trial's region's curve) exceeds the task tolerance τ. Before it: trajectory grading (normalised error vs the divergence reference, JU-3, using the distance metric above). At and after it: statistical grading. The verdict records the switch step per task (TC-JU6-01). <strong>If the divergence curve never exceeds τ within the world's declared horizon (design-review fix — previously undefined):</strong> <code>switch_step = null</code> in the verdict, the task is graded by trajectory error for its entire horizon, and the verdict states explicitly ("this task never left trajectory-grading within the horizon") rather than leaving <code>trust_horizon</code>'s formula (below) without an upper bound.</li>
-          <li><strong>Conditioned climatology, concretely (design-review fix — bin-edge method and reference-run length were previously unstated numbers in a document that otherwise pins every constant):</strong> the reference statistics (per-dimension mean and standard deviation of state) of the true world <em>restricted to the invariant's value</em>, computed by binning <strong>one continuous 200,000-step reference trajectory per world</strong> (harness-generated, null action, from the world's training-region centre — long enough that every bin below has ≥50 samples for both worlds, checked by an assertion at generation time) by conserved-quantity value into <strong>16 equal-population bins</strong> (not equal-width — equal-population guarantees every bin has comparable sample size regardless of how the invariant's long-run distribution is shaped, which an equal-width scheme cannot guarantee for the pendulum's energy, whose long-run density is not uniform). At each compared step, the invariant is <em>measured from the true trajectory at that step</em> (TC-JU6-02's re-measured-not-frozen check; both action impulses and bounded integrator drift move the bin, per WD-3/JU-6). <strong>Out-of-range invariant values (design-review fix — a real case: WD-5's out-of-region starts and JU-6's own action-driven excursions can both reach invariant values the reference run never visited):</strong> the outermost bins are unbounded on their open side (the lowest bin's floor and the highest bin's ceiling are ±∞), so every possible invariant value falls in exactly one of the 16 bins by construction — no value is ever "outside the bins."</li>
-          <li><strong>Statistical agreement score:</strong> past the switch, the model's predicted mean at each compared step is scored against the conditioned climatology as a standardised deviation <code>(pred_mean − clim_mean)/clim_sd</code>, averaged per dimension over the post-switch window; agreement holds when the average |z| ≤ 1. The threshold is part of <code>prereg/thresholds.json</code>.</li>
-          <li><strong>Trust horizon (JU-7):</strong> <code>trust_horizon(model, world, task) = the largest step h such that the model's median normalised error across trials at every step ≤ h stays within τ, capped at switch_step if switch_step is not null, else capped at the world's declared horizon H</code>. If the model fails tolerance even at step 1, <code>trust_horizon = 0</code> (an explicit, not implicit, convention — design-review fix). Always reported as (steps, steps × dt in world time units, fraction of the world's natural cycle for LV / seconds for the pendulum), and always attached to its task name and τ (TC-JU7-01/02). It is capped at the switch step by construction — beyond it, exact-path trust is not a claim anyone can earn (Lorenz).</li>
-        </ul>
-      </div>
-    </details>
-
-    <details class="adr" id="adr-j6">
-      <summary>
-        <span class="adr-id">ADR-J6</span>
-        <span class="adr-title">Runtime budget (settles OQ-5's runtime half)</span>
-        <span class="adr-status">Accepted</span>
-      </summary>
-      <div class="adr-body">
-        <h4>Status</h4>
-        <p>Accepted. [Requirement: NF-2] [Test: TC-NF2-01]</p>
-
-        <h4>Decision</h4>
-        <p>The full result set — benchmarks, training both unrigged models, all rollouts, judging, charts — completes in <strong>under 600 seconds wall-clock on a 4-core consumer laptop CPU</strong> (TC-NF2-01's <code>&lt;spec-value&gt;</code> = 600 s). Envelope: 200 trials × (700 + 5000) steps × 8 models ≈ 9M model-step calls, each a 2×64×64 MLP forward ≈ tens of kFLOPs — well under a minute of compute; training two small MLPs full-batch for a pinned epoch count dominates and is budgeted at ≤ 6 minutes combined. The budget includes headroom ≥ 30% on the reference machine class.</p>
-      </div>
-    </details>
-
-    <details class="adr" id="adr-j7">
-      <summary>
-        <span class="adr-id">ADR-J7</span>
-        <span class="adr-title">The seven JU-10 disclosures, authored verbatim</span>
-        <span class="adr-status">Accepted</span>
-      </summary>
-      <div class="adr-body">
-        <h4>Status</h4>
-        <p>Accepted. [Requirement: JU-10] [Test: TC-JU10-01, TC-JU10-02]</p>
-
-        <h4>Context (design-review fix)</h4>
-        <p>JU-10 and TC-JU10-01 both name seven required disclosures, but every prior draft of this spec only <em>counted</em> them (<code>`limitations.py` # the seven JU-10 disclosures as fixed text constants</code>) without ever writing the text — the Verdict schema literally showed a placeholder string. This project's own pattern (reporting.md ADR-R3 authors every chart caption verbatim, specifically so caption quality is reviewable before code exists) applies at least as strongly here, since JU-10 is one of the most credibility-critical requirements in the document.</p>
-
-        <h4>Decision — the seven fixed strings, stored as module-level constants in <code>wmj/judge/limitations.py</code> and emitted unchanged in every verdict's <code>limitations</code> array, in this order</h4>
-        <ol>
-          <li><code>"This method validates the middle of the distribution, not the extremes — it says nothing about how the model behaves on rare, disaster-scale events."</code></li>
-          <li><code>"This toy world validates the judging harness, not any real-world model — a clean result here is not evidence that a real world model is trustworthy."</code></li>
-          <li><code>"The judge, the models, and the thresholds share a single author. The blinding in JU-1 means the judge cannot favour a model for its identity — it does not mean this evaluation has banking's organisational independence: a separate team, reporting separately, empowered to challenge the model builder."</code></li>
-          <li><code>"This project borrows banking's backtesting and ex-ante-threshold practices, not its ongoing monitoring or its power to force a stop. Deciding who has the authority to act on a bad verdict is exactly the gap this project's source essay names — it is not solved here."</code></li>
-          <li><code>"The judge's own thresholds and metric choices are modelling decisions. They were fixed in advance and are not arbitrary, but they are not beyond challenge either."</code></li>
-          <li><code>"The toy worlds contain no genuine off-model surprises by construction (no randomness, no hidden state, no high-dimensional input) — this judge's behaviour when a model meets a real surprise is untested."</code></li>
-          <li><code>"'Control' and 'planning' name the tolerance regime used to grade a passive prediction, not a closed-loop decision. This judge does not test whether a model can choose its own actions to reach a goal — the actions it is graded against were chosen by someone else."</code></li>
-        </ol>
-
-        <p><code>limitations.py</code> exports these as a tuple <code>JU10_DISCLOSURES</code> with no parameters and no formatting logic — they are complete, final English sentences, identical in every verdict regardless of model or world, per JU-10's "at minimum" wording (a verdict may add more, per-run detail elsewhere, but never fewer or reworded versions of these seven).</p>
-      </div>
-    </details>
-
-    <h2 id="component-design">4. Component Design</h2>
-
-    <pre><code>wmj/judge/
+<div class="toc-title">Contents</div>
+<ul>
+<li><a href="#expert-panel">Expert Panel</a></li>
+<li><a href="#1-purpose">1. Purpose</a></li>
+<li><a href="#2-architecturally-significant-requirements">2. Architecturally Significant Requirements</a></li>
+<li><a href="#3-design-decisions">3. Design Decisions</a></li>
+<li><a href="#4-component-design">4. Component Design</a></li>
+<li><a href="#5-api-boundary-contracts-the-verdict-record-ju-9-and-the-harness-envelope">5. API Boundary Contracts — the Verdict record (JU-9) and the harness envelope</a></li>
+<li><a href="#6-integration-points">6. Integration Points</a></li>
+<li><a href="#7-error-handling-amp-edge-cases">7. Error Handling &amp; Edge Cases</a></li>
+<li><a href="#8-testing-strategy">8. Testing Strategy</a></li>
+<li><a href="#changelog">Changelog</a></li>
+</ul>
+</nav>
+<main>
+<p class="date">Generated from <code>specs/judge.md</code>; edit the Markdown, never this page.</p>
+<h1>World Model Judge — Judge Specification</h1>
+<p>Version 1.9 · 28 September 2026 · Domain 3 of Requirements v1.4 · References: cross-cutting spec v2.0, worlds spec v1.6, models spec v2.0</p>
+<blockquote>
+<p><strong>Change note (v1.9 — design-review-010, owner-triaged 2026-09-28).</strong> ADR-J6&#x27;s runtime envelope is rewritten from measurements. Round 10 found the &quot;well under a minute&quot; rollout figure was a FLOP count that ignored per-call overhead — one-at-a-time network calls measured ~11–14 µs, making evaluation alone ~5 minutes at the proposal&#x27;s two regions per world (≈ 6–8 at the three now declared) — the third time this envelope has been wrong (per-region multiplier at Round 5, network count at A14, now per-call cost). Evaluation is now batched across the 200 trials (models ADR-M1 <code>predict_batch</code>, bit-identical rows), each world has three regions (worlds ADR-W4 <code>out-large-action</code>), and the 600 s figure is recorded as what it is: a revisable engineering target serving NF-2&#x27;s re-runnability purpose, checked end to end by TC-NF2-01 on the reference machine. ADR-J4&#x27;s &quot;two orders of magnitude to spare&quot; claim is withdrawn. Trials&#x27; action sequences are now the seeded sparse kicks of worlds ADR-W2. No judge arithmetic changes. <strong>In plain words:</strong> the time budget is now based on stopwatch measurements, not arithmetic guesses, and it says plainly what it is for.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.8 — design-review-008 repair, execution-verified).</strong> §4&#x27;s purity-enforcement body updated to match cross-cutting ADR-002 rule 3&#x27;s generalized guards: <code>os.environ</code> patched at the class, <code>numpy.random</code> at both module and private-submodule level, <code>numpy.datetime64</code>&#x27;s rebind disclosed as the one structural exception. The disclosed residual narrows (Round 8 executed the submodule fix closing the <code>getrandom()</code>-via-<code>Generator(PCG64())</code> route Round 7 had disclosed; §8&#x27;s TC-JU12-04 reference updated to match). §5&#x27;s envelope write ownership corrected: reporting&#x27;s <code>wmj/reporting/writer.py</code> writes <code>out/verdicts/*.json</code>, not the harness directly (design-review-008 C8 — the harness assembles and hands off). No Verdict schema change. See design-review-008.html.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.7 — design-review-007 repair, execution-verified).</strong> §4&#x27;s purity-enforcement body — which had carried the disproven <code>sys.modules</code>-swap wording through v1.6 (only the v1.6 changelog claimed the mutate-in-place fix; Round 7 found the body untouched) — is rewritten to match cross-cutting ADR-002 rule 3: mutate-in-place over the known ambient surface (<code>os.environ</code>&#x27;s real <code>_Environ</code> methods, all public <code>numpy.random</code> module names, <code>numpy.datetime64</code>), the &quot;complete&quot; claim dropped in favour of tripwire + TC-NF1-01 byte-identity backstop, with the <code>ctypes</code>/<code>getrandom</code> residual disclosed (BC-4, TC-JU12-04). TC-JU12-03 (numpy C-clock) and TC-JU12-04 added to §8. No Verdict schema change. See design-review-007.html.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.6 — design-review-006 repair).</strong> Five Round-6 findings closed: (1) <code>skill.per_task_region</code> is pinned to the <strong>one-step <code>h=1</code></strong> horizon, not <code>h_task</code> — the v1.5 block×axis pass had reworded it in a way that contradicted the literal &quot;one-step&quot; MU-5&#x27;s matching margin and TC-MU2-02/TC-JU2-01 depend on; (2) the §5 Verdict example no longer lists a <code>dp-control</code> (double-pendulum) entry inside an <code>&quot;lv&quot;</code> verdict — both entries are lv tasks, honouring the one-Verdict-per-(model,world) contract; (3) <code>limitations</code> is now the <strong>ninth mandatory</strong> JU-9 group (refuse-on-missing), reconciling judge.md&#x27;s own enumeration with reporting.md&#x27;s model-card claim; (4) <code>interval_levels</code> is removed from <code>JudgeInput</code> — the four levels are judge constants (<code>_normal.py</code>), one producer; (5) <code>meta.platform</code> is pinned to the coarse composite <code>f&quot;{sys.platform}-{platform.machine()}&quot;</code>, matching NF-1&#x27;s &quot;same platform&quot; granularity (the natural <code>platform.platform()</code> embeds kernel/glibc and would break byte-identity). See design-review-006.html.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.5 — design-review-005 repair).</strong> TC-JU12-01, the judge&#x27;s runtime purity test, is now specified concretely as the <strong>load-bearing</strong> purity control (cross-cutting ADR-002 rule 3 demoted the static AST gate to lint after Round 5 executed reflection escapes): it guards <em>effects</em> by replacing the shared ambient capability objects (<code>os</code>, <code>open</code>, clock, network, subprocess, <code>numpy.random</code>) with raise-on-access guards, so an impure operation trips however the code reached it — with a phantom-gate case (TC-JU12-02) proving it catches a <code>__globals__</code>-routed <code>os</code> read. Also: calibration and sharpness are pinned to the task&#x27;s <em>single</em> evaluation horizon <code>h_task</code> (Round 5 found &quot;at its own declared horizon <em>steps</em>&quot; unbuildable against the block×axis table&#x27;s own &quot;—&quot; for <code>horizon_step</code>); the N=200 trial set is now pinned as <strong>shared across models</strong> (paired design) as well as tasks, so MU-5&#x27;s margin and Chart 4&#x27;s ranking are apples-to-apples; ADR-J6&#x27;s runtime envelope corrected for the per-region 2× multiplier (~16M, not 8M — still inside budget); <code>error_vs_horizon</code> carries <code>dt</code> so Chart 2&#x27;s world-time axis has a source. See design-review-005.html.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.4 — the design-review-004 structural repair).</strong> The <strong>canonical keying rule</strong> replaces four rounds of block-by-block schema patching: every metric block carries explicit <code>task</code>/<code>region</code>/<code>horizon_step</code> key fields for exactly the axes its defining ADR says the fact varies over, suffix-encoding is banned, and a block×axis table in §5 makes the whole convention checkable by inspection. Applied this pass: <code>error_vs_horizon</code> became a <code>per_region</code> array (the flat object couldn&#x27;t even hold two regions&#x27; curves), <code>calibration</code>/<code>sharpness</code> lost their <code>_in</code>/<code>_out</code> suffix fields for explicit region keys. Also: N=200 pinned as one shared trial set per (model, world, region) across tasks (the ambiguity ADR-J6&#x27;s budget had silently resolved one way while ADR-J4 read the other); <code>natural_units</code> made nullable with the pendulum&#x27;s <code>null</code> pinned; the roster count corrected to 7 (ADR-J4, ADR-J6); sharpness given its missing chart consumer (Chart 3, reporting spec). See design-review-004.html.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.3).</strong> Revised after <code>/gvm-design-review</code> design-review-003 (Round 3, dual/blind). Fixed: <code>calibration</code> and <code>sharpness</code> restructured from flat, region-only blocks to <code>per_task</code> arrays, matching ADR-J4&#x27;s own per-(task,region) 200-trial-set definition and ADR-J4&#x27;s hedging cross-check text, which already read &quot;that region/task&#x27;s&quot; width; <code>climatology.per_task</code> gained a <code>region</code> field, since <code>switch_step</code> is explicitly measured against &quot;the trial&#x27;s region&#x27;s curve&quot;; <code>region_labels</code> given one canonical <code>{region_name, axis}</code> shape, replacing three previously-inconsistent definitions across worlds/models/this document; the <code>trials.is_exception</code>/<code>exceptions.per_task.observed</code> reconciliation is now a build-enforced property test (TC-JU9-03), not only a stated rule. See design-review-003.html for the full findings.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.2).</strong> Revised after <code>/gvm-design-review</code> design-review-002 (Round 2, independent re-check under strict criteria). Fixed: <code>trust_horizons.per_task</code> had no <code>region</code> field, unlike every other per-task block, which meant the headline comparison table couldn&#x27;t show <code>fx-brittle</code>&#x27;s entire reason for existing (great at home, catastrophic away) — added, with the trust-horizon formula restated per (model, world, task, region). JU-9&#x27;s mandatory-field list named six field groups but the schema had grown to eight (<code>trials</code>, <code>climatology</code> were both added in v1.1 but never added to the &quot;mandatory&quot; enumeration) — fixed, closing a fail-loudly gap on the primary chart&#x27;s own data block. Added <code>calibration.n_trials</code>, the one number Chart 3&#x27;s error bars need that reporting cannot compute itself. Clarified that <code>trials.is_exception</code> is copied from ADR-J4&#x27;s actual per-dimension joint exception test, never derived from the scalar <code>outcome_distance</code>/<code>band_hi</code> comparison also carried in the same block for charting — and that <code>exceptions.per_task.observed</code> is a sum over the same <code>trials.is_exception</code> array, so the two blocks cannot silently disagree. See design-review-002.html for the full findings.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.1).</strong> Revised after <code>/gvm-design-review</code> design-review-001 (four parallel defect-class panels). Fixed: the Verdict schema carried <code>is_fixture</code>, <code>model_ref</code>, and <code>meta</code> fields the judge structurally cannot produce (JU-1/JU-12 purity violations) — these move to a harness-owned envelope, and the pure Verdict now contains only what the judge itself computes. Added: a per-trial data block the exception chart needs (was missing entirely), an explicit <code>region</code> field on exception counts, fixed z_p constants (erf gives no inverse), a corrected φ formula and its array-vectorization strategy, an explicit restatement of the shared distance formula, concrete climatology bin-edge/reference-run numbers and edge-case behaviour (out-of-range invariant, no-switch-step), a pre-registered absolute sharpness threshold replacing an undefined &quot;bottom-decile,&quot; and the seven JU-10 disclosures authored verbatim (ADR-J7, new) instead of left as a placeholder. See design-review-001.html for the full findings.</p>
+</blockquote>
+<p><strong>What this document is.</strong> The design of the product itself: every metric the judge computes, precisely enough to build from — the skill score, the calibration diagnostic, the scoring rule, sharpness, the climatology switch, the trust horizon, and the exception bands. This spec settles Open Questions 1 and 2 (bands and sample size, derived together) and the runtime half of Open Question 5.</p>
+<p><strong>In plain words:</strong> this is the arithmetic of the verdict. Every number the judge produces is defined here before any model is judged, down to the formula — so when the verdict says &quot;amber&quot;, the only remaining question is what the data was, never what the rule was.</p>
+<hr>
+<h2 id="expert-panel">Expert Panel</h2>
+<table>
+<thead>
+<tr><th>Expert</th><th>Work</th><th>Role in This Document</th></tr>
+</thead>
+<tbody>
+<tr><td>Tilmann Gneiting &amp; Adrian Raftery</td><td><em>Strictly Proper Scoring Rules</em> (JASA 2007)</td><td>The CRPS choice (ADR-J1) and its anti-gaming property</td></tr>
+<tr><td>Gneiting, Balabdaoui &amp; Raftery</td><td><em>Probabilistic Forecasts, Calibration and Sharpness</em> (JRSS-B 2007)</td><td>Calibration and sharpness as distinct, jointly required checks (ADR-J2, ADR-J3)</td></tr>
+<tr><td>Allan Murphy</td><td><em>What Is a Good Forecast?</em> (1993)</td><td>Skill-score form: always relative to a reference</td></tr>
+<tr><td>A. Philip Dawid</td><td>The prequential principle (1984)</td><td>The judge&#x27;s input contract: predictions and outcomes only</td></tr>
+<tr><td>Edward Lorenz</td><td><em>Deterministic Nonperiodic Flow</em> (1963)</td><td>The divergence-relative grading and the JU-6 switch</td></tr>
+<tr><td>Jolliffe &amp; Stephenson</td><td><em>Forecast Verification</em> (2nd ed.)</td><td>Independent-trials discipline in exception counting</td></tr>
+<tr><td>Federal Reserve / OCC</td><td><em>SR 11-7</em> (2011)</td><td>The band structure: exceptions counted against ex-ante thresholds (public, generic description only — NF-4)</td></tr>
+<tr><td>Michael Keeling</td><td><em>Design It!</em></td><td>ADR format; boundary-decision capture (design-review Panel B/C)</td></tr>
+</tbody>
+</table>
+<hr>
+<h2 id="1-purpose">1. Purpose</h2>
+<p>Covers requirements <strong>JU-1 through JU-13</strong>. The judge package (<code>wmj.judge</code>) is a set of pure functions (JU-12) over plain arrays (JU-1) producing one structured verdict (JU-9) with a limitations statement (JU-10), computed against thresholds fixed in advance (JU-11), containing no learned component (JU-13, Won&#x27;t).</p>
+<h2 id="2-architecturally-significant-requirements">2. Architecturally Significant Requirements</h2>
+<ul>
+<li><strong>JU-12 + NF-6</strong>: the judge is a leaf package — pure functions, no I/O, imports stdlib + NumPy only. Everything it needs arrives as arguments; everything it produces returns as values. This now includes <code>meta</code> fields (platform, prereg commit) that are environment reads — they are explicitly <strong>not</strong> part of the judge&#x27;s own output (§5).</li>
+<li><strong>JU-1</strong>: the input type is defined <em>inside</em> the judge package and has no field that could carry identity — blindness by construction, not by discipline. The judge&#x27;s <em>output</em> type carries the same discipline: it cannot contain <code>is_fixture</code> or a model name either, since those are exactly the facts JU-1 forbids the judge from having received in the first place.</li>
+<li><strong>JU-11 + OQ-1/OQ-2</strong>: bands must be <em>derived</em> from a declared test and sample size. This spec fixes the derivation; the resulting integers are computed once and committed in <code>prereg/thresholds.json</code> (models spec ADR-M5 mechanics).</li>
+<li><strong>JU-9</strong>: the verdict record is the reporting layer&#x27;s entire input — its schema is the project&#x27;s most important API boundary contract (§5).</li>
+</ul>
+<h2 id="3-design-decisions">3. Design Decisions</h2>
+<h3>ADR-J1 — Scoring rule: CRPS, closed-form Gaussian, skill relative to baselines</h3>
+<p><strong>Status:</strong> Accepted. [Requirement: JU-2, JU-4(b)] [Test: TC-JU2-01, TC-JU4-02]</p>
+<p><strong>Context:</strong> JU-4(b) requires a strictly proper scoring rule so misstated confidence cannot improve the summary score. JU-2 requires accuracy always reported as skill relative to both baselines.</p>
+<p><strong>Options considered:</strong></p>
+<ol>
+<li><strong>CRPS (Continuous Ranked Probability Score)</strong> — strictly proper for distributions with finite first moment; closed form for Gaussians: <code>CRPS(μ,σ;y) = σ·[z(2Φ(z)−1) + 2φ(z) − 1/√π]</code>, z=(y−μ)/σ. In the units of the state (we use normalised units), robust to outliers, degrades gracefully as σ→0.</li>
+<li><strong>Logarithmic score (Gaussian NLL)</strong> — strictly proper; but unbounded penalties explode on a single bad out-of-region prediction with small σ, letting one step dominate a summary — bad fit for a toy sample size.</li>
+<li><strong>Interval/Winkler score</strong> — proper for a single interval level, narrower in what it validates; retained implicitly via the calibration diagnostic instead.</li>
+</ol>
+<p><strong>Decision:</strong> CRPS (option 1), computed per dimension on normalised state (worlds-spec scale vectors), averaged over dimensions.</p>
+<p><strong>Φ and φ, exactly (design-review fix — the original text imprecisely attributed both to erf, and never addressed array shape):</strong></p>
+<ul>
+<li><code>Φ(z) = 0.5 · (1 + erf(z/√2))</code>, from stdlib <code>math.erf</code>.</li>
+<li><code>φ(z) = (1/√(2π)) · exp(−z²/2)</code>, from stdlib <code>math.exp</code> and <code>math.pi</code> — <strong>not</strong> from <code>erf</code>; the earlier draft&#x27;s claim that both come from erf was imprecise.</li>
+<li><strong>Vectorization:</strong> <code>JudgeInput</code> arrays are NumPy-shaped <code>[n_trials, H, d]</code>, but <code>math.erf</code>/<code>math.exp</code> are scalar-only. Both are wrapped once, in <code>wmj/judge/_normal.py</code>, via <code>numpy.frompyfunc(math.erf, 1, 1)</code> (and a native <code>numpy.exp</code> call for φ, which <em>is</em> already array-native) — no SciPy dependency (NF-3).</li>
+</ul>
+<p><strong>Skill form (Murphy, JU-2):</strong> <code>skill = 1 − CRPS_model / CRPS_baseline</code>, reported against persistence and linear separately, per task, per region, <strong>at the one-step-ahead horizon <code>h = 1</code> — a fixed single step, NOT the task&#x27;s <code>h_task</code> (design-review-006 repair — Round 6 found the v1.5 block×axis table&#x27;s gloss &quot;the step is fixed by the task&quot; reworded this as if it varied with the task like calibration/sharpness, contradicting the literal &quot;one-step&quot; that models spec ADR-M3&#x27;s MU-5 matching margin, TC-MU2-02, and TC-JU2-01 all depend on; <code>h=1</code> is now stated explicitly here and in the §5 table).</strong> The one-step CRPS is the apples-to-apples ranking quantity Chart 4 uses and the MU-5 margin gates. No absolute error is ever emitted without its skill counterpart (TC-JU2-01); the strictly-proper property is verified by TC-JU4-02&#x27;s misstatement test.</p>
+<h3>ADR-J2 — Calibration diagnostic: central-interval coverage at four declared levels</h3>
+<p><strong>Status:</strong> Accepted. [Requirement: JU-4(a)] [Test: TC-JU4-01]</p>
+<p><strong>Decision:</strong> Predictions are Gaussian per dimension (MU-1 mean/spread). The diagnostic computes observed coverage of central intervals at levels <strong>{50%, 80%, 90%, 95%}</strong>: for level p, the interval is μ ± z_(p)·σ per dimension.</p>
+<p><strong>z_p values (design-review fix — erf gives the forward normal CDF only; there is no general inverse available without an iterative routine this project doesn&#x27;t otherwise need):</strong> fixed constants, not computed by a general inverse-CDF, since exactly four levels are ever used:</p>
+<table>
+<thead>
+<tr><th>p</th><th>z_p</th></tr>
+</thead>
+<tbody>
+<tr><td>0.50</td><td>0.6745</td></tr>
+<tr><td>0.80</td><td>1.2816</td></tr>
+<tr><td>0.90</td><td>1.6449</td></tr>
+<tr><td>0.95</td><td>1.9600</td></tr>
+</tbody>
+</table>
+<p>(Each is Φ⁻¹((1+p)/2), the standard two-sided central-interval multiplier, taken from published normal-quantile tables and hardcoded in <code>wmj/judge/_normal.py</code> alongside the Φ/φ helpers.)</p>
+<p>An outcome &quot;covers&quot; if <em>all</em> dimensions fall inside (the joint event is what a user of the prediction experiences; per-dimension coverage is also recorded for diagnosis). Coverage is reported as one entry per (task, region) — explicit key fields per the §5 canonical keying rule (design-review-004 repair: v1.3 keyed by task but smuggled region into <code>_in_region</code>/<code>_out_region</code> field-name suffixes, the exact suffix-encoding the keying rule now bans) — computed over that region&#x27;s independent-trial set (§ADR-J4 sampling; the trial set is shared across the region&#x27;s tasks). <strong>Each (task, region) entry&#x27;s coverage is evaluated at the task&#x27;s single declared evaluation horizon <code>h_task</code> (the task&#x27;s JU-6 switch step; control and planning differ precisely because their <code>h_task</code> differ), so per-task coverage genuinely differs while the block itself does not carry a <code>horizon_step</code> axis</strong> — design-review-005 repair: Round 5 found the v1.4 text said &quot;at its own declared horizon <em>steps</em>&quot; (plural), which is unbuildable against the block×axis table&#x27;s claim that calibration does not vary over <code>horizon_step</code>, and unreadable against Chart 3&#x27;s one-coverage-line-per-(task,region) design. Pinning to the single <code>h_task</code> makes the &quot;—&quot; in the §5 table true and matches the chart consumer. (Exception counting, ADR-J4, separately reports both h=1 and h_task and does carry <code>horizon_step</code>; calibration is the distinct JU-4 diagnostic at the task&#x27;s own horizon.) The diagnostic and the ADR-J1 summary are distinct fields in the verdict and never combined (JU-4&#x27;s &quot;never conflate&quot;, TC-JU4-01).</p>
+<h3>ADR-J3 — Sharpness: mean 90% interval width, reported beside calibration</h3>
+<p><strong>Status:</strong> Accepted. [Requirement: JU-5] [Test: TC-JU5-01, TC-JU5-02]</p>
+<p><strong>Decision:</strong> Sharpness = mean over trials and dimensions of the stated 90% central-interval width (2·z₀.₉₀·σ, using the z₀.₉₀ = 1.6449 constant from ADR-J2), <strong>at the task&#x27;s single evaluation horizon <code>h_task</code></strong> (design-review-005 — same pinning as calibration, ADR-J2: sharpness qualifies the coverage it sits beside, so it is measured at the same step; the block carries no <code>horizon_step</code> axis, matching the §5 table&#x27;s &quot;—&quot;), in normalised units, one entry per (task, region) with explicit key fields (§5 canonical keying rule — design-review-004 repair replaced v1.3&#x27;s <code>_in</code>/<code>_out</code> suffix fields; ADR-J4&#x27;s own hedging cross-check reads &quot;that region/task&#x27;s mean 90%-interval width,&quot; which is now a direct lookup). Smaller is sharper; it is monotone in stated σ by construction (TC-JU5-02&#x27;s property). Reported in the same verdict block as calibration so neither is readable without the other (GBR: maximise sharpness subject to calibration), <strong>and rendered beside it on Chart 3 (reporting ADR-R2, design-review-004 repair — Round 4 found the sharpness numbers had no chart consumer anywhere, leaving JU-5&#x27;s &quot;reported alongside calibration&quot; unmet at the surface Dev actually reads)</strong>.</p>
+<h3>ADR-J4 — Exception counting and bands: binomial acceptance regions at N = 200 (settles OQ-1 and OQ-2)</h3>
+<p><strong>Status:</strong> Accepted. [Requirement: JU-8, JU-11] [Test: TC-JU8-01, TC-JU8-02, TC-JU8-03]</p>
+<p><strong>Context:</strong> JU-8 demands exceptions counted over statistically independent trials, compared to the model&#x27;s implied rate with a declared test at a declared sample size, against bands fixed in advance with declared false-alarm probabilities. Open Questions 1 and 2 defer the numbers to this spec.</p>
+<p><strong>The declared design:</strong></p>
+<ul>
+<li><strong>Independent trials: one shared set of N = 200 evaluation starts per (world, region), reused identically across every model and across that region&#x27;s tasks</strong> (design-review-004 pinned the shared-across-tasks half; design-review-005 pins the shared-across-<em>models</em> half — Round 5 found &quot;per (model, world, region)&quot; still read as each model drawing its own 200 starts, which makes MU-5&#x27;s headline direct-vs-ensemble skill-margin an <em>unpaired</em> comparison with far higher sampling noise. The paired design is pinned: the harness generates the 200 starts once per (world, region) from a content-addressed seed (cross-cutting ADR-002 rule 2, keyed on world+region, <strong>not</strong> on model), and every model — baselines, unrigged pair, fixtures — is rolled out from those identical starts. This is what makes the matching-margin and the Chart-4 ranking apples-to-apples). Each task evaluates the same 200 trials at its own horizon steps and tolerance. JU-8&#x27;s independence requirement is between <em>trials</em>, which holds; the two tasks&#x27; exception counts are consequently correlated <em>with each other</em> — disclosed here, and harmless, since the binomial test is within-task. Each trial is a rollout from its own evaluation starting condition (disjoint from training and from each other — models spec MU-7 mechanics) with its own seeded kick sequence (worlds ADR-W2: trial <code>i</code> of region <code>r</code> draws from <code>seeds.rng_for(world, r, &quot;eval-kicks&quot;, str(i))</code>, band <code>&quot;out&quot;</code> for the action-axis region <code>out-large-action</code>, <code>&quot;in&quot;</code> otherwise — design-review-010). Trials are represented as the first axis of every <code>[n_trials, H, d]</code> array in <code>JudgeInput</code> (§4) — a trial&#x27;s own row <em>is</em> its boundary; there is no flat/concatenated representation and therefore no separate boundary-marker field anywhere in the contract (design-review fix: an earlier draft&#x27;s cross-cutting/models documents named a <code>trial_boundaries</code> array that this pre-shaped-array design makes unnecessary and undefined — removed there, see cross-cutting and models changelogs).</li>
+<li><strong>Exception definition:</strong> at each <strong>pre-declared horizon step h ∈ {1, h_task}</strong> (h_task = the task&#x27;s JU-6 switch step, per task), the trial&#x27;s outcome at step h either falls inside the model&#x27;s stated 90% central interval (all dimensions, ADR-J2 joint convention) or is an exception. One observation per trial per horizon — never pooled within a rollout (TC-JU8-01 rejects correlated pooling by construction: each trial occupies its own row in the array&#x27;s trial axis, and the counter consumes one designated step per trial, never steps from two different trials&#x27; rows treated as if independent).</li>
+<li><strong>The test:</strong> exact two-sided binomial test against p = 0.10 at n = 200. Expected exceptions: 20.</li>
+<li><strong>Bands, derived (not chosen by eye — JU-11):</strong>
+<ul>
+<li><strong>Green</strong> — count inside the central 95% binomial acceptance region for Bin(200, 0.10): <strong>[12, 29]</strong>.</li>
+<li><strong>Amber</strong> — outside green but inside the central 99.9% region: <strong>[8, 11] or [30, 35]</strong>.</li>
+<li><strong>Red</strong> — <strong>≤ 7 or ≥ 36</strong>.</li>
+<li>False-alarm probability for a perfectly calibrated model, from the exact binomial CDF: <strong>3.3%</strong> of landing outside green (declared bound ≤ 5%), <strong>0.087%</strong> outside amber (declared bound ≤ 0.1%) — declared per band, per JU-8. The integer boundaries above are computed from the exact binomial CDF by a build-time derivation script whose output is committed to <code>prereg/thresholds.json</code>; the committed file is what the judge reads (via its arguments), and TC-JU8-02 checks a known-calibrated fixture lands green at the declared rate.</li>
+<li><strong>Low-side counts are flagged, not rewarded, against an absolute pre-registered threshold, not a decile (design-review fix):</strong> a green-or-better count is cross-checked against sharpness (ADR-J3); if that region/task&#x27;s mean 90%-interval width exceeds a fixed value declared in <code>prereg/thresholds.json</code> (<code>sharpness_hedge_threshold</code>, set per world from the world&#x27;s own scale vector at pre-registration time, before any model is judged — worlds spec ADR-W3 defines the scale), the JU-5 cross-flag fires (TC-JU8-03). The original &quot;bottom-decile&quot; wording is removed: with 8 contestants per (world, region) — design-review-004 count correction, eight since design-review-009 added <code>fx-action-blind</code>, see models spec ADR-M1 — a decile has no statistical meaning; an absolute, pre-registered width bound does.</li>
+</ul>
+</li>
+</ul>
+<p><strong>Why N=200:</strong> at p=0.10 the green region [12,29] distinguishes a true 90% model from a fixture at 70% true coverage (expected 60 exceptions — deep red) and from a padded 99% model (expected 2 — red on the low side) with power ≈ 1; it is the smallest round sample where the amber band is non-degenerate at both ends, and it fits the NF-2 budget when evaluation is batched across trials (§ADR-J6 — design-review-010 withdrew the earlier &quot;two orders of magnitude to spare&quot;, which rested on a FLOP count that ignored per-call cost). Assumption 2 of the requirements (independent trials shrink the usable sample) is answered by construction: the 200 are independent starts, not steps.</p>
+<h3>ADR-J5 — The JU-6 switch and conditioned climatology</h3>
+<p><strong>Status:</strong> Accepted. [Requirement: JU-6, JU-3, JU-7] [Test: TC-JU6-01, TC-JU6-02, TC-JU3-01, TC-JU7-01, TC-JU7-02]</p>
+<p><strong>The shared distance metric (design-review fix — this was asserted in worlds.md and architecture-overview.md but never actually restated or cited here, despite every formula in this document otherwise being given in full):</strong> every &quot;normalised error&quot; and &quot;normalised distance&quot; in this ADR is worlds spec ADR-W3&#x27;s metric, restated here so the two specs cannot silently drift apart: RMS over state dimensions each divided by the world&#x27;s declared scale vector (worlds.md §4) — <code>distance(a, b) = sqrt(mean_d(((a_d − b_d) / scale_d)²))</code>. This is the <em>same</em> function used for WD-4&#x27;s divergence curves, JU-3&#x27;s error-vs-horizon, and every task&#x27;s tolerance τ. It is a different metric from CRPS (ADR-J1): CRPS scores the full predictive distribution for the anti-gaming skill summary; this RMS distance scores point predictions against tolerances and divergence. Both are deliberate and distinct — see architecture-overview v1.1&#x27;s corrected conceptual-integrity note.</p>
+<p><strong>Decision:</strong></p>
+<ul>
+<li><strong>Switch step per task and region (design-review-003 fix — Round 3 found <code>switch_step</code> was schema&#x27;d per-task only, even though this very sentence defines it against &quot;the trial&#x27;s region&#x27;s curve,&quot; and divergence curves differ materially by region — ADR-W3&#x27;s whole point):</strong> the first step where the world&#x27;s own divergence curve (WD-4, the trial&#x27;s region&#x27;s curve) exceeds the task tolerance τ. Before it: trajectory grading (normalised error vs the divergence reference, JU-3, using the distance metric above). At and after it: statistical grading. The verdict records the switch step per task <strong>and region</strong> (TC-JU6-01). <strong>If the divergence curve never exceeds τ within the world&#x27;s declared horizon (design-review fix — previously undefined):</strong> <code>switch_step = null</code> in the verdict, the task is graded by trajectory error for its entire horizon, and the verdict states explicitly (&quot;this task never left trajectory-grading within the horizon&quot;) rather than leaving <code>trust_horizon</code>&#x27;s formula (below) without an upper bound.</li>
+<li><strong>Conditioned climatology, concretely (design-review fix — bin-edge method and reference-run length were previously unstated numbers in a document that otherwise pins every constant):</strong> the reference statistics (per-dimension mean and standard deviation of state) of the true world <em>restricted to the invariant&#x27;s value</em>, computed by binning <strong>one continuous 200,000-step reference trajectory per world</strong> (harness-generated, null action, from the world&#x27;s training-region centre — long enough that every bin below has ≥50 samples for both worlds, checked by an assertion at generation time) by conserved-quantity value into <strong>16 equal-population bins</strong> (not equal-width — equal-population guarantees every bin has comparable sample size regardless of how the invariant&#x27;s long-run distribution is shaped, which an equal-width scheme cannot guarantee for the pendulum&#x27;s energy, whose long-run density is not uniform). At each compared step, the invariant is <em>measured from the true trajectory at that step</em> (TC-JU6-02&#x27;s re-measured-not-frozen check; both action impulses and bounded integrator drift move the bin, per WD-3/JU-6). <strong>Out-of-range invariant values (design-review fix — a real case: WD-5&#x27;s out-of-region starts and JU-6&#x27;s own action-driven excursions can both reach invariant values the reference run never visited):</strong> the outermost bins are unbounded on their open side (the lowest bin&#x27;s floor and the highest bin&#x27;s ceiling are ±∞), so every possible invariant value falls in exactly one of the 16 bins by construction — no value is ever &quot;outside the bins.&quot;</li>
+<li><strong>Statistical agreement score:</strong> past the switch, the model&#x27;s predicted mean at each compared step is scored against the conditioned climatology as a standardised deviation <code>(pred_mean − clim_mean)/clim_sd</code>, averaged per dimension over the post-switch window; agreement holds when the average |z| ≤ 1. The threshold is part of <code>prereg/thresholds.json</code>.</li>
+<li><strong>Trust horizon (JU-7), now per region (design-review-002 fix — Round 2&#x27;s Structural panel found the v1.1 formula and schema had no region axis, unlike <code>exceptions.per_task</code> and <code>error_vs_horizon</code>, which defeated the one thing <code>fx-brittle</code> exists to demonstrate: a region-conditioned collapse invisible in an aggregate number):</strong> <code>trust_horizon(model, world, task, region) = the largest step h such that the model&#x27;s median normalised error across trials in that region at every step ≤ h stays within τ, capped at switch_step if switch_step is not null (computed per region, since the divergence curve itself is per-region — worlds spec ADR-W3), else capped at the world&#x27;s declared horizon H</code>. If the model fails tolerance even at step 1, <code>trust_horizon = 0</code> (an explicit, not implicit, convention — design-review fix). Always reported as (steps, steps × dt in world time units, and <code>natural_units</code> — <strong>nullable, design-review-004 repair</strong>: a fraction of the world&#x27;s declared natural cycle where one exists (LV&#x27;s near-equilibrium period, worlds spec §4.1) and <code>null</code> where none does (the double pendulum is chaotic and has no natural period — worlds spec §4.2 now states this absence explicitly rather than leaving the field&#x27;s pendulum value undefined; Chart 4 renders <code>null</code> as &quot;—&quot;, reporting ADR-R2). JU-7&#x27;s own wording — &quot;seconds, <em>or</em> a fraction of the world&#x27;s natural cycle&quot; — is satisfied for the pendulum by the seconds already present in <code>world_time</code>), and always attached to its task name, its region, and τ (TC-JU7-01/02, updated to check region presence). It is capped at the switch step by construction — beyond it, exact-path trust is not a claim anyone can earn (Lorenz).</li>
+</ul>
+<h3>ADR-J6 — Runtime budget (settles OQ-5&#x27;s runtime half)</h3>
+<p><strong>Status:</strong> Accepted. [Requirement: NF-2] [Test: TC-NF2-01]</p>
+<p><strong>Decision:</strong> The full result set — benchmarks, training both unrigged models, all rollouts, judging, charts — completes in <strong>under 600 seconds wall-clock on a 4-core consumer laptop CPU</strong> (TC-NF2-01&#x27;s <code>&lt;spec-value&gt;</code> = 600 s). <strong>What the number is (design-review-010, owner decision):</strong> NF-2&#x27;s purpose is re-runnability — anyone can re-run the whole judge from scratch and check the verdict. 600 s is a revisable engineering target that serves that purpose (10 or 20 minutes would serve it equally; hours would not), not a requirement in itself; any revision is recorded here with a measurement behind it.</p>
+<p><strong>The envelope, from measurements (design-review-010 — replaces the design-review-005 FLOP-count figure, which was wrong three times: the per-region multiplier, the network count, and per-call overhead).</strong> Measured 2026-09-28 in the build container, single-threaded (not the reference laptop): one-at-a-time MLP calls ≈ 11–14 µs; batched, ≈ 0.7 µs per state (BLAS) and ≈ 1.75 µs (the batch-invariant <code>forward_invariant</code> path, models ADR-M1: ≈ 0.34–0.37 ms per 200-state call); an Adam step at batch 256 ≈ 0.70 ms (LV net) and ≈ 0.96 ms (pendulum net); a batched world step for 200 states ≈ 56 µs (LV) and ≈ 217 µs (pendulum). From these:</p>
+<table>
+<thead>
+<tr><th>Component</th><th>Estimate (this container)</th></tr>
+</thead>
+<tbody>
+<tr><td>Training 12 networks (2 worlds × (direct + 5 members)), M = 50,000, batch 256, 100 epochs</td><td>≈ 196 s (LV ≈ 13.8 s, pendulum ≈ 18.9 s per network)</td></tr>
+<tr><td>Training-data generation (2,000 trajectories per world, batched)</td><td>≈ 4 s (pendulum ≈ 3.8 s measured)</td></tr>
+<tr><td>Gradient checks (64 pairs, one per network, 12 networks)</td><td>≈ 11 s (≈ 0.8–0.9 s each, measured)</td></tr>
+<tr><td>Benchmarks (64 starts × 3 regions per world, batched)</td><td>≈ 2 s</td></tr>
+<tr><td>Evaluation rollouts: 3 regions × 200 trials × (700 + 5000) steps; stateless models batched (~10 network forwards per step), <code>linear</code> per trial</td><td>≈ 60–90 s</td></tr>
+<tr><td>True-world rollouts (batched)</td><td>≈ 4 s</td></tr>
+<tr><td>Judging + charts</td><td>not yet measured</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>≈ 5–6 min</strong></td></tr>
+</tbody>
+</table>
+<p>Without batching the same evaluation is ≈ 34M one-at-a-time calls (200 trials × 3 regions × 5,700 steps × ~10 network forwards per step) ≈ 6–8 min on its own, and — with the true-world and benchmark rollouts also unbatched (≈ 1.5 and ≈ 1 min) — the whole run ≈ 12–14 min, over target (corrected by the Round 10 fix-check: the first version of this sentence reused the proposal&#x27;s two-region count, 23M); batching is what makes the target reachable. If ADR-M3&#x27;s sufficiency fallback (M = 100,000) triggers, training roughly doubles and the total is ≈ 8.5 min. <strong>These are estimates assembled from measured per-call costs, not an end-to-end measurement</strong> — the pipeline does not exist yet; TC-NF2-01 (P6-C02) is the first end-to-end measurement, and it runs on the reference machine class, not this container.</p>
+<h3>ADR-J7 — The seven JU-10 disclosures, authored verbatim</h3>
+<p><strong>Status:</strong> Accepted. [Requirement: JU-10] [Test: TC-JU10-01, TC-JU10-02]</p>
+<p><strong>Context (design-review fix):</strong> JU-10 and TC-JU10-01 both name seven required disclosures, but every prior draft of this spec only <em>counted</em> them (&quot;<code>limitations.py</code> # the seven JU-10 disclosures as fixed text constants&quot;) without ever writing the text — the Verdict schema literally showed a placeholder string. This project&#x27;s own pattern (reporting.md ADR-R3 authors every chart caption verbatim, specifically so caption quality is reviewable before code exists) applies at least as strongly here, since JU-10 is one of the most credibility-critical requirements in the document.</p>
+<p><strong>Decision — the seven fixed strings, stored as module-level constants in <code>wmj/judge/limitations.py</code> and emitted unchanged in every verdict&#x27;s <code>limitations</code> array, in this order:</strong></p>
+<ol>
+<li><code>&quot;This method validates the middle of the distribution, not the extremes — it says nothing about how the model behaves on rare, disaster-scale events.&quot;</code></li>
+<li><code>&quot;This toy world validates the judging harness, not any real-world model — a clean result here is not evidence that a real world model is trustworthy.&quot;</code></li>
+<li><code>&quot;The judge, the models, and the thresholds share a single author. The blinding in JU-1 means the judge cannot favour a model for its identity — it does not mean this evaluation has banking&#x27;s organisational independence: a separate team, reporting separately, empowered to challenge the model builder.&quot;</code></li>
+<li><code>&quot;This project borrows banking&#x27;s backtesting and ex-ante-threshold practices, not its ongoing monitoring or its power to force a stop. Deciding who has the authority to act on a bad verdict is exactly the gap this project&#x27;s source essay names — it is not solved here.&quot;</code></li>
+<li><code>&quot;The judge&#x27;s own thresholds and metric choices are modelling decisions. They were fixed in advance and are not arbitrary, but they are not beyond challenge either.&quot;</code></li>
+<li><code>&quot;The toy worlds contain no genuine off-model surprises by construction (no randomness, no hidden state, no high-dimensional input) — this judge&#x27;s behaviour when a model meets a real surprise is untested.&quot;</code></li>
+<li><code>&quot;&#x27;Control&#x27; and &#x27;planning&#x27; name the tolerance regime used to grade a passive prediction, not a closed-loop decision. This judge does not test whether a model can choose its own actions to reach a goal — the actions it is graded against were chosen by someone else.&quot;</code></li>
+</ol>
+<p><code>limitations.py</code> exports these as a tuple <code>JU10_DISCLOSURES</code> with no parameters and no formatting logic — they are complete, final English sentences, identical in every verdict regardless of model or world, per JU-10&#x27;s &quot;at minimum&quot; wording (a verdict may add more, per-run detail elsewhere, but never fewer or reworded versions of these seven).</p>
+<h2 id="4-component-design">4. Component Design</h2>
+<pre><code>wmj/judge/
   types.py        # JudgeInput, Verdict, Task/ToleranceView — frozen dataclasses, arrays+floats only,
                   # no name/id/provenance fields anywhere (JU-1; TC-JU1-01)
   _normal.py      # Phi, phi, and the four fixed z_p constants (ADR-J1, ADR-J2)
@@ -626,214 +514,155 @@
   climatology.py  # switch step, conditioned climatology agreement, out-of-range/no-switch handling (ADR-J5)
   horizon.py      # trust horizons (ADR-J5)
   verdict.py      # assembles the pure Verdict (JU-9); refuses on any missing input (TC-JU9-02)
-  limitations.py  # the seven JU-10 disclosures, verbatim (ADR-J7)</code></pre>
-
-    <p>Every public function: pure, typed, arrays in → values out. The package imports <code>numpy</code>, <code>math</code>, <code>dataclasses</code>, <code>typing</code> — nothing else (TC-NF6-01, TC-JU12-01, TC-JU13-01). Nothing in this package reads a file, a clock, or an environment variable — <code>platform</code>, <code>prereg_commit</code>, and any other run-identifying metadata are the harness's concern, not the judge's (§5).</p>
-
-    <p><strong>JudgeInput (complete):</strong> predictions (mean, spread) <code>[n_trials, H, d]</code>, outcomes <code>[n_trials, H, d]</code>, baseline predictions (same shapes, one set per baseline), region labels per trial (state axis, action axis, <strong>and the region's name string</strong> — design-review fix: a boolean in/out flag alone gives reporting and the climatology lookup no way to pick which named curve/table a trial belongs to once a world declares more than one out-region, which WD-5 explicitly permits), divergence curves per region <strong><code>[H+1]</code></strong> (design-review fix: matches the worlds-spec artefact's own <code>H+1</code>-length, 0-indexed convention exactly — see worlds v1.1 §5 — rather than the previously mismatched <code>[H]</code>), conditioned-climatology table (16 equal-population bins → mean[d], sd[d], each bin's invariant range) + per-step true invariant bins <code>[n_trials, H]</code>, task list (name, kind, τ, horizon), thresholds (bands, sharpness-hedge threshold, agreement threshold, interval levels), world time step dt and natural-cycle length. Nothing else — by type, nothing else <em>can</em> be passed (TC-JU1-01), and label-swap invariance is property-tested (TC-JU1-02).</p>
-
-    <h2 id="api-boundary-contracts">5. API Boundary Contracts — the Verdict record (JU-9) and the harness envelope</h2>
-
-    <p><strong>The judge produces exactly one thing: a pure <code>Verdict</code>, containing only what its own arithmetic computed.</strong> Design-review Panels B and C both independently found the previous draft's Verdict schema carrying <code>is_fixture</code>, <code>model_ref</code>, and <code>meta.platform</code>/<code>meta.prereg_commit</code> — fields the judge cannot honestly produce (JU-1 forbids it from ever knowing <code>is_fixture</code> or a model's identity; JU-12 forbids it from reading the platform or git state). Those fields move to a <strong>harness-owned envelope</strong> that wraps the pure Verdict after the fact. There is now exactly one producer for each fact: the judge for everything inside <code>Verdict</code>, the harness for everything identifying <em>whose</em> verdict it is.</p>
-
-    <p><strong>The pure <code>Verdict</code> (serialized canonically, cross-cutting ADR-002):</strong></p>
-
-    <pre><code>{
-  "schema": "wmj-verdict/1",
-  "world": "lv",
-  "skill": {"per_task_region": [{"task": "lv-control", "region": "training",
-    "vs_persistence": 0.41, "vs_linear": 0.28, "crps": 0.031}]},
-  "error_vs_horizon": {"steps": [0, 1, 2, "..."], "median_error": ["..."],
-    "divergence_reference": ["..."], "region": "training"},
-  "calibration": {"levels": [0.5, 0.8, 0.9, 0.95],
-    "coverage_in_region": [0.52, 0.79, 0.9, 0.94],
-    "coverage_out_region": [0.44, 0.71, 0.82, 0.88],
-    "per_dimension": "..."},
-  "sharpness": {"mean_width_90_in": 0.18, "mean_width_90_out": 0.21},
-  "exceptions": {"per_task": [{"task": "lv-control", "region": "training", "horizon_step": 1,
-    "n_trials": 200, "expected": 20, "observed": 27, "band": "green",
-    "bands": {"green": [12, 29], "amber": [[8, 11], [30, 35]], "red": "outside"},
-    "low_side_sharpness_flag": false}]},
-  "trials": {"per_task": [{"task": "lv-control", "region": "training", "horizon_step": 1,
-    "distance_unit": "rms-normalised (ADR-W3/ADR-J5, scalar even for multi-dimensional state)",
-    "outcome_distance": [0.08, "...(200 values, one per trial — distance from this trial's mean prediction to its true outcome)"],
-    "band_lo": [0.0, "...(always 0 — a distance is never negative)"],
-    "band_hi": [0.16, "...(the trial's stated 90% interval width in the same distance unit, from spread via ADR-J2/J3's z-multiplier)"],
-    "is_exception": [false, "..."]}]},
-  "climatology": {"per_task": [{"task": "lv-planning", "switch_step": 214,
-    "agreement_mean_abs_z": 0.6, "agrees": true}]},
-  "trust_horizons": {"per_task": [{"task": "lv-control", "tolerance": 0.1,
-    "steps": 118, "world_time": 2.36, "natural_units": "0.34 cycles"}]},
-  "not_tested": ["genuine off-model surprises (WD-8)", "closed-loop action selection",
-    "ongoing monitoring", "the seven JU-10 disclosures cover the rest of this list"],
-  "limitations": ["&lt;the seven ADR-J7 strings, verbatim, in order&gt;"]
-}</code></pre>
-
-    <p><strong>Changes from the pre-review draft:</strong> <code>model_ref</code>, <code>is_fixture</code>, and <code>meta</code> are removed (moved to the envelope, below). <code>error_vs_horizon.steps</code> now starts at 0, matching the worlds-spec divergence artefact's own indexing exactly (design-review Important #1) — there is one shared step-zero origin for every step-indexed curve in the system. <code>exceptions.per_task</code> entries now carry a <code>region</code> field, matching the convention <code>calibration</code> and <code>error_vs_horizon</code> already used (design-review Important #2). A new <code>trials</code> block carries the per-trial outcome/band/exception arrays reporting's Chart 1 (the primary chart) actually needs to draw the 200 individual points and their bands — the pre-review schema only had aggregate counts, which cannot render that chart (design-review Critical finding on RP-1). <code>not_tested</code>'s example list is fully stated rather than trailing off with "..." (design-review Minor).</p>
-
-    <p><strong>The harness-owned envelope (<code>wmj/harness/results.py</code>, NOT part of the judge package):</strong></p>
-
-    <pre><code>{
-  "model_ref": "opaque-index-3",
-  "model_name": "ensemble",
-  "is_fixture": false,
-  "verdict": { "...the pure Verdict above..." },
-  "meta": {"seed": 20260825, "platform": "linux-x86_64", "prereg_commit": "&lt;sha&gt;",
-    "thresholds_file": "prereg/thresholds.json"}
-}</code></pre>
-
-    <p>The harness constructs one envelope per (model, world) immediately after calling the judge; this envelope — never the bare <code>Verdict</code> — is what's written to <code>out/verdicts/*.json</code> and handed to reporting. <code>model_ref</code> is an opaque index; the judge never sees a name or a fixture flag at any point in its call graph. All six JU-9 field groups (skill, error-vs-horizon, calibration+sharpness, exceptions, trust horizons, not-tested) are mandatory inside the pure <code>Verdict</code>: <code>verdict.py</code> raises rather than emitting a record with any of them missing or null (TC-JU9-01, TC-JU9-02).</p>
-
-    <h2 id="integration-points">6. Integration Points</h2>
-
-    <ul>
-      <li><strong>← harness:</strong> builds <code>JudgeInput</code> from world artefacts + model rollouts; owns the prereg check (models spec ADR-M5) and passes <code>thresholds</code> as data — the judge never reads files (JU-12).</li>
-      <li><strong>→ harness:</strong> returns the pure <code>Verdict</code>; the harness (not the judge) wraps it in the envelope described in §5 before it reaches reporting or disk.</li>
-      <li><strong>→ reporting:</strong> consumes only the harness's <code>{model_ref, model_name, is_fixture, verdict, meta}</code> envelopes — never a bare <code>Verdict</code> and never a separately-maintained side map (the previous draft's "index→name/fixture map" is retired; the envelope carries everything reporting needs in one object, per Keeling's boundary-decision-capture principle).</li>
-      <li><strong>Bands derivation script</strong> (<code>wmj/harness/derive_thresholds.py</code>): computes the binomial boundaries from (N, p, α-levels) and the per-world sharpness-hedge threshold, and writes <code>prereg/thresholds.json</code>; run once, committed, never re-run after judging begins (JU-11; TC-JU11-01/02).</li>
-    </ul>
-
-    <h2 id="error-handling-edge-cases">7. Error Handling &amp; Edge Cases</h2>
-
-    <ul>
-      <li>Missing baselines → <code>MissingBaselineError</code>, no verdict (TC-MU2-01). Any uncomputable JU-9 field → abort, no partial record (TC-JU9-02).</li>
-      <li>σ = 0 in a stated spread → <code>ModelContractError</code> upstream (models spec); the judge additionally guards CRPS/coverage against σ ≤ 0 with a hard error, never a clamp.</li>
-      <li>A trial whose true trajectory left the declared task's domain (e.g. LV clamp event) was already aborted upstream (worlds spec §7); the judge asserts input completeness (<code>n_trials</code> consistent across all arrays).</li>
-      <li>Bands file with boundaries inconsistent with the declared (N, p, α) → the harness's certification check fails the run before judging (TC-JU11-02's mechanism).</li>
-      <li>A task whose divergence curve never crosses τ within the horizon → <code>switch_step = null</code>, not an error (ADR-J5); this is a reportable fact about the task, not a defect.</li>
-    </ul>
-
-    <h2 id="testing-strategy">8. Testing Strategy</h2>
-
-    <table>
-      <thead>
-        <tr>
-          <th>Concern</th>
-          <th>Cases</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Blindness by type + label-swap invariance</td>
-          <td>TC-JU1-01, TC-JU1-02</td>
-        </tr>
-        <tr>
-          <td>Skill-only reporting</td>
-          <td>TC-JU2-01</td>
-        </tr>
-        <tr>
-          <td>Error vs divergence on shared axes, shared distance metric</td>
-          <td>TC-JU3-01</td>
-        </tr>
-        <tr>
-          <td>Calibration/summary distinct; anti-gaming property; fixed z_p constants</td>
-          <td>TC-JU4-01, TC-JU4-02</td>
-        </tr>
-        <tr>
-          <td>Sharpness beats hedging; monotone; absolute hedge threshold (not decile)</td>
-          <td>TC-JU5-01, TC-JU5-02</td>
-        </tr>
-        <tr>
-          <td>Switch step + re-measured invariant + no-switch and out-of-range-bin cases</td>
-          <td>TC-JU6-01, TC-JU6-02</td>
-        </tr>
-        <tr>
-          <td>Trust horizon always task-attached, dual units, h=0 convention</td>
-          <td>TC-JU7-01, TC-JU7-02</td>
-        </tr>
-        <tr>
-          <td>Independent trials only; band correctness; hedging flag</td>
-          <td>TC-JU8-01, TC-JU8-02, TC-JU8-03</td>
-        </tr>
-        <tr>
-          <td>Complete verdict or none; pure Verdict excludes identity fields</td>
-          <td>TC-JU9-01, TC-JU9-02</td>
-        </tr>
-        <tr>
-          <td>Seven disclosures present verbatim; readable</td>
-          <td>TC-JU10-01, TC-JU10-02 (judged)</td>
-        </tr>
-        <tr>
-          <td>Prereg ordering</td>
-          <td>TC-JU11-01, TC-JU11-02</td>
-        </tr>
-        <tr>
-          <td>Purity under blocked environment (no meta fields computed in-package)</td>
-          <td>TC-JU12-01</td>
-        </tr>
-        <tr>
-          <td>No learned component</td>
-          <td>TC-JU13-01</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
-
-    <h2 id="changelog">Changelog</h2>
-
-    <table>
-      <thead>
-        <tr>
-          <th>Version</th>
-          <th>Date</th>
-          <th>Change</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>1.0</td>
-          <td>2026-08-25</td>
-          <td>Initial version. CRPS chosen (ADR-J1); OQ-1/OQ-2 settled: N=200 independent trials, 90% interval, exact-binomial bands green [12,29] / amber [8,11]∪[30,35] / red beyond, derived by exact binomial CDF (verified in-session) and committed. OQ-5 runtime half settled: 600 s budget.</td>
-        </tr>
-        <tr>
-          <td>1.1</td>
-          <td>2026-08-25</td>
-          <td>Design-review fixes (design-review-001): moved <code>is_fixture</code>/<code>model_ref</code>/<code>meta</code> out of the judge-produced Verdict into a harness-owned envelope (JU-1/JU-12 purity); added the <code>trials</code> per-trial data block RP-1's chart needs; added <code>region</code> to <code>exceptions.per_task</code>; fixed <code>error_vs_horizon.steps</code> to 0-index matching worlds' artefact; pinned z_p constants and corrected the φ formula/vectorization strategy; restated the shared distance metric explicitly (ADR-J5); pinned climatology bin-edge method (16 equal-population bins) and reference-run length (200,000 steps), and defined out-of-range-bin and no-switch-step behaviour; replaced the undefined "bottom-decile" sharpness flag with an absolute pre-registered threshold; authored the seven JU-10 disclosures verbatim (ADR-J7, new).</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
-
-    <p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
-  </main>
-
-  <script>
-    (function () {
-      const toc = document.getElementById('toc');
-      const headings = document.querySelectorAll('h2[id], h3[id]');
-      const links = [];
-
-      headings.forEach(function (h) {
-        const a = document.createElement('a');
-        a.href = '#' + h.id;
-        a.textContent = h.textContent;
-        if (h.tagName === 'H3') a.classList.add('toc-h3');
-        toc.appendChild(a);
-        links.push({ el: a, target: h });
-      });
-
-      function onScroll() {
-        let current = links[0];
-        for (let i = 0; i < links.length; i++) {
-          if (links[i].target.getBoundingClientRect().top <= 80) current = links[i];
-        }
-        links.forEach(function (l) { l.el.classList.remove('active'); });
-        if (current) {
-          current.el.classList.add('active');
-          const tocEl = document.getElementById('toc');
-          const elTop = current.el.offsetTop - tocEl.offsetTop;
-          const elBot = elTop + current.el.offsetHeight;
-          if (elTop < tocEl.scrollTop || elBot > tocEl.scrollTop + tocEl.clientHeight) {
-            tocEl.scrollTop = elTop - tocEl.clientHeight / 2;
-          }
-        }
-      }
-
-      window.addEventListener('scroll', onScroll, { passive: true });
-      onScroll();
-    })();
-  </script>
+  limitations.py  # the seven JU-10 disclosures, verbatim (ADR-J7)
+</code></pre>
+<p>Every public function: pure, typed, arrays in → values out. The package imports <code>numpy</code>, <code>math</code>, <code>dataclasses</code>, <code>typing</code> — nothing else. Nothing in this package reads a file, a clock, or an environment variable — <code>platform</code>, <code>prereg_commit</code>, and any other run-identifying metadata are the harness&#x27;s concern, not the judge&#x27;s (§5).</p>
+<p><strong>Purity enforcement — TC-JU12-01 is the primary tripwire; the byte-identity gate (TC-NF1-01) is the load-bearing backstop (design-review-007 repair, execution-verified — the mechanism below replaces the earlier <code>sys.modules</code>-swap wording this section carried through v1.6, which Round 6 executed and disproved, and drops the &quot;complete&quot; claim, which Round 7 executed and disproved; the authoritative mechanism is cross-cutting ADR-002 rule 3, and this section now matches it).</strong> TC-JU12-01 runs the judge&#x27;s full call graph — every public function, on a representative real <code>JudgeInput</code> — inside a context manager that <strong>mutates each <em>known</em> ambient capability&#x27;s real shared object in place</strong> so it raises <code>AmbientAccessError</code> on use, so an impure operation through a documented API fails at the point of its <em>effect</em>, whatever route reached that object:</p>
+<ul>
+<li><code>os</code>: <code>setattr(os, name, raise)</code> for the effectful functions (<code>system</code>, <code>getcwd</code>, <code>getenv</code>, <code>urandom</code>, <code>getpid</code>, <code>listdir</code>, <code>stat</code>, …), and <strong><code>os.environ</code> guarded by mutating the real <code>_Environ</code> instance&#x27;s own bound methods in place</strong> (not by rebinding <code>os.environ</code> — Round 7 proved a rebind is defeated by a reference captured before install);</li>
+<li><code>builtins.open</code>, <code>io.open</code>; <code>time</code>, <code>datetime</code> clock entry points; <code>socket</code> / any network entry; <code>subprocess</code>;</li>
+<li><strong>randomness:</strong> <strong>every public callable in <code>numpy.random</code> is patched at the module level</strong> (Round 7 enumerated 63 — <code>normal</code>, <code>uniform</code>, <code>rand</code>, <code>randn</code>, <code>choice</code>, …), not just <code>default_rng</code>/<code>Generator</code> — numpy binds the legacy globals as module-level names at import, so patching only the two named constructors leaves <code>np.random.normal()</code> live (executed); the judge needs no randomness (JU-12) and the run asserts it consumed none;</li>
+<li><strong>numpy&#x27;s C clock:</strong> <code>numpy.datetime64</code> is patched at module level (Round 6 executed <code>np.datetime64(&#x27;now&#x27;)</code> reading the wall clock while Python&#x27;s <code>time</code> was guarded).</li>
+</ul>
+<p>Because the guards mutate the real shared objects, a reflection route that recovers <code>os</code> via <code>&lt;fn&gt;.__globals__[&#x27;os&#x27;]</code> ends at the same mutated object and raises (TC-JU12-02); the <code>numpy.datetime64</code> read raises (TC-JU12-03). The test asserts the judge produces the correct verdict from its arguments alone and no guard fired.</p>
+<p><strong>What TC-JU12-01 does not catch — disclosed and narrowed (design-review-008, BC-4 confirmed; TC-JU12-04 documents it).</strong> The guarded set is a <em>finite enumeration of the known ambient API surface</em>; no finite enumeration closes Python&#x27;s reflection/syscall graph. Round 8 executed the guards patched at every level each object is bound (module <em>and</em> private submodule for <code>numpy.random</code>) and found this closes the <code>getrandom()</code>-via-unseeded-<code>Generator(PCG64())</code> route Round 7 had disclosed as uncatchable — construction now raises at either binding before any entropy syscall runs. Two routes remain, both requiring deliberate intent: <code>ctypes</code> (already resident via numpy) reaching raw syscalls with no import to see; and any capability bound to a local name before the harness installs, beyond the enumerated holders (the one guard this structurally applies to is <code>numpy.datetime64</code>&#x27;s disclosed rebind, cross-cutting ADR-002 rule 3). Both are excluded by the threat model. Any accidental slip that still varies between runs — including through routes this enumeration failed to name — is caught by <strong>the ten-run byte-identity gate (TC-NF1-01), run across separate processes</strong>, which is the actual reproducibility guarantee. The static AST lint (TC-NF6-01/02) remains a fast pre-check. JU-12 is delivered by the tripwire and byte-identity together, residual named — not by the tripwire alone.</p>
+<p><strong>JudgeInput (complete):</strong> predictions (mean, spread) <code>[n_trials, H, d]</code>, outcomes <code>[n_trials, H, d]</code>, baseline predictions (same shapes, one set per baseline), <strong><code>region_labels: [n_trials]</code>, one <code>{region_name: str, axis: &quot;state&quot;|&quot;action&quot;|&quot;both&quot;|null}</code> per trial (design-review-003 fix — Round 3 found three mutually inconsistent definitions of this field across worlds.md, models.md, and this document&#x27;s own prose; this is now the single, canonical shape all three cite: <code>region_name</code> is the join key reporting and the climatology lookup use to pick a specific named curve/table — a boolean in/out flag alone can&#x27;t do that once a world declares more than one out-region, which WD-5 explicitly permits — and <code>axis</code> is WD-5&#x27;s own &quot;which axis&quot; categorical field (worlds.md ADR-W4), <code>null</code> when the trial is fully in-region)</strong>, divergence curves per region <strong><code>[H+1]</code></strong> (design-review fix: matches the worlds-spec artefact&#x27;s own <code>H+1</code>-length, 0-indexed convention exactly — see worlds spec §5 — rather than the previously mismatched <code>[H]</code>), conditioned-climatology table (16 equal-population bins → mean[d], sd[d], each bin&#x27;s invariant range) + per-step true invariant bins <code>[n_trials, H]</code>, task list (name, kind, τ, horizon), thresholds (bands, sharpness-hedge threshold, agreement threshold — <strong>not</strong> the interval levels: design-review-006 fix — Round 6 found §4 listed &quot;interval levels&quot; as harness-supplied <code>JudgeInput.thresholds</code> data while ADR-J2 defines the four levels {0.50, 0.80, 0.90, 0.95} and their z_p as constants hardcoded in <code>wmj/judge/_normal.py</code>; a fact must have one producer, so the levels are judge constants, removed from the input here), world time step dt and natural-cycle length. Nothing else — by type, nothing else <em>can</em> be passed (TC-JU1-01), and label-swap invariance is property-tested (TC-JU1-02).</p>
+<h2 id="5-api-boundary-contracts-the-verdict-record-ju-9-and-the-harness-envelope">5. API Boundary Contracts — the Verdict record (JU-9) and the harness envelope</h2>
+<p><strong>The judge produces exactly one thing: a pure <code>Verdict</code>, containing only what its own arithmetic computed.</strong> Design-review Panels B and C both independently found the previous draft&#x27;s Verdict schema carrying <code>is_fixture</code>, <code>model_ref</code>, and <code>meta.platform</code>/<code>meta.prereg_commit</code> — fields the judge cannot honestly produce (JU-1 forbids it from ever knowing <code>is_fixture</code> or a model&#x27;s identity; JU-12 forbids it from reading the platform or git state). Those fields move to a <strong>harness-owned envelope</strong> that wraps the pure Verdict after the fact. There is now exactly one producer for each fact: the judge for everything inside <code>Verdict</code>, the harness for everything identifying <em>whose</em> verdict it is.</p>
+<p><strong>The pure <code>Verdict</code> (serialized canonically, cross-cutting ADR-002):</strong></p>
+<pre><code class="language-json">{
+  &quot;schema&quot;: &quot;wmj-verdict/1&quot;,
+  &quot;world&quot;: &quot;lv&quot;,
+  &quot;skill&quot;: {&quot;per_task_region&quot;: [{&quot;task&quot;: &quot;lv-control&quot;, &quot;region&quot;: &quot;training&quot;,
+    &quot;vs_persistence&quot;: 0.41, &quot;vs_linear&quot;: 0.28, &quot;crps&quot;: 0.031}]},
+  &quot;error_vs_horizon&quot;: {&quot;dt&quot;: 0.02, &quot;per_region&quot;: [{&quot;region&quot;: &quot;training&quot;,
+    &quot;steps&quot;: [0, 1, 2, &quot;...&quot;], &quot;median_error&quot;: [&quot;...&quot;],
+    &quot;divergence_reference&quot;: [&quot;...&quot;]}]},
+  &quot;calibration&quot;: {&quot;per_task&quot;: [{&quot;task&quot;: &quot;lv-control&quot;, &quot;region&quot;: &quot;training&quot;,
+    &quot;levels&quot;: [0.5, 0.8, 0.9, 0.95],
+    &quot;coverage&quot;: [0.52, 0.79, 0.9, 0.94],
+    &quot;n_trials&quot;: 200,
+    &quot;per_dimension&quot;: &quot;...&quot;}]},
+  &quot;sharpness&quot;: {&quot;per_task&quot;: [{&quot;task&quot;: &quot;lv-control&quot;, &quot;region&quot;: &quot;training&quot;,
+    &quot;mean_width_90&quot;: 0.18}]},
+  &quot;exceptions&quot;: {&quot;per_task&quot;: [{&quot;task&quot;: &quot;lv-control&quot;, &quot;region&quot;: &quot;training&quot;, &quot;horizon_step&quot;: 1,
+    &quot;n_trials&quot;: 200, &quot;expected&quot;: 20, &quot;observed&quot;: 27, &quot;band&quot;: &quot;green&quot;,
+    &quot;bands&quot;: {&quot;green&quot;: [12, 29], &quot;amber&quot;: [[8, 11], [30, 35]], &quot;red&quot;: &quot;outside&quot;},
+    &quot;low_side_sharpness_flag&quot;: false}]},
+  &quot;trials&quot;: {&quot;per_task&quot;: [{&quot;task&quot;: &quot;lv-control&quot;, &quot;region&quot;: &quot;training&quot;, &quot;horizon_step&quot;: 1,
+    &quot;distance_unit&quot;: &quot;rms-normalised (ADR-W3/ADR-J5, scalar even for multi-dimensional state)&quot;,
+    &quot;outcome_distance&quot;: [0.08, &quot;...(200 values, one per trial — distance from this trial&#x27;s mean prediction to its true outcome; a scalar SUMMARY for charting only, see note below)&quot;],
+    &quot;band_lo&quot;: [0.0, &quot;...(always 0 — a distance is never negative)&quot;],
+    &quot;band_hi&quot;: [0.16, &quot;...(the trial&#x27;s stated 90% interval width in the same distance unit, from spread via ADR-J2/J3&#x27;s z-multiplier; also charting-only, see note below)&quot;],
+    &quot;is_exception&quot;: [false, &quot;...(the ADR-J4 per-dimension joint containment test&#x27;s actual result for this trial — NOT derived from comparing outcome_distance to band_hi, see note below)&quot;]}]},
+  &quot;climatology&quot;: {&quot;per_task&quot;: [{&quot;task&quot;: &quot;lv-planning&quot;, &quot;region&quot;: &quot;training&quot;, &quot;switch_step&quot;: 214,
+    &quot;agreement_mean_abs_z&quot;: 0.6, &quot;agrees&quot;: true}]},
+  &quot;trust_horizons&quot;: {&quot;per_task&quot;: [{&quot;task&quot;: &quot;lv-control&quot;, &quot;region&quot;: &quot;training&quot;, &quot;tolerance&quot;: 0.1,
+    &quot;steps&quot;: 118, &quot;world_time&quot;: 2.36, &quot;natural_units&quot;: &quot;0.34 cycles&quot;},
+    {&quot;task&quot;: &quot;lv-planning&quot;, &quot;region&quot;: &quot;training&quot;, &quot;tolerance&quot;: 0.3,
+    &quot;steps&quot;: 41, &quot;world_time&quot;: 0.82, &quot;natural_units&quot;: &quot;0.12 cycles&quot;}]},
+    // ^ design-review-006 fix: both entries are lv tasks — this whole example is ONE (model, world=&quot;lv&quot;)
+    //   Verdict. The v1.5 example listed a &quot;dp-control&quot; (double-pendulum) entry inside an &quot;lv&quot; verdict,
+    //   self-contradicting the one-Verdict-per-(model,world) contract (Round 6). The pendulum&#x27;s own
+    //   verdict is where natural_units is null (ADR-J5) — the pendulum has no natural cycle;
+    //   that null case is illustrated in ADR-J5&#x27;s own text, not smuggled into this lv example.
+  &quot;not_tested&quot;: [&quot;genuine off-model surprises (WD-8)&quot;, &quot;closed-loop action selection&quot;,
+    &quot;ongoing monitoring&quot;, &quot;the seven JU-10 disclosures cover the rest of this list&quot;],
+  &quot;limitations&quot;: [&quot;&lt;the seven ADR-J7 strings, verbatim, in order&gt;&quot;]
+}
+</code></pre>
+<p><strong>Changes from the pre-review draft:</strong> <code>model_ref</code>, <code>is_fixture</code>, and <code>meta</code> are removed (moved to the envelope, below). <code>error_vs_horizon.steps</code> now starts at 0, matching the worlds-spec divergence artefact&#x27;s own indexing exactly (design-review Important #1) — there is one shared step-zero origin for every step-indexed curve in the system. <code>exceptions.per_task</code> entries now carry a <code>region</code> field, matching the convention <code>calibration</code> and <code>error_vs_horizon</code> already used (design-review Important #2). A new <code>trials</code> block carries the per-trial outcome/band/exception arrays reporting&#x27;s Chart 1 (the primary chart) actually needs to draw the 200 individual points and their bands — the pre-review schema only had aggregate counts, which cannot render that chart (design-review Critical finding on RP-1). <code>not_tested</code>&#x27;s example list is fully stated rather than trailing off with &quot;...&quot; (design-review Minor). <code>trust_horizons.per_task</code> now carries a <code>region</code> field, and <code>calibration</code> now carries <code>n_trials</code> (design-review-002 fixes, below).</p>
+<p><strong><code>trials.is_exception</code> and <code>exceptions.per_task.observed</code> are one fact, not two (design-review-002 fix — Round 2&#x27;s Structural panel found these were two independently-computable, unreconciled definitions of &quot;exception&quot;: a scalar distance-vs-band-width comparison in <code>trials</code>, and a per-dimension joint containment test in ADR-J4&#x27;s <code>exceptions</code>, with nothing stating they must agree).</strong> They do not: <code>exceptions.py</code> computes ADR-J4&#x27;s per-dimension joint containment test once per trial, per the ADR-J4 definition (&quot;falls inside the model&#x27;s stated 90% central interval, all dimensions, or is an exception&quot;); that same per-trial boolean is what populates <code>trials.per_task[...].is_exception</code> — it is copied, never re-derived. <code>outcome_distance</code> and <code>band_lo</code>/<code>band_hi</code> in the same <code>trials</code> block are a <em>separate, scalar summary of the same trial</em>, computed only for Chart 1&#x27;s visualisation (projecting a d-dimensional prediction/outcome pair onto one axis) and must never be used to compute <code>is_exception</code> by comparing them to each other — that comparison is not equivalent to the joint test and would silently diverge from it. <code>exceptions.per_task.observed</code> for a given (task, region, horizon_step) is defined as <code>sum(trials.per_task[same key].is_exception)</code> — a derived count, not an independent computation — so RP-1&#x27;s on-chart misses and its header-strip count are structurally the same number by construction, not by convention. <strong>This is now a build-enforced invariant, not only a stated one (design-review-003 fix — Round 3 found the v1.2 prose named the correct relationship but no test would catch a regression back to two independent computations):</strong> TC-JU9-03 (new) asserts, for every (task, region, horizon_step) key present in a computed Verdict, <code>exceptions.per_task[key].observed == sum(t.is_exception for t in trials.per_task if same key)</code> — a property test, not an example-based one, so it holds for every verdict a run produces, not just a hand-picked case.</p>
+<p><strong>The canonical keying rule (design-review-004 structural repair — this rule replaces four rounds of block-by-block patching with one convention, verified once, in the table below):</strong> every metric block in the Verdict is an array of entries carrying an <strong>explicit string key field for each axis its fact genuinely varies over</strong> — <code>task</code>, <code>region</code>, <code>horizon_step</code> — as determined by the block&#x27;s own defining ADR. No block may encode an axis in field-name suffixes (the <code>_in_region</code>/<code>_out_region</code> and <code>_in</code>/<code>_out</code> forms Rounds 3–4 caught are banned outright: a suffix hardcodes exactly one out-region, which worlds spec §5 explicitly promises not to assume). An axis a fact does <em>not</em> vary over is omitted, not faked — the table states why in each case, so &quot;missing key&quot; and &quot;doesn&#x27;t vary&quot; are never confusable again.</p>
+<table>
+<thead>
+<tr><th>Block</th><th>task</th><th>region</th><th>horizon_step</th><th>Why, per the defining ADR</th></tr>
+</thead>
+<tbody>
+<tr><td><code>skill.per_task_region</code></td><td>✓</td><td>✓</td><td>—</td><td>ADR-J1: skill computed at the fixed one-step-ahead horizon <strong><code>h = 1</code></strong> for every task/region (a constant, not <code>h_task</code>, and not an axis — design-review-006: this is the literal &quot;one-step&quot; score MU-5&#x27;s matching margin and TC-MU2-02/TC-JU2-01 require)</td></tr>
+<tr><td><code>error_vs_horizon.per_region</code></td><td>—</td><td>✓</td><td>— (the curve <em>is</em> the step axis)</td><td>ADR-J5/JU-3: the median-error curve depends on region&#x27;s trials only; τ (task) never enters its computation — the task-dependent facts (switch steps) live in <code>climatology</code>, and Chart 2 overlays them from there (reporting ADR-R2). <strong>The block also carries a scalar <code>dt</code></strong> (the world&#x27;s step size, design-review-005 repair — Round 5 found Chart 2&#x27;s mandated &quot;world time&quot; second axis had no data source: the judge receives <code>dt</code> in <code>JudgeInput</code> and passes it through here so reporting can render world-time = step × dt without importing <code>wmj.worlds</code>; <code>dt</code> is a block-level constant, not a per-entry axis)</td></tr>
+<tr><td><code>calibration.per_task</code></td><td>✓</td><td>✓</td><td>—</td><td>ADR-J2: computed over the region&#x27;s trial set at the task&#x27;s <em>single</em> evaluation horizon <code>h_task</code> — one coverage per (task, region), so <code>horizon_step</code> is not an axis (design-review-005: the step is fixed by the task, not varied)</td></tr>
+<tr><td><code>sharpness.per_task</code></td><td>✓</td><td>✓</td><td>—</td><td>ADR-J3: mean 90%-width at the same <code>h_task</code>; ADR-J4&#x27;s hedge cross-check reads &quot;that region/task&#x27;s&quot; width as a direct lookup</td></tr>
+<tr><td><code>exceptions.per_task</code></td><td>✓</td><td>✓</td><td>✓</td><td>ADR-J4: counts at h ∈ {1, h_task} per task per region</td></tr>
+<tr><td><code>trials.per_task</code></td><td>✓</td><td>✓</td><td>✓</td><td>same trial-level facts behind <code>exceptions</code></td></tr>
+<tr><td><code>climatology.per_task</code></td><td>✓</td><td>✓</td><td>—</td><td>ADR-J5: switch step is defined against the region&#x27;s divergence curve at the task&#x27;s τ</td></tr>
+<tr><td><code>trust_horizons.per_task</code></td><td>✓</td><td>✓</td><td>—</td><td>ADR-J5: per (task, region) by formula</td></tr>
+</tbody>
+</table>
+<p>This table is the mechanical check BC-1 demanded: any future block, or edit to one, is verified against it by inspection, not re-derived chart-by-chart. Two consequences of applying the rule this pass: <code>error_vs_horizon</code> became a <code>per_region</code> array (the v1.3 flat single object could not even hold both regions&#x27; curves — a latent bug independent of keying style), and <code>calibration</code>/<code>sharpness</code> lost their suffix fields in favour of one <code>coverage</code>/<code>mean_width_90</code> value per (task, region) entry.</p>
+<p><strong>The harness-owned envelope (<code>wmj/harness/results.py</code>, NOT part of the judge package):</strong></p>
+<pre><code class="language-json">{
+  &quot;model_ref&quot;: &quot;opaque-index-3&quot;,
+  &quot;model_name&quot;: &quot;ensemble&quot;,
+  &quot;is_fixture&quot;: false,
+  &quot;verdict&quot;: { &quot;...the pure Verdict above...&quot; },
+  &quot;meta&quot;: {&quot;seed&quot;: 20260825, &quot;platform&quot;: &quot;linux-x86_64&quot;, &quot;prereg_commit&quot;: &quot;&lt;sha&gt;&quot;,
+    &quot;thresholds_file&quot;: &quot;prereg/thresholds.json&quot;}
+    // platform is the PINNED coarse composite `f&quot;{sys.platform}-{platform.machine()}&quot;`
+    //   (e.g. &quot;linux-x86_64&quot;) — design-review-006 fix: Round 6 found the source API was unnamed
+    //   and the natural `platform.platform()` embeds kernel release + glibc version, so two real
+    //   machines of &quot;the same platform&quot; (NF-1&#x27;s own in-scope case) would differ on this one field
+    //   and fail byte-identity. The coarse composite matches NF-1&#x27;s &quot;same platform&quot; granularity exactly.
+}
+</code></pre>
+<p>The harness constructs one envelope per (model, world) immediately after calling the judge and hands it to reporting; this envelope — never the bare <code>Verdict</code> — is what reporting&#x27;s <code>wmj/reporting/writer.py</code> writes to <code>out/verdicts/*.json</code> (via the canonical serializer, cross-cutting ADR-002 rule 4 — design-review-008 C8: reporting is the sole writer of every artefact under <code>out/</code>, matching the container diagram; the harness assembles, it does not write). <code>model_ref</code> is an opaque index; the judge never sees a name or a fixture flag at any point in its call graph. <strong>All nine JU-9 field groups are mandatory inside the pure <code>Verdict</code></strong> (design-review-002 made it eight; design-review-006 adds <code>limitations</code> as the ninth — Round 6 found judge.md&#x27;s own &quot;eight&quot; enumeration excluded <code>limitations</code> while reporting.md&#x27;s model card called it &quot;one of the eight mandatory groups&quot;; since <code>limitations</code> is the JU-10 honesty field the whole project treats as load-bearing, it must be refuse-on-missing like the rest, not a silently-optional field): skill, error-vs-horizon, calibration+sharpness, exceptions, <strong>trials</strong>, <strong>climatology</strong>, trust horizons, not-tested, <strong>limitations</strong>. <code>verdict.py</code> raises rather than emitting a record with any of the nine missing or null (TC-JU9-01, TC-JU9-02). (<code>limitations</code> is a hardcoded constant tuple, ADR-J7, so it will not in practice go missing — but the refuse-guard now covers it by contract, matching reporting.md&#x27;s consumer-side claim.)</p>
+<h2 id="6-integration-points">6. Integration Points</h2>
+<ul>
+<li><strong>← harness:</strong> builds <code>JudgeInput</code> from world artefacts + model rollouts; owns the prereg check (models spec ADR-M5) and passes <code>thresholds</code> as data — the judge never reads files (JU-12).</li>
+<li><strong>→ harness:</strong> returns the pure <code>Verdict</code>; the harness (not the judge) wraps it in the envelope described in §5 before it reaches reporting or disk.</li>
+<li><strong>→ reporting:</strong> consumes only the harness&#x27;s <code>{model_ref, model_name, is_fixture, verdict, meta}</code> envelopes — never a bare <code>Verdict</code> and never a separately-maintained side map (the previous draft&#x27;s &quot;index→name/fixture map&quot; is retired; the envelope carries everything reporting needs in one object, per Keeling&#x27;s boundary-decision-capture principle).</li>
+<li><strong>Bands derivation script</strong> (<code>wmj/harness/derive_thresholds.py</code>): computes the binomial boundaries from (N, p, α-levels) and the per-world sharpness-hedge threshold, and writes <code>prereg/thresholds.json</code>; run once, committed, never re-run after judging begins (JU-11; TC-JU11-01/02).</li>
+</ul>
+<h2 id="7-error-handling-amp-edge-cases">7. Error Handling &amp; Edge Cases</h2>
+<ul>
+<li>Missing baselines → <code>MissingBaselineError</code>, no verdict (TC-MU2-01). Any uncomputable JU-9 field → abort, no partial record (TC-JU9-02).</li>
+<li>σ = 0 in a stated spread → <code>ModelContractError</code> upstream (models spec); the judge additionally guards CRPS/coverage against σ ≤ 0 with a hard error, never a clamp.</li>
+<li>A trial whose true trajectory left the declared task&#x27;s domain (e.g. LV clamp event) was already aborted upstream (worlds spec §7); the judge asserts input completeness (<code>n_trials</code> consistent across all arrays).</li>
+<li>Bands file with boundaries inconsistent with the declared (N, p, α) → the harness&#x27;s certification check fails the run before judging (TC-JU11-02&#x27;s mechanism).</li>
+<li>A task whose divergence curve never crosses τ within the horizon → <code>switch_step = null</code>, not an error (ADR-J5); this is a reportable fact about the task, not a defect.</li>
+</ul>
+<h2 id="8-testing-strategy">8. Testing Strategy</h2>
+<table>
+<thead>
+<tr><th>Concern</th><th>Cases</th></tr>
+</thead>
+<tbody>
+<tr><td>Blindness by type + label-swap invariance</td><td>TC-JU1-01, TC-JU1-02</td></tr>
+<tr><td>Skill-only reporting</td><td>TC-JU2-01</td></tr>
+<tr><td>Error vs divergence on shared axes, shared distance metric</td><td>TC-JU3-01</td></tr>
+<tr><td>Calibration/summary distinct; anti-gaming property; fixed z_p constants</td><td>TC-JU4-01, TC-JU4-02</td></tr>
+<tr><td>Sharpness beats hedging; monotone; absolute hedge threshold (not decile)</td><td>TC-JU5-01, TC-JU5-02</td></tr>
+<tr><td>Switch step + re-measured invariant + no-switch and out-of-range-bin cases</td><td>TC-JU6-01, TC-JU6-02</td></tr>
+<tr><td>Trust horizon always task- and region-attached, dual units, h=0 convention</td><td>TC-JU7-01, TC-JU7-02</td></tr>
+<tr><td>Independent trials only; band correctness; hedging flag</td><td>TC-JU8-01, TC-JU8-02, TC-JU8-03</td></tr>
+<tr><td>Complete verdict or none; pure Verdict excludes identity fields</td><td>TC-JU9-01, TC-JU9-02</td></tr>
+<tr><td>Seven disclosures present verbatim; readable</td><td>TC-JU10-01, TC-JU10-02 (judged)</td></tr>
+<tr><td>Prereg ordering</td><td>TC-JU11-01, TC-JU11-02</td></tr>
+<tr><td>Purity under blocked environment — effects guarded at every reachable binding, reflection-route escape caught; numpy C-clock guarded; residual disclosed and narrowed</td><td>TC-JU12-01, TC-JU12-02 (phantom-gate, design-review-005), TC-JU12-03 (numpy C-clock phantom-gate, design-review-006), TC-JU12-04 (disclosed residual, design-review-007; narrowed design-review-008)</td></tr>
+<tr><td>No learned component</td><td>TC-JU13-01</td></tr>
+</tbody>
+</table>
+<hr>
+<h2 id="changelog">Changelog</h2>
+<table>
+<thead>
+<tr><th>Version</th><th>Date</th><th>Change</th></tr>
+</thead>
+<tbody>
+<tr><td>1.0</td><td>2026-08-25</td><td>Initial version. CRPS chosen (ADR-J1); OQ-1/OQ-2 settled: N=200 independent trials, 90% interval, exact-binomial bands green [12,29] / amber [8,11]∪[30,35] / red beyond, derived by exact binomial CDF (verified in-session) and committed. OQ-5 runtime half settled: 600 s budget.</td></tr>
+<tr><td>1.1</td><td>2026-08-25</td><td>Design-review fixes (design-review-001): moved <code>is_fixture</code>/<code>model_ref</code>/<code>meta</code> out of the judge-produced Verdict into a harness-owned envelope (JU-1/JU-12 purity); added the <code>trials</code> per-trial data block RP-1&#x27;s chart needs; added <code>region</code> to <code>exceptions.per_task</code>; fixed <code>error_vs_horizon.steps</code> to 0-index matching worlds&#x27; artefact; pinned z_p constants and corrected the φ formula/vectorization strategy; restated the shared distance metric explicitly (ADR-J5); pinned climatology bin-edge method (16 equal-population bins) and reference-run length (200,000 steps), and defined out-of-range-bin and no-switch-step behaviour; replaced the undefined &quot;bottom-decile&quot; sharpness flag with an absolute pre-registered threshold; authored the seven JU-10 disclosures verbatim (ADR-J7, new).</td></tr>
+<tr><td>1.2</td><td>2026-08-30</td><td>Design-review fixes (design-review-002, Round 2): added <code>region</code> to <code>trust_horizons.per_task</code> and restated the trust-horizon formula per region (the v1.1 schema couldn&#x27;t show <code>fx-brittle</code>&#x27;s in/out-region collapse — the phenomenon it exists to demonstrate); added <code>trials</code> and <code>climatology</code> to JU-9&#x27;s mandatory-field list (grew to eight groups, both previously unlisted); added <code>calibration.n_trials</code>; clarified that <code>trials.is_exception</code> is copied from ADR-J4&#x27;s joint test and <code>exceptions.per_task.observed</code> is a sum over it, so the two blocks cannot silently disagree; noted the harness envelope&#x27;s serializer coverage explicitly.</td></tr>
+<tr><td>1.3</td><td>2026-08-30</td><td>Design-review fixes (design-review-003, Round 3, dual/blind): restructured <code>calibration</code>/<code>sharpness</code> to <code>per_task</code> arrays; added <code>region</code> to <code>climatology.per_task</code>; unified <code>region_labels</code> to one canonical shape across all three domain specs; added TC-JU9-03 to build-enforce the <code>is_exception</code>/<code>observed</code> reconciliation.</td></tr>
+<tr><td>1.4</td><td>2026-08-30</td><td>Design-review-004 structural repair: canonical keying rule + block×axis table (§5); <code>error_vs_horizon</code> → <code>per_region</code> array; <code>calibration</code>/<code>sharpness</code> region-suffix fields replaced with explicit keys; N=200 pinned as shared-per-region across tasks with the cross-task correlation disclosed; <code>natural_units</code> nullable (pendulum = null); roster count corrected 8→7 in ADR-J4/ADR-J6; sharpness wired to Chart 3.</td></tr>
+<tr><td>1.5</td><td>2026-08-31</td><td>Design-review-005 repair: TC-JU12-01 specified as the load-bearing runtime purity control (guards effects — <code>os</code>/<code>open</code>/clock/network/subprocess/<code>numpy.random</code> shared objects raise on access — so reflection escapes trip at the effect; TC-JU12-02 phantom-gate proves it); calibration/sharpness pinned to the task&#x27;s single <code>h_task</code> (reconciling the block×axis &quot;—&quot;); N=200 pinned shared across models (paired design); ADR-J6 envelope corrected for the 2× per-region multiplier; <code>error_vs_horizon</code> carries <code>dt</code> for Chart 2&#x27;s world-time axis.</td></tr>
+<tr><td>1.6</td><td>2026-08-31</td><td>Design-review-006 repair: <code>skill.per_task_region</code> pinned to one-step <code>h=1</code> (v1.5&#x27;s &quot;fixed by the task&quot; gloss contradicted the MU-5 margin); Verdict example corrected (dp-control entry → lv-planning); <code>limitations</code> made the ninth mandatory JU-9 group; <code>interval_levels</code> removed from JudgeInput (judge constants, one producer); <code>meta.platform</code> pinned to <code>f&quot;{sys.platform}-{platform.machine()}&quot;</code>; TC-JU12-01 mechanism corrected to mutate-in-place (cross-cutting ADR-002 rule 3).</td></tr>
+<tr><td>1.7</td><td>2026-08-31</td><td>Design-review-007 repair (execution-verified): §4 purity-enforcement <em>body</em> rewritten to mutate-in-place (it had kept the disproven <code>sys.modules</code>-swap wording through v1.6 — only the changelog had claimed the fix), the &quot;complete&quot; claim dropped for tripwire + TC-NF1-01 byte-identity backstop with the <code>ctypes</code>/<code>getrandom</code> residual disclosed (BC-4); guards <code>os.environ</code>&#x27;s real <code>_Environ</code> methods and all public <code>numpy.random</code> module names and <code>numpy.datetime64</code>; TC-JU12-03/-04 added to §8.</td></tr>
+<tr><td>1.8</td><td>2026-08-31</td><td>Design-review-008 repair (execution-verified): §4 guards generalized to every reachable binding (<code>os.environ</code> class, <code>numpy.random</code> module+submodule, <code>numpy.datetime64</code>&#x27;s rebind disclosed honestly); residual narrows to <code>ctypes</code>+pre-capture only, <code>getrandom()</code>-via-<code>Generator(PCG64())</code> now closed; §5&#x27;s envelope write ownership corrected (reporting writes <code>out/</code>, not the harness).</td></tr>
+<tr><td>1.9</td><td>2026-09-28</td><td>Design-review-010 (owner-triaged): ADR-J6 rewritten from measurements (per-call costs; batched evaluation; three regions per world; 600 s restated as a revisable target serving NF-2&#x27;s re-runnability purpose); ADR-J4&#x27;s &quot;two orders of magnitude&quot; claim withdrawn; trials&#x27; action sequences pinned to worlds ADR-W2&#x27;s kicks. No judge arithmetic changed.</td></tr>
+</tbody>
+</table>
+<hr>
+<p><em>Developed using the Grounded Vibe Methodology</em></p>
+</main>
 </body>
 </html>

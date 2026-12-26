@@ -1,298 +1,377 @@
 <!DOCTYPE html>
+<!-- generated-from: requirements/requirements.md sha256:9978961017180e45e9d92580c49d324d4e33a127823cd842344cd7a83ebeafc6 -->
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>World Model Judge — Requirements</title>
-  <style>
-/* ── Reset & Base ── */
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World Model Judge — Requirements</title>
+<style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
 
-body {
-  font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
-  color: #111;
-  background: #fffff8;
-  line-height: 1.6;
-  padding: 2rem 1rem 6rem;
-  max-width: 1480px;
-  margin: 0 auto;
-}
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111;
+      background: #fffff8;
+      line-height: 1.6;
+      padding: 2rem 1rem 6rem;
+      max-width: 1480px;
+      margin: 0 auto;
+    }
 
-/* ── Typography ── */
-h1 {
-  font-size: 2.4rem;
-  font-weight: 400;
-  letter-spacing: -0.02em;
-  margin-bottom: 0.4rem;
-  color: #111;
-}
+    /* ── Typography ── */
+    h1 {
+      font-size: 2.4rem;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.4rem;
+      color: #111;
+    }
 
-h2 {
-  font-size: 1.5rem;
-  font-weight: 400;
-  font-style: italic;
-  margin-top: 3rem;
-  margin-bottom: 1rem;
-  color: #111;
-  border-bottom: 1px solid #ccc;
-  padding-bottom: 0.3rem;
-}
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 400;
+      font-style: italic;
+      margin-top: 3rem;
+      margin-bottom: 1rem;
+      color: #111;
+      border-bottom: 1px solid #ccc;
+      padding-bottom: 0.3rem;
+    }
 
-h3 {
-  font-size: 1.15rem;
-  font-weight: 600;
-  margin-top: 2rem;
-  margin-bottom: 0.6rem;
-  color: #333;
-}
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-top: 2rem;
+      margin-bottom: 0.6rem;
+      color: #333;
+    }
 
-p, li {
-  font-size: 1rem;
-  line-height: 1.7;
-  margin-bottom: 0.8rem;
-  max-width: 640px;
-}
+    h4 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-top: 1rem;
+      margin-bottom: 0.5rem;
+      color: #333;
+    }
 
-ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
-li { margin-bottom: 0.4rem; }
+    p, li {
+      font-size: 1rem;
+      line-height: 1.7;
+      margin-bottom: 0.8rem;
+      max-width: 780px;
+    }
 
-.subtitle {
-  font-size: 1.1rem;
-  font-style: italic;
-  color: #555;
-  margin-bottom: 2.5rem;
-  max-width: 640px;
-}
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
 
-.date {
-  font-size: 0.9rem;
-  color: #888;
-  margin-bottom: 0.2rem;
-}
+    .subtitle {
+      font-size: 1.1rem;
+      font-style: italic;
+      color: #555;
+      margin-bottom: 2.5rem;
+      max-width: 780px;
+    }
 
-/* ── Floating TOC (Left Side) ── */
-nav.toc {
-  position: fixed;
-  top: 2rem;
-  left: 2rem;
-  width: 220px;
-  max-height: calc(100vh - 4rem);
-  overflow-y: auto;
-  background: #fffff8;
-  border-right: 2px solid #ddd;
-  padding: 1rem 1rem 1rem 0;
-  font-size: 0.82rem;
-  line-height: 1.6;
-  z-index: 100;
-}
+    .date {
+      font-size: 0.9rem;
+      color: #888;
+      margin-bottom: 0.2rem;
+    }
 
-nav.toc .toc-title {
-  font-weight: 600;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #999;
-  margin-bottom: 0.6rem;
-}
+    /* ── Floating TOC (Left Side) ── */
+    nav.toc {
+      position: fixed;
+      top: 2rem;
+      left: 2rem;
+      width: 220px;
+      max-height: calc(100vh - 4rem);
+      overflow-y: auto;
+      background: #fffff8;
+      border-right: 2px solid #ddd;
+      padding: 1rem 1rem 1rem 0;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      z-index: 100;
+    }
 
-nav.toc a {
-  color: #555;
-  text-decoration: none;
-  display: block;
-  padding: 0.15rem 0;
-  transition: color 0.15s;
-}
+    nav.toc .toc-title {
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #999;
+      margin-bottom: 0.6rem;
+    }
 
-nav.toc a:hover { color: #111; }
-nav.toc a.active { color: #111; font-weight: 600; }
-nav.toc .toc-h3 { padding-left: 0.8rem; font-size: 0.78rem; color: #888; }
-nav.toc .toc-h3:hover { color: #555; }
+    nav.toc a {
+      color: #555;
+      text-decoration: none;
+      display: block;
+      padding: 0.15rem 0;
+      transition: color 0.15s;
+    }
 
-/* Offset main content for left TOC */
-main {
-  margin-left: 260px;
-}
+    nav.toc a:hover { color: #111; }
+    nav.toc a.active { color: #111; font-weight: 600; }
+    nav.toc .toc-h3 { padding-left: 0.8rem; font-size: 0.78rem; color: #888; }
+    nav.toc .toc-h3:hover { color: #555; }
 
-/* ── Sidenotes (Right Margin) ── */
-.sidenote {
-  float: right;
-  clear: right;
-  width: 220px;
-  margin-right: -260px;
-  font-size: 0.82rem;
-  line-height: 1.5;
-  color: #666;
-  padding-left: 1rem;
-  border-left: 2px solid #e0e0e0;
-}
+    /* Offset main content for left TOC */
+    main {
+      margin-left: 260px;
+      max-width: 1000px;
+    }
 
-/* ── Tables (Few's principles) ── */
-table {
-  border-collapse: collapse;
-  margin: 1.5rem 0 2rem;
-  font-size: 0.92rem;
-  line-height: 1.5;
-  width: auto;
-  min-width: 480px;
-  overflow-x: auto;
-}
+    /* ── Sidenotes (Right Margin) ── */
+    .sidenote {
+      float: right;
+      clear: right;
+      width: 220px;
+      margin-right: -260px;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: #666;
+      padding-left: 1rem;
+      border-left: 2px solid #e0e0e0;
+    }
 
-thead th {
-  text-align: left;
-  font-weight: 600;
-  padding: 0.5rem 1rem 0.5rem 0;
-  border-bottom: 2px solid #333;
-  color: #111;
-}
+    /* ── Tables (Few's principles) ── */
+    table {
+      border-collapse: collapse;
+      margin: 1.5rem 0 2rem;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      width: auto;
+      min-width: 480px;
+    }
 
-tbody td {
-  padding: 0.45rem 1rem 0.45rem 0;
-  border-bottom: 1px solid #e8e8e8;
-  vertical-align: top;
-}
+    thead th {
+      text-align: left;
+      font-weight: 600;
+      padding: 0.5rem 1rem 0.5rem 0;
+      border-bottom: 2px solid #333;
+      color: #111;
+    }
 
-tbody tr:last-child td { border-bottom: 2px solid #333; }
-tbody tr:nth-child(even) { background: #f9f9f4; }
+    tbody td {
+      padding: 0.45rem 1rem 0.45rem 0;
+      border-bottom: 1px solid #e8e8e8;
+      vertical-align: top;
+    }
 
-caption {
-  font-style: italic;
-  font-size: 0.88rem;
-  color: #666;
-  text-align: left;
-  margin-bottom: 0.4rem;
-}
+    tbody tr:last-child td { border-bottom: 2px solid #333; }
+    tbody tr:nth-child(even) { background: #f9f9f4; }
 
-/* ── Requirement Blocks ── */
-.req {
-  background: #f7f7f0;
-  border-left: 3px solid #999;
-  padding: 0.8rem 1rem;
-  margin: 1rem 0 1.2rem;
-  max-width: 640px;
-}
+    caption {
+      font-style: italic;
+      font-size: 0.88rem;
+      color: #666;
+      text-align: left;
+      margin-bottom: 0.4rem;
+    }
 
-.req-id {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: #888;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 0.2rem;
-}
+    /* ── Inline Code ── */
+    code {
+      font-family: "Menlo", "Consolas", "Monaco", monospace;
+      font-size: 0.88rem;
+      background: #f0f0e8;
+      padding: 0.1rem 0.35rem;
+      border-radius: 2px;
+    }
 
-.req p { margin-bottom: 0.3rem; }
+    /* ── Code Blocks ── */
+    pre {
+      background: #f0f0e8;
+      padding: 1rem;
+      border-radius: 3px;
+      overflow-x: auto;
+      margin: 1.2rem 0;
+      font-size: 0.85rem;
+      line-height: 1.5;
+    }
 
-/* ── Plain Words Gloss ── */
-.req-gloss {
-  font-size: 1rem;
-  color: #444;
-  margin: 0.6rem 0 0;
-  padding: 0.6rem 0 0 0;
-  border-top: 1px solid #e8e8e0;
-  font-style: italic;
-}
+    pre code {
+      background: none;
+      padding: 0;
+      border-radius: 0;
+    }
 
-.req-gloss-label {
-  font-size: 0.7rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #999;
-  display: block;
-  margin-bottom: 0.3rem;
-}
+    /* ── Change Note ── */
+    .change-note {
+      background: #fff9e6;
+      border-left: 4px solid #d4af37;
+      padding: 1rem 1rem 1rem 1.5rem;
+      margin: 1.5rem 0 2rem;
+      max-width: 860px;
+      line-height: 1.7;
+    }
 
-/* ── Priority Chips (MoSCoW) ── */
-.priority {
-  display: inline-block;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  padding: 0.1rem 0.45rem;
-  border-radius: 2px;
-  vertical-align: middle;
-  margin-left: 0.4rem;
-}
+    .change-note strong {
+      display: block;
+      margin-bottom: 0.5rem;
+    }
 
-.priority.must { background: #111; color: #fff; }
-.priority.should { background: #bbb; color: #fff; }
-.priority.could { background: #e8e8e0; color: #666; }
-.priority.wont { background: #fff; color: #999; border: 1px solid #ccc; }
+    /* ── GVM Attribution ── */
+    .gvm-attribution {
+      font-size: 0.75rem;
+      color: #999;
+      font-style: italic;
+      text-align: center;
+      margin-top: 3rem;
+      margin-bottom: 0;
+      max-width: none;
+    }
 
-/* ── Open Questions ── */
-.open-question {
-  background: #fff8f0;
-  border-left: 3px solid #e8a850;
-  padding: 0.8rem 1rem;
-  margin: 1rem 0 1.2rem;
-  max-width: 640px;
-}
+    /* ── ADR (Architecture Decision Record) ── */
+    details.adr {
+      background: #f7f7f0;
+      border-left: 3px solid #669;
+      padding: 0;
+      margin: 1rem 0 1.2rem;
+      max-width: 860px;
+    }
 
-.oq-context {
-  font-size: 0.88rem;
-  color: #888;
-  font-style: italic;
-}
+    details.adr summary {
+      padding: 0.8rem 1rem;
+      cursor: pointer;
+      list-style: none;
+    }
 
-/* ── Inline Code ── */
-code {
-  font-family: "Menlo", "Consolas", "Monaco", monospace;
-  font-size: 0.88rem;
-  background: #f0f0e8;
-  padding: 0.1rem 0.35rem;
-  border-radius: 2px;
-}
+    details.adr summary::-webkit-details-marker { display: none; }
 
-/* ── GVM Attribution ── */
-.gvm-attribution {
-  font-size: 0.75rem;
-  color: #999;
-  font-style: italic;
-  text-align: center;
-  margin-top: 3rem;
-  margin-bottom: 0;
-  max-width: none;
-}
+    details.adr summary::before {
+      content: '\25B8 ';
+      font-size: 0.85rem;
+      color: #999;
+    }
 
-/* ── Responsive ── */
-@media (max-width: 1200px) {
-  nav.toc {
-    position: static;
-    width: 100%;
-    max-height: none;
-    border-right: none;
-    border-bottom: 1px solid #ddd;
-    padding: 1rem 0;
-    margin-bottom: 2rem;
-  }
-  main { margin-left: 0; }
-  .sidenote {
-    float: none;
-    width: 100%;
-    margin: 0.8rem 0;
-    padding: 0.6rem 0 0.6rem 1rem;
-  }
-  table {
-    min-width: 100%;
-  }
-}
-  </style>
+    details.adr[open] summary::before {
+      content: '\25BE ';
+    }
+
+    .adr-id {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-right: 0.5rem;
+    }
+
+    .adr-title {
+      font-weight: 600;
+      color: #333;
+    }
+
+    .adr-status {
+      font-size: 0.75rem;
+      color: #999;
+      font-style: italic;
+      margin-left: 0.5rem;
+    }
+
+    .adr-body {
+      padding: 0 1rem 0.8rem;
+      border-top: 1px solid #e0e0e0;
+    }
+
+    .adr-body h4 {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #666;
+      margin: 0.6rem 0 0.3rem;
+    }
+
+    .adr-body p {
+      margin-bottom: 0.5rem;
+    }
+
+    .adr-body ul {
+      margin-bottom: 0.8rem;
+    }
+
+    .adr-body li {
+      margin-bottom: 0.3rem;
+    }
+
+    .adr-body table {
+      margin: 0.8rem 0;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 1200px) {
+      nav.toc {
+        position: static;
+        width: 100%;
+        max-height: none;
+        border-right: none;
+        border-bottom: 1px solid #ddd;
+        padding: 1rem 0;
+        margin-bottom: 2rem;
+      }
+      main { margin-left: 0; }
+      .sidenote {
+        float: none;
+        width: 100%;
+        margin: 0.8rem 0;
+        padding: 0.6rem 0 0.6rem 1rem;
+      }
+    }
+
+    /* Generated pages (wmj.harness.docs): the contents list without bullets */
+    nav.toc ul { list-style: none; padding-left: 0; margin: 0; }
+</style>
 </head>
 <body>
-  <nav class="toc" id="toc">
-    <div class="toc-title">Contents</div>
-  </nav>
-
-  <main>
-    <p class="date">August 2026</p>
-    <h1>World Model Judge</h1>
-    <p class="subtitle">A governance harness for learned simulators, at toy scale.</p>
-    <p class="date">Version 1.2 &middot; 25 August 2026 &middot; Derived from the essay <em>Words Are a Menu. The World Is Not.</em> (draft v2.7)</p>
-    <p style="font-size:0.92rem;color:#666;font-style:italic;max-width:640px;border-left:3px solid #ccc;padding-left:1rem;"><strong>Change note (v1.2).</strong> Revised after a six-expert GVM review board examined this document alongside the essay. Two critical fixes and roughly twenty important ones were applied: the headline claim (MU-5) now has a measurable fit criterion instead of &ldquo;as closely as practicable&rdquo;; JU-1&rsquo;s &ldquo;independent&rdquo; claim was corrected to &ldquo;blind&rdquo; &mdash; one person builds the models, the judge, and the thresholds, which is not banking independence, and JU-10 now discloses that rather than letting the earlier wording imply more than it delivered; the divergence measure (WD-4), the uncertainty format (MU-1, Open Question 4), and the exception-counting statistics (JU-8) are now specified precisely enough to build from, not merely worded precisely. Three requirements (MU-9, JU-12, NF-6) moved from Should to Must because a Must requirement&rsquo;s own stated reasoning already depended on each of them. No settled scope decision changed.</p>
-
-    <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
-
+<nav class="toc" id="toc">
+<div class="toc-title">Contents</div>
+<ul>
+<li><a href="#how-to-read-this-document">How to read this document</a></li>
+<li><a href="#what-we-are-building-in-one-page">What we are building, in one page</a></li>
+<li><a href="#expert-panel">Expert Panel</a></li>
+<li><a href="#purpose-amp-vision">Purpose &amp; Vision</a></li>
+<li><a href="#target-user">Target User</a></li>
+<li><a href="#domain-1-the-worlds">Domain 1 — The Worlds</a></li>
+<li><a href="#domain-2-the-models-under-test">Domain 2 — The Models Under Test</a></li>
+<li><a href="#domain-3-the-judge">Domain 3 — The Judge</a></li>
+<li><a href="#domain-4-showing-the-result">Domain 4 — Showing the Result</a></li>
+<li><a href="#non-functional-requirements">Non-Functional Requirements</a></li>
+<li><a href="#assumptions">Assumptions</a></li>
+<li><a href="#constraints">Constraints</a></li>
+<li><a href="#out-of-scope">Out of Scope</a></li>
+<li><a href="#open-questions">Open Questions</a></li>
+<li><a href="#requirements-index">Requirements Index</a></li>
+<li><a href="#priority-model">Priority Model</a></li>
+</ul>
+</nav>
+<main>
+<p class="date">Generated from <code>requirements/requirements.md</code>; edit the Markdown, never this page.</p>
+<h1>World Model Judge — Requirements</h1>
+<p><strong>A governance harness for learned simulators, at toy scale.</strong></p>
+<p>Version 1.4 · 28 September 2026 · Derived from the essay <em>Words Are a Menu. The World Is Not.</em> (draft v2.7)</p>
+<blockquote>
+<p><strong>Change note (v1.4, 28 September 2026 — design-review-010, owner-approved).</strong> NF-2 now states its purpose. The owner challenged the &quot;10-minute&quot; figure; Round 10 traced it: NF-2 said only &quot;minutes rather than hours&quot; and never said why, and the 600-second number was chosen later by the tech spec (judge ADR-J6) on an estimate since shown wrong three times. NF-2&#x27;s wording keeps &quot;minutes&quot; and adds the reason — <strong>re-runnability</strong>: anyone can re-run the whole judge on their own laptop and check the verdict without trusting the author. The exact number stays in the tech spec as a revisable, <em>measured</em> engineering target, not a requirement. Nothing else in this document changes.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.3, 5 September 2026 — design-review-009, B1 acceptance).</strong> MU-3 gains a fourth fixture failure mode — <strong>action-blind</strong> (a model that ignores its action input) — and, with it, an <strong>action-response check</strong> every model under test faces: given one start state and two different actions, identical predictions flag the model action-blind. The pass/fail rule is fixed here, before any model is built (MU-6/JU-11). This closes an asymmetry the project&#x27;s own world-side discipline (WD-2/TC-WD2-01, the world&#x27;s action lever) would otherwise leave open on the <em>model</em> side. Sourced from published external evidence (arXiv 2605.27589) and entered through requirements → test-case → design-review before any build, per the project&#x27;s own anti-goalpost-moving rule. No other requirement changed.</p>
+</blockquote>
+<blockquote>
+<p><strong>Change note (v1.2).</strong> Revised after a six-expert GVM review board examined this
+document alongside the essay. Two critical fixes and roughly twenty important ones
+were applied: the headline claim (MU-5) now has a measurable fit criterion instead
+of &quot;as closely as practicable&quot;; JU-1&#x27;s &quot;independent&quot; claim was corrected to &quot;blind&quot;
+— one person builds the models, the judge, and the thresholds, which is not banking
+independence, and JU-10 now discloses that rather than letting the earlier wording
+imply more than it delivered; the divergence measure (WD-4), the uncertainty format
+(MU-1, Open Question 4), and the exception-counting statistics (JU-8) are now
+specified precisely enough to build from, not merely worded precisely. Three
+requirements (MU-9, JU-12, NF-6) moved from Should to Must because the board found
+a Must requirement&#x27;s own stated reasoning already depended on each of them. No
+settled scope decision changed.</p>
+</blockquote>
+<hr>
 <h2 id="how-to-read-this-document">How to read this document</h2>
 <p>Every numbered item below is a <strong>requirement</strong> — one thing the finished project must do. Each one has three parts:</p>
 <ul>
@@ -300,478 +379,319 @@ code {
 <li><strong>In plain words</strong> — the same thing said simply. If the precise version and the plain version ever disagree, the plain version is what was meant.</li>
 <li><strong>Why</strong> — a short note explaining the reasoning, usually naming the person or field the idea came from.</li>
 </ul>
-<p>Each requirement is tagged <strong>Must</strong>, <strong>Should</strong>, or <strong>Won't</strong>:</p>
+<p>Each requirement is tagged <strong>Must</strong>, <strong>Should</strong>, or <strong>Won&#x27;t</strong>:</p>
 <ul>
 <li><strong>Must</strong> — if this is missing, the project has failed at its purpose.</li>
 <li><strong>Should</strong> — genuinely wanted, but the project still works without it.</li>
-<li><strong>Won't</strong> — deliberately excluded. Written down so the exclusion is a decision, not an oversight.</li>
+<li><strong>Won&#x27;t</strong> — deliberately excluded. Written down so the exclusion is a decision, not an oversight.</li>
 </ul>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<hr>
 <h2 id="what-we-are-building-in-one-page">What we are building, in one page</h2>
 <p>Imagine a machine that has never been told how foxes and rabbits work, but has watched them for a while and now tries to guess what happens next — including what happens <em>if you interfere</em>, say by removing some rabbits.</p>
 <p>That guessing machine is a miniature version of what the AI field calls a <strong>world model</strong>: something that predicts what the world does next, rather than predicting the next word in a sentence.</p>
-<p>Now the important part. It is easy to check whether one guess was right. It is much harder to check what happens when the machine feeds its own guesses back into itself — guessing tomorrow from today's guess, then the day after from tomorrow's guess — because small errors pile up. Ten steps out it can be confidently describing a world that does not exist.</p>
+<p>Now the important part. It is easy to check whether one guess was right. It is much harder to check what happens when the machine feeds its own guesses back into itself — guessing tomorrow from today&#x27;s guess, then the day after from tomorrow&#x27;s guess — because small errors pile up. Ten steps out it can be confidently describing a world that does not exist.</p>
 <p><strong>This project builds the checker, not the guessing machine.</strong> The checker — we call it the judge — asks four questions:</p>
 <ol>
 <li>Is this machine better than doing nothing at all?</li>
-<li>How fast does it go wrong as it predicts further ahead — and is that worse than the world's own natural unpredictability?</li>
+<li>How fast does it go wrong as it predicts further ahead — and is that worse than the world&#x27;s own natural unpredictability?</li>
 <li>When it says it is confident, is it actually right that often?</li>
 <li>At what point should you stop believing it — and stop believing it <em>for which purpose</em>?</li>
 </ol>
 <p>Banks have asked exactly these questions about their own models for decades, because confident models once lost them enormous amounts of money. They have independent teams who check, they count the times a model was wrong when it claimed to be sure, and they have limits that force action when the count gets too high. Weather forecasters built the measuring techniques for their own forecasts.</p>
-<p>Banking's specific mechanism — backtesting with exceptions counted against thresholds fixed in advance, calibration and sharpness scored so a model can't cheat by hedging, reporting that makes it someone's job — has not been pointed at <em>learned, general-purpose, action-conditioned</em> world models — the kind this project is about. That distinction matters: flight simulators take an action and predict a consequence, but they're physics-based, not learned from data; weather-forecasting models are learned, but nothing you do changes the forecast; and in 2026 a few researchers have started reaching for the same institutional instinct from a different regulated discipline (aerospace and automotive simulation safety), rather than banking's. That specific gap — not that nobody's had the idea, but that nobody's brought banking's own version of it here — is what this project fills, at the smallest honest scale we could find.</p>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<p>Banking&#x27;s specific mechanism — backtesting with exceptions counted against thresholds fixed in advance, calibration and sharpness scored so a model can&#x27;t cheat by hedging, reporting that makes it someone&#x27;s job — has not been pointed at <em>learned, general-purpose, action-conditioned</em> world models — the kind this project is about. That distinction matters: flight simulators take an action and predict a consequence, but they&#x27;re physics-based, not learned from data; weather-forecasting models are learned, but nothing you do changes the forecast; and in 2026 a few researchers have started reaching for the same institutional instinct from a different regulated discipline (aerospace and automotive simulation safety), rather than banking&#x27;s. That specific gap — not that nobody&#x27;s had the idea, but that nobody&#x27;s brought banking&#x27;s own version of it here — is what this project fills, at the smallest honest scale we could find.</p>
+<hr>
 <h2 id="expert-panel">Expert Panel</h2>
 <p>The requirements below are grounded in published work rather than invented. This table records whose ideas shaped which parts.</p>
-<div style="overflow-x: auto;"><table><thead><tr>
-<th>Expert</th>
-<th>Work</th>
-<th>What they contribute here</th>
-</tr></thead><tbody>
-<tr>
-<td>Karl Wiegers</td>
-<td><em>Software Requirements</em> (3rd ed.)</td>
-<td>How to write a requirement so it can actually be tested</td>
-</tr>
-<tr>
-<td>Gause & Weinberg</td>
-<td><em>Exploring Requirements</em></td>
-<td>Forcing vague words to become specific ones</td>
-</tr>
-<tr>
-<td>Alan Cooper</td>
-<td><em>About Face</em> (4th ed.)</td>
-<td>Deciding who the verdict is written for</td>
-</tr>
-<tr>
-<td>Clayton Christensen</td>
-<td><em>Competing Against Luck</em></td>
-<td>Framing what job this project is hired to do</td>
-</tr>
-<tr>
-<td>Robertson & Robertson</td>
-<td><em>Mastering the Requirements Process</em></td>
-<td>Making "it must be reproducible" into something measurable</td>
-</tr>
-<tr>
-<td>Federal Reserve / OCC / FDIC</td>
-<td><em>SR 11-7 (2011), superseded April 2026 by SR 26-2</em></td>
-<td>The governance shape borrowed: outcomes-based backtesting and ex-ante thresholds — not the full independent-review and ongoing-monitoring apparatus, which this project does not attempt (see JU-10). SR 26-2 itself explicitly excludes generative and agentic AI from scope, calling them too novel to fit the existing frame — supporting evidence for this essay's own gap claim.</td>
-</tr>
-<tr>
-<td>Prudential Regulation Authority</td>
-<td><em>SS1/23</em></td>
-<td>Stating in advance how much model risk is acceptable, rather than reacting later</td>
-</tr>
-<tr>
-<td>Emanuel Derman</td>
-<td><em>Models.Behaving.Badly</em></td>
-<td>A model is an analogy, not the truth; the dangerous simplifications are the ones you didn't notice</td>
-</tr>
-<tr>
-<td>Riccardo Rebonato</td>
-<td><em>Plight of the Fortune Tellers</em></td>
-<td>The objection to our own method: this kind of checking tests the ordinary cases, not the disasters</td>
-</tr>
-<tr>
-<td>Nassim Nicholas Taleb</td>
-<td><em>The Black Swan</em></td>
-<td>The risks that matter most are the ones the model doesn't represent at all</td>
-</tr>
-<tr>
-<td>Tilmann Gneiting & Adrian Raftery</td>
-<td><em>Strictly Proper Scoring Rules</em> (JASA 2007)</td>
-<td>How to score a confident prediction so the model can't cheat by lying about its confidence</td>
-</tr>
-<tr>
-<td>Gneiting, Balabdaoui & Raftery</td>
-<td><em>Probabilistic forecasts, calibration and sharpness</em></td>
-<td>Being honest isn't enough — a useless "anything could happen" forecast is perfectly honest; calibration and the summary score are distinct checks</td>
-</tr>
-<tr>
-<td>Allan Murphy</td>
-<td><em>What is a good forecast?</em> (1993)</td>
-<td>Forecast quality is multi-dimensional and depends on who's using it; one number won't do</td>
-</tr>
-<tr>
-<td>Edward Lorenz</td>
-<td><em>Deterministic Nonperiodic Flow</em> (1963)</td>
-<td>Some error is the world's fault, not the model's — grade against that, not against perfection</td>
-</tr>
-<tr>
-<td>A. Philip Dawid</td>
-<td>The prequential principle (1984)</td>
-<td>Judge a forecaster only on what it predicted and what happened, never on how it works inside</td>
-</tr>
-<tr>
-<td>Jolliffe & Stephenson</td>
-<td><em>Forecast Verification</em></td>
-<td>The practitioner's catalogue of verification measures and their traps</td>
-</tr>
-<tr>
-<td>Deborah Raji</td>
-<td><em>Closing the AI Accountability Gap</em> (2020)</td>
-<td>The closest existing relative to this thesis — auditing as an institution, not a metric</td>
-</tr>
-<tr>
-<td>Margaret Mitchell et al.</td>
-<td><em>Model Cards for Model Reporting</em> (2019)</td>
-<td>Stating a model's intended limits matters more than stating its score</td>
-</tr>
-<tr>
-<td>Percy Liang et al.</td>
-<td><em>HELM</em></td>
-<td>A single headline number misleads; report coverage honestly</td>
-</tr>
-<tr>
-<td>Kapoor & Narayanan</td>
-<td><em>Leakage and the Reproducibility Crisis</em></td>
-<td>How evaluations quietly cheat by testing on training data</td>
-</tr>
-<tr>
-<td>Zheng et al.</td>
-<td><em>Judging LLM-as-a-Judge</em> (2023)</td>
-<td>Automated judges have their own documented biases — a reason ours is plain arithmetic</td>
-</tr>
-<tr>
-<td>David Ha & Jürgen Schmidhuber</td>
-<td><em>World Models</em> (2018)</td>
-<td>The paper that fixed the term</td>
-</tr>
-<tr>
-<td>Yann LeCun</td>
-<td><em>A Path Towards Autonomous Machine Intelligence</em> (2022)</td>
-<td>The predict-in-abstract-space position</td>
-</tr>
-<tr>
-<td>Danijar Hafner et al.</td>
-<td>The Dreamer line</td>
-<td>Reports how prediction error grows with rollout length — supporting analysis in a working system; the short-rollout argument itself is Janner et al.'s</td>
-</tr>
-<tr>
-<td>Sutton & Barto</td>
-<td><em>Reinforcement Learning: An Introduction</em></td>
-<td>The foundational text on planning with a learned model</td>
-</tr>
-<tr>
-<td>Janner, Fu, Zhang & Levine</td>
-<td><em>When to Trust Your Model: Model-Based Policy Optimization</em> (2019)</td>
-<td>The specific, named source for why compounding rollout error keeps imagined rollouts short — corrected attribution; earlier drafts credited this to Dreamer or Sutton & Barto</td>
-</tr>
-<tr>
-<td>Daniel Wolpert</td>
-<td>Internal models for motor control</td>
-<td>The brain runs forward models predicting the consequences of its own actions</td>
-</tr>
-<tr>
-<td>Elizabeth Spelke</td>
-<td>Core knowledge</td>
-<td>Infants arrive expecting objects to persist — the pre-wiring case</td>
-</tr>
-</tbody></table></div>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
-<h2 id="purpose-vision">Purpose & Vision</h2>
+<table>
+<thead>
+<tr><th>Expert</th><th>Work</th><th>What they contribute here</th></tr>
+</thead>
+<tbody>
+<tr><td>Karl Wiegers</td><td><em>Software Requirements</em> (3rd ed.)</td><td>How to write a requirement so it can actually be tested</td></tr>
+<tr><td>Gause &amp; Weinberg</td><td><em>Exploring Requirements</em></td><td>Forcing vague words to become specific ones</td></tr>
+<tr><td>Alan Cooper</td><td><em>About Face</em> (4th ed.)</td><td>Deciding who the verdict is written for</td></tr>
+<tr><td>Clayton Christensen</td><td><em>Competing Against Luck</em></td><td>Framing what job this project is hired to do</td></tr>
+<tr><td>Robertson &amp; Robertson</td><td><em>Mastering the Requirements Process</em></td><td>Making &quot;it must be reproducible&quot; into something measurable</td></tr>
+<tr><td>Federal Reserve / OCC / FDIC</td><td><em>SR 11-7 (2011), superseded April 2026 by SR 26-2</em></td><td>The governance shape borrowed: outcomes-based backtesting and ex-ante thresholds — not the full independent-review and ongoing-monitoring apparatus, which this project does not attempt (see JU-10). SR 26-2 itself explicitly excludes generative and agentic AI from scope, calling them too novel to fit the existing frame — supporting evidence for this essay&#x27;s own gap claim.</td></tr>
+<tr><td>Prudential Regulation Authority</td><td><em>SS1/23</em></td><td>Stating in advance how much model risk is acceptable, rather than reacting later</td></tr>
+<tr><td>Emanuel Derman</td><td><em>Models.Behaving.Badly</em></td><td>A model is an analogy, not the truth; the dangerous simplifications are the ones you didn&#x27;t notice</td></tr>
+<tr><td>Riccardo Rebonato</td><td><em>Plight of the Fortune Tellers</em></td><td>The objection to our own method: this kind of checking tests the ordinary cases, not the disasters</td></tr>
+<tr><td>Nassim Nicholas Taleb</td><td><em>The Black Swan</em></td><td>The risks that matter most are the ones the model doesn&#x27;t represent at all</td></tr>
+<tr><td>Tilmann Gneiting &amp; Adrian Raftery</td><td><em>Strictly Proper Scoring Rules</em> (JASA 2007)</td><td>How to score a confident prediction so the model can&#x27;t cheat by lying about its confidence</td></tr>
+<tr><td>Gneiting, Balabdaoui &amp; Raftery</td><td><em>Probabilistic forecasts, calibration and sharpness</em></td><td>Being honest isn&#x27;t enough — a useless &quot;anything could happen&quot; forecast is perfectly honest; calibration and the summary score are distinct checks</td></tr>
+<tr><td>Allan Murphy</td><td><em>What is a good forecast?</em> (1993)</td><td>Forecast quality is multi-dimensional and depends on who&#x27;s using it; one number won&#x27;t do</td></tr>
+<tr><td>Edward Lorenz</td><td><em>Deterministic Nonperiodic Flow</em> (1963)</td><td>Some error is the world&#x27;s fault, not the model&#x27;s — grade against that, not against perfection</td></tr>
+<tr><td>A. Philip Dawid</td><td>The prequential principle (1984)</td><td>Judge a forecaster only on what it predicted and what happened, never on how it works inside</td></tr>
+<tr><td>Jolliffe &amp; Stephenson</td><td><em>Forecast Verification</em></td><td>The practitioner&#x27;s catalogue of verification measures and their traps</td></tr>
+<tr><td>Deborah Raji</td><td><em>Closing the AI Accountability Gap</em> (2020)</td><td>The closest existing relative to this thesis — auditing as an institution, not a metric</td></tr>
+<tr><td>Margaret Mitchell et al.</td><td><em>Model Cards for Model Reporting</em> (2019)</td><td>Stating a model&#x27;s intended limits matters more than stating its score</td></tr>
+<tr><td>Percy Liang et al.</td><td><em>HELM</em></td><td>A single headline number misleads; report coverage honestly</td></tr>
+<tr><td>Kapoor &amp; Narayanan</td><td><em>Leakage and the Reproducibility Crisis</em></td><td>How evaluations quietly cheat by testing on training data</td></tr>
+<tr><td>Zheng et al.</td><td><em>Judging LLM-as-a-Judge</em> (2023)</td><td>Automated judges have their own documented biases — a reason ours is plain arithmetic</td></tr>
+<tr><td>David Ha &amp; Jürgen Schmidhuber</td><td><em>World Models</em> (2018)</td><td>The paper that fixed the term</td></tr>
+<tr><td>Yann LeCun</td><td><em>A Path Towards Autonomous Machine Intelligence</em> (2022)</td><td>The predict-in-abstract-space position</td></tr>
+<tr><td>Danijar Hafner et al.</td><td>The Dreamer line</td><td>Reports how prediction error grows with rollout length — supporting analysis in a working system; the short-rollout argument itself is Janner et al.&#x27;s</td></tr>
+<tr><td>Sutton &amp; Barto</td><td><em>Reinforcement Learning: An Introduction</em></td><td>The foundational text on planning with a learned model</td></tr>
+<tr><td>Janner, Fu, Zhang &amp; Levine</td><td><em>When to Trust Your Model: Model-Based Policy Optimization</em> (2019)</td><td>The specific, named source for why compounding rollout error keeps imagined rollouts short — corrected attribution; earlier drafts credited this to Dreamer or Sutton &amp; Barto</td></tr>
+<tr><td>Daniel Wolpert</td><td>Internal models for motor control</td><td>The brain runs forward models predicting the consequences of its own actions</td></tr>
+<tr><td>Elizabeth Spelke</td><td>Core knowledge</td><td>Infants arrive expecting objects to persist — the pre-wiring case</td></tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Honesty note on this table.</strong> These experts were scored against the methodology&#x27;s rubric in a single pass, not the full two-reviewer cross-check. The scores are good enough to ground design decisions and not strong enough to cite as settled authority rankings.</p>
+</blockquote>
+<hr>
+<h2 id="purpose-amp-vision">Purpose &amp; Vision</h2>
 <p><strong>The job statement.</strong> <em>When I have a learned simulator and someone is about to make a decision based on what it predicts, I want an independent, repeatable check on how far ahead it can be believed, so I can say plainly where trust ends instead of guessing.</em></p>
 <p>The essay this comes from makes one narrow claim: the measurements exist, scattered across research papers and separate fields, but the <strong>institution</strong> does not. No independent body owns the number, has to report it, or can force a stop when it crosses a line.</p>
-<p>This project does not try to build a world model, invent a new measurement, or advance the state of the art. It builds the smallest honest version of the judge — and, per JU-10, states plainly where that judge itself falls short of the "independent" ideal named in the job statement above.</p>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<p>This project does not try to build a world model, invent a new measurement, or advance the state of the art. It builds the smallest honest version of the judge — and, per JU-10, states plainly where that judge itself falls short of the &quot;independent&quot; ideal named in the job statement above.</p>
+<p><strong>In plain words:</strong> the models here are deliberately simple, because the checking is the part nobody has built. &quot;Independent&quot; above is the goal this whole discipline is reaching for; whether this particular toy version achieves it is answered honestly in JU-10, not assumed here.</p>
+<blockquote>
+<p><strong>Scope honesty (Derman).</strong> A toy world proves the checker works. It proves nothing about whether any real world model is trustworthy. Every requirement below treats that limit as something to state clearly, not something to hide.</p>
+</blockquote>
+<hr>
 <h2 id="target-user">Target User</h2>
-<p><strong>Dev, the essay's reader.</strong> Works somewhere near AI — engineer, researcher, or risk professional. Read the essay, followed the link, has about ten minutes, will look at one or two charts and will not read the source code. Wants to leave able to explain the idea to someone else. Hates projects that hide a thin result behind heavy machinery.</p>
+<p><strong>Dev, the essay&#x27;s reader.</strong> Works somewhere near AI — engineer, researcher, or risk professional. Read the essay, followed the link, has about ten minutes, will look at one or two charts and will not read the source code. Wants to leave able to explain the idea to someone else. Hates projects that hide a thin result behind heavy machinery.</p>
 <p><strong>Mor, the validator.</strong> Has a learned simulator of their own and wants to know whether this checker could be pointed at it. Will read the model interface and the verdict format, and will judge the project on whether adapting it looks like an afternoon or a rewrite.</p>
-<p>Every requirement traces to one of three goals: <strong>Dev must understand the verdict without a risk background</strong>, <strong>Mor must be able to adapt it without rewriting the judge</strong>, and — for the requirements that exist to protect the project's own credibility rather than either reader (NF-4, NF-5, MU-6, JU-11) — <strong>the project's owner must be able to publish this without it costing more credibility than it earns.</strong></p>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<p>Every requirement traces to one of three goals: <strong>Dev must understand the verdict without a risk background</strong>, <strong>Mor must be able to adapt it without rewriting the judge</strong>, and — for the requirements that exist to protect the project&#x27;s own credibility rather than either reader (NF-4, NF-5, MU-6, JU-11) — <strong>the project&#x27;s owner must be able to publish this without it costing more credibility than it earns.</strong></p>
+<hr>
 <h2 id="domain-1-the-worlds">Domain 1 — The Worlds</h2>
-<p>We need pretend worlds where we already know every correct answer, so "was the model right" is never a matter of opinion.</p>
+<p>We need pretend worlds where we already know every correct answer, so &quot;was the model right&quot; is never a matter of opinion.</p>
 <p>Two worlds are in scope, chosen because they differ in the one property that matters most here: how quickly two almost-identical starting points drift apart.</p>
 <p><strong>Foxes and rabbits</strong> (the Lotka–Volterra equations) is predictable and repeating — populations rise and fall in a steady cycle, and two near-identical starts stay close for a long time. <strong>A double pendulum</strong> — a pendulum with a second one swinging off its end — is chaotic. Release it twice from almost the same position and within seconds the two swings look nothing alike.</p>
 <p>Having both is what forces the judge to tell apart <em>the model is wrong</em> from <em>the world is genuinely unpredictable</em>. It also stops the judge being secretly built around one world.</p>
-<div class="req"><div class="req-id">WD-1 <span class="priority must">Must</span></div>
-<p>The harness shall provide two reference worlds — a Lotka–Volterra predator–prey system and a double pendulum — each computing ground-truth trajectories from known equations, integrated on the one shared discrete-time step declared in WD-3. That discretised trajectory — not the idealised continuous equations — is what "true" means throughout this document.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>build two toy worlds where we can always work out the true answer. "True" specifically means the answer you get from running the shared time-step from WD-3, because that's the only version every model can be judged against on equal terms.</p></div>
-</div>
-<span class="sidenote">Both are standard textbook systems. Neither is novel and neither is meant to be.</span>
-<div class="req"><div class="req-id">WD-2 <span class="priority must">Must</span></div>
-<p>Every world shall expose a single common interface in which a transition takes a state and an action and returns the next state.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>every world has a lever you can pull, so we're always asking "what happens <em>if I do this</em>", not just "what happens next".</p></div>
-</div>
-<span class="sidenote">Without the lever this is ordinary forecasting, which plenty of tools already check. The lever is what makes it a world model at all.<br><br>For foxes and rabbits, the lever removes or adds animals. For the pendulum, it's a push at the pivot.</span>
-<div class="req"><div class="req-id">WD-3 <span class="priority must">Must</span></div>
-<p>Ground truth and every model under test shall be advanced using the same numerical integrator and the same step size, enforced by an automated test rather than by convention. The chosen integrator's own drift in each world's conserved quantity (energy for the pendulum, the conserved orbit for foxes-and-rabbits) over the rollout horizons used by JU-6 shall be measured and bounded, enforced by an automated test.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>the true world and the model being tested must use the same maths engine and the same size time-step — and a test has to check it, not a promise. The maths engine also has to be checked for its own quiet errors: even a correctly-shared integrator can let a "conserved" quantity like the pendulum's energy drift slightly over a long run, and that drift has to be measured and kept small, not assumed away.</p></div>
-</div>
-<span class="sidenote">This is the trap named in the essay. If the two differ, every chart secretly measures the difference between two maths engines instead of the quality of the model. The results still look completely plausible, which is exactly why a written convention isn't enough protection. The same caution extends to the integrator's own numerical drift: an ordinary (non-invariant-preserving) integrator does not exactly conserve energy or the LV orbit, and JU-6's conditioned climatology depends on that invariant being trustworthy.</span>
-<div class="req"><div class="req-id">WD-4 <span class="priority must">Must</span></div>
-<p>Every world shall report its own divergence benchmark — the growth of separation between two trajectories started a declared small distance apart, measured empirically as a curve against rollout length, for a declared perturbation size, distance measure, and starting region. Neither world has a single constant divergence "rate": Lotka–Volterra's nearby orbits separate roughly linearly in phase rather than exponentially, and the pendulum's separation speed depends on its energy regime, so the benchmark is the measured curve itself, not one number.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>each world measures — by actually running the maths twice from two almost-identical starting points and watching them separate — how fast it drifts away from itself. That comes out as a curve, not one number, because how fast it drifts depends on where you start and how far ahead you look.</p></div>
-</div>
-<span class="sidenote">Lorenz's argument: past a certain point even a perfect model loses the trajectory, because the world amplifies tiny differences. Grading against zero error would condemn a flawless model. This curve is the fair yardstick — and it has to be measured, because neither of these two worlds has a single textbook divergence "rate" to quote instead.</span>
-<div class="req"><div class="req-id">WD-5 <span class="priority must">Must</span></div>
-<p>Every world shall declare a training region and at least one starting region outside it, and shall declare the range of actions the model saw during training, so an out-of-training evaluation can vary the starting state, the actions taken, or both, and say which.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>each world marks out a "familiar" area and an "unfamiliar" area — for both where you start <em>and</em> which lever-pulls the model was shown — so we can test whether a model admits it's out of its depth, rather than accidentally testing it on a lever it never learned to use.</p></div>
-</div>
-<span class="sidenote">"Does it know when it doesn't know" can only be answered somewhere the model has never been. Without a declared outside, we'd only ever test the easy case. Since every prediction here is state <em>and action</em> together (WD-2), "outside" has to cover the action too, or the out-of-region test could quietly be grading a model on a lever it was never shown, rather than on genuine unfamiliarity.</span>
-<div class="req"><div class="req-id">WD-6 <span class="priority must">Must</span></div>
-<p>Every world shall declare at least two evaluation tasks with different error tolerances: a tight-tolerance control task and a loose-tolerance planning task.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>each world names two jobs — a fussy one and a rough one — because "trustworthy for 14 steps" is meaningless until you say what for.</p></div>
-</div>
-<span class="sidenote">Foxes and rabbits: hold the rabbit population inside a target band by working the lever (fussy), versus will the rabbits crash below a danger line within N steps (rough). Pendulum: hold the tip near a target angle (fussy), versus will it flip over within N steps (rough).<br><br>Tasks belong to the world, not to the judge. That keeps the judge general, and makes it impossible to quote a trust number without naming its job.</span>
-<div class="req"><div class="req-id">WD-7 <span class="priority must">Must</span></div>
-<p>Given the same seed, every world shall produce byte-identical trajectories across runs and across processes.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>run it twice with the same starting settings and you get exactly the same numbers, down to the last digit.</p></div>
-</div>
-<div class="req"><div class="req-id">WD-8 <span class="priority wont">Won't</span></div>
-<p>Worlds with randomness, hidden state, or high-dimensional input such as video or images are out of scope for this round.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>no randomness, nothing hidden, nothing picture-shaped.</p></div>
-</div>
-<span class="sidenote">All three are real features of the systems the essay is ultimately about. All three would also make "the true answer" ambiguous — which is precisely what this round trades away in return for a checker we can actually verify. It also means the judge is never tested against a genuine off-model surprise; JU-10 says so.</span>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<p><strong>WD-1 (Must):</strong> The harness shall provide two reference worlds — a Lotka–Volterra predator–prey system and a double pendulum — each computing ground-truth trajectories from known equations, integrated on the one shared discrete-time step declared in WD-3. That discretised trajectory — not the idealised continuous equations — is what &quot;true&quot; means throughout this document.</p>
+<p><strong>In plain words:</strong> build two toy worlds where we can always work out the true answer. &quot;True&quot; specifically means the answer you get from running the shared time-step from WD-3, because that&#x27;s the only version every model can be judged against on equal terms.</p>
+<blockquote>
+<p>Both are standard textbook systems. Neither is novel and neither is meant to be.</p>
+</blockquote>
+<p><strong>WD-2 (Must):</strong> Every world shall expose a single common interface in which a transition takes a state and an action and returns the next state.</p>
+<p><strong>In plain words:</strong> every world has a lever you can pull, so we&#x27;re always asking &quot;what happens <em>if I do this</em>&quot;, not just &quot;what happens next&quot;.</p>
+<blockquote>
+<p>Without the lever this is ordinary forecasting, which plenty of tools already check. The lever is what makes it a world model at all.</p>
+<p>For foxes and rabbits, the lever removes or adds animals. For the pendulum, it&#x27;s a push at the pivot.</p>
+</blockquote>
+<p><strong>WD-3 (Must):</strong> Ground truth and every model under test shall be advanced using the same numerical integrator and the same step size, enforced by an automated test rather than by convention. The chosen integrator&#x27;s own drift in each world&#x27;s conserved quantity (energy for the pendulum, the conserved orbit for foxes-and-rabbits) over the rollout horizons used by JU-6 shall be measured and bounded, enforced by an automated test.</p>
+<p><strong>In plain words:</strong> the true world and the model being tested must use the same maths engine and the same size time-step — and a test has to check it, not a promise. The maths engine also has to be checked for its own quiet errors: even a correctly-shared integrator can let a &quot;conserved&quot; quantity like the pendulum&#x27;s energy drift slightly over a long run, and that drift has to be measured and kept small, not assumed away.</p>
+<blockquote>
+<p>This is the trap named in the essay. If the two differ, every chart secretly measures the difference between two maths engines instead of the quality of the model. The results still look completely plausible, which is exactly why a written convention isn&#x27;t enough protection. The same caution extends to the integrator&#x27;s own numerical drift: an ordinary (non-invariant-preserving) integrator does not exactly conserve energy or the LV orbit, and JU-6&#x27;s conditioned climatology depends on that invariant being trustworthy.</p>
+</blockquote>
+<p><strong>WD-4 (Must):</strong> Every world shall report its own divergence benchmark — the growth of separation between two trajectories started a declared small distance apart, measured empirically as a curve against rollout length, for a declared perturbation size, distance measure, and starting region. Neither world has a single constant divergence &quot;rate&quot;: Lotka–Volterra&#x27;s nearby orbits separate roughly linearly in phase rather than exponentially, and the pendulum&#x27;s separation speed depends on its energy regime, so the benchmark is the measured curve itself, not one number.</p>
+<p><strong>In plain words:</strong> each world measures — by actually running the maths twice from two almost-identical starting points and watching them separate — how fast it drifts away from itself. That comes out as a curve, not one number, because how fast it drifts depends on where you start and how far ahead you look.</p>
+<blockquote>
+<p>Lorenz&#x27;s argument: past a certain point even a perfect model loses the trajectory, because the world amplifies tiny differences. Grading against zero error would condemn a flawless model. This curve is the fair yardstick — and it has to be measured, because neither of these two worlds has a single textbook divergence &quot;rate&quot; to quote instead.</p>
+</blockquote>
+<p><strong>WD-5 (Must):</strong> Every world shall declare a training region and at least one starting region outside it, and shall declare the range of actions the model saw during training, so an out-of-training evaluation can vary the starting state, the actions taken, or both, and say which.</p>
+<p><strong>In plain words:</strong> each world marks out a &quot;familiar&quot; area and an &quot;unfamiliar&quot; area — for both where you start <em>and</em> which lever-pulls the model was shown — so we can test whether a model admits it&#x27;s out of its depth, rather than accidentally testing it on a lever it never learned to use.</p>
+<blockquote>
+<p>&quot;Does it know when it doesn&#x27;t know&quot; can only be answered somewhere the model has never been. Without a declared outside, we&#x27;d only ever test the easy case. Since every prediction here is state <em>and action</em> together (WD-2), &quot;outside&quot; has to cover the action too, or the out-of-region test could quietly be grading a model on a lever it was never shown, rather than on genuine unfamiliarity.</p>
+</blockquote>
+<p><strong>WD-6 (Must):</strong> Every world shall declare at least two evaluation tasks with different error tolerances: a tight-tolerance control task and a loose-tolerance planning task.</p>
+<p><strong>In plain words:</strong> each world names two jobs — a fussy one and a rough one — because &quot;trustworthy for 14 steps&quot; is meaningless until you say what for.</p>
+<blockquote>
+<p>Foxes and rabbits: hold the rabbit population inside a target band by working the lever (fussy), versus will the rabbits crash below a danger line within N steps (rough). Pendulum: hold the tip near a target angle (fussy), versus will it flip over within N steps (rough).</p>
+<p>Tasks belong to the world, not to the judge. That keeps the judge general, and makes it impossible to quote a trust number without naming its job.</p>
+</blockquote>
+<p><strong>WD-7 (Must):</strong> Given the same seed, every world shall produce byte-identical trajectories across runs and across processes.</p>
+<p><strong>In plain words:</strong> run it twice with the same starting settings and you get exactly the same numbers, down to the last digit.</p>
+<p><strong>WD-8 (Won&#x27;t):</strong> Worlds with randomness, hidden state, or high-dimensional input such as video or images are out of scope for this round.</p>
+<p><strong>In plain words:</strong> no randomness, nothing hidden, nothing picture-shaped.</p>
+<blockquote>
+<p>All three are real features of the systems the essay is ultimately about. All three would also make &quot;the true answer&quot; ambiguous — which is precisely what this round trades away in return for a checker we can actually verify. It also means the judge is never tested against a genuine off-model surprise; JU-10 says so.</p>
+</blockquote>
+<hr>
 <h2 id="domain-2-the-models-under-test">Domain 2 — The Models Under Test</h2>
 <p>The models here are deliberately unimpressive. Their only job is to give the judge something to grade.</p>
-<p>Two distinctions carry most of this project's honesty. First, the difference between a model that is <strong>wrong</strong> and one that is <strong>overconfident</strong> — the second is far more dangerous, and ordinary accuracy scores cannot see it at all. Second, the difference between a <strong>test fixture</strong> and a <strong>finding</strong>: a failure we deliberately built and then detected is a passing test, not a discovery.</p>
-<div class="req"><div class="req-id">MU-1 <span class="priority must">Must</span></div>
-<p>All models under test shall implement one interface: given a state and an action, return a predicted next state together with a stated uncertainty in a declared, fixed format — a per-dimension mean and spread, at minimum — recorded before judging (per JU-11) and identical across every model under test, since the state is multi-dimensional (population counts, or joint angles and velocities) and the judge cannot score an uncertainty whose shape changes model to model.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>every model plugs into the same socket. Given today's numbers and which lever was pulled, it hands back tomorrow's numbers, plus a range around them — in one fixed shape, decided before any model is built, so every model's "how sure" means the same thing and can be lined up side by side.</p></div>
-</div>
-<span class="sidenote">The confidence is not decoration. A model that only ever says "12.4", and never "12.4, give or take 3", cannot be asked the one question this whole project exists to ask. And "give or take 3" only means something if every model gives or takes in the same units, on the same parts of the state — otherwise the judge would be comparing shapes, not confidence.</span>
-<div class="req"><div class="req-id">MU-2 <span class="priority must">Must</span></div>
-<p>The harness shall provide two reference baselines — persistence and linear extrapolation — and no verdict shall be issued without comparing the model against them.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>every model has to be measured against two stupid ones — "nothing changes" and "carry on in a straight line" — and no verdict is allowed without that comparison.</p></div>
-</div>
-<span class="sidenote">Taken straight from weather forecasting: a score with nothing to compare it to is uninterpretable. A model that can't beat "nothing changes" hasn't earned anything, no matter how small its error looks.</span>
-<div class="req"><div class="req-id">MU-3 <span class="priority must">Must</span></div>
-<p>The harness shall provide fixture models failing in specified ways, covering at minimum: accurate but overconfident; less accurate but honestly uncertain; and accurate inside the training region but catastrophically wrong outside it.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>we build three broken models on purpose — one that's right but cocky, one that's rougher but honest, and one that's excellent at home and disastrous away from home.</p></div>
-</div>
-<span class="sidenote">These are the judge's own test suite. The cocky one matters most: it's the case where ranking models by average error actively misleads you.</span>
-<div class="req"><div class="req-id">MU-4 <span class="priority must">Must</span></div>
-<p>Fixture models shall be labelled as test fixtures wherever they appear — in code, documentation, and any published output — and never presented as findings.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>the deliberately broken models get labelled as test equipment everywhere, never dressed up as discoveries.</p></div>
-</div>
-<span class="sidenote">Catching a fault you planted yourself proves your instrument works. It proves nothing about the world. Blurring those two would be the fastest way to lose the credibility this project is trying to build.</span>
-<div class="req"><div class="req-id">MU-5 <span class="priority must">Must</span></div>
-<p>The harness shall include at least two models whose behaviour is not engineered, matched on accuracy to within a margin fixed before training — their one-step skill scores against the baselines, per task and region, differing by less than that margin, recorded as part of the MU-6 pre-registration — and differing instead in how they derive their stated uncertainty: at minimum, one network predicting its own error bar directly, and one small ensemble whose disagreement supplies the error bar. The ensemble's own point prediction, and the exact rule mapping member disagreement to a stated confidence range, shall both be fixed in advance as part of the same recipe, corrected for the fact that a small ensemble's raw spread tends to understate its true uncertainty.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>at least two genuine models that we haven't rigged — matched on accuracy against a line drawn <em>before</em> training, not just eyeballed afterwards — but working out their confidence in different ways. One guesses its own error bar; the other is a small group of models whose disagreement <em>is</em> the error bar. We also decide, in advance, exactly what the ensemble's single "best guess" is (its members' average, or one designated member) and exactly how its spread turns into a confidence range — correcting for the fact that a small group of models is naturally a bit overconfident about its own spread, so the "the ensemble looks overconfident" result can't just be an artefact of how we did that conversion.</p></div>
-</div>
-<span class="sidenote">Varying accuracy proves nothing — everyone accepts a worse model is worse. Varying only the confidence machinery is what makes the interesting comparison possible: ordinary error scores can't separate these two, and the judge is designed to. But "matched as closely as practicable" was not a criterion anyone could check — a measurable margin, fixed before training under MU-6, is what makes the whole headline comparison falsifiable rather than merely asserted.</span>
-<div class="req"><div class="req-id">MU-6 <span class="priority must">Must</span></div>
-<p>The architecture, training recipe, stopping rule, the MU-5 accuracy-matching margin, the MU-1 uncertainty format, and an explicit written prediction of how the unrigged models will rank shall be recorded in the repository before the judge is first run against them; the resulting verdicts shall be published unchanged whether or not the prediction holds.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>write down how the honest models are built, exactly how "matched" and "uncertain" are measured, and which one we expect to win — before running the judge. Then publish the result either way.</p></div>
-</div>
-<span class="sidenote">Writing the prediction down first is what protects it from becoming a rigged model in disguise — a prediction written after seeing the result isn't a prediction. Published deep-learning work already makes the ordinal ranking here reasonably predictable (an ensemble usually calibrates better out-of-region than a single network's self-estimate); the genuinely open questions are the specifics — the exact bands, the horizon split, the calibration-versus-sharpness trade-off — and the pre-registration's value doesn't depend on the headline ranking being a surprise. Publishing the result unchanged either way is what matters, not manufacturing suspense.</span>
-<div class="req"><div class="req-id">MU-7 <span class="priority must">Must</span></div>
-<p>Models shall be trained and evaluated on disjoint trajectory segments — no evaluation rollout may start from an initial condition used in training, for either world.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>no model is ever tested starting from a point it already saw during training. Because these systems repeat themselves (foxes-and-rabbits cycles, the pendulum's energy shells), test states can still <em>resemble</em> training states by design — genuine novelty comes from the out-of-region starts in WD-5, not from this requirement, which only guards against literally re-using a training start.</p></div>
-</div>
-<span class="sidenote">Kapoor and Narayanan document this kind of leakage as a major, underappreciated cause of overstated results across machine-learning research. A judge whose subject was trained on the test set measures nothing at all.</span>
-<div class="req"><div class="req-id">MU-8 <span class="priority must">Must</span></div>
-<p>Model training shall be seeded and reproducible, such that re-training from the same seed produces the same model and therefore the same verdict.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>training the model again from the same starting point gives you the identical model, and so the identical verdict.</p></div>
-</div>
-<div class="req"><div class="req-id">MU-9 <span class="priority must">Must</span></div>
-<p>Adding a new model shall require implementing the MU-1 interface and nothing else — no changes to the judge, the worlds, or the reporting layer.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>plugging in someone else's model should mean writing one small adapter and touching nothing else.</p></div>
-</div>
-<span class="sidenote">This is what turns "reusable checker" from a claim into something the code can be held to — and it's what Mor will judge the project on. Promoted from Should to Must: Mor's entire goal in the Target User section has no other requirement that makes it enforceable, and an interface that only ever fits the toy would quietly falsify the project's own claim about itself, which is this document's own definition of Must.</span>
-<div class="req"><div class="req-id">MU-10 <span class="priority wont">Won't</span></div>
-<p>Large pretrained models, foundation models, and anything requiring specialised hardware are out of scope.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>no big AI models. We make no attempt to judge a serious world model.</p></div>
-</div>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<p>Two distinctions carry most of this project&#x27;s honesty. First, the difference between a model that is <strong>wrong</strong> and one that is <strong>overconfident</strong> — the second is far more dangerous, and ordinary accuracy scores cannot see it at all. Second, the difference between a <strong>test fixture</strong> and a <strong>finding</strong>: a failure we deliberately built and then detected is a passing test, not a discovery.</p>
+<p><strong>MU-1 (Must):</strong> All models under test shall implement one interface: given a state and an action, return a predicted next state together with a stated uncertainty in a declared, fixed format — a per-dimension mean and spread, at minimum — recorded before judging (per JU-11) and identical across every model under test, since the state is multi-dimensional (population counts, or joint angles and velocities) and the judge cannot score an uncertainty whose shape changes model to model.</p>
+<p><strong>In plain words:</strong> every model plugs into the same socket. Given today&#x27;s numbers and which lever was pulled, it hands back tomorrow&#x27;s numbers, plus a range around them — in one fixed shape, decided before any model is built, so every model&#x27;s &quot;how sure&quot; means the same thing and can be lined up side by side.</p>
+<blockquote>
+<p>The confidence is not decoration. A model that only ever says &quot;12.4&quot;, and never &quot;12.4, give or take 3&quot;, cannot be asked the one question this whole project exists to ask. And &quot;give or take 3&quot; only means something if every model gives or takes in the same units, on the same parts of the state — otherwise the judge would be comparing shapes, not confidence.</p>
+</blockquote>
+<p><strong>MU-2 (Must):</strong> The harness shall provide two reference baselines — persistence and linear extrapolation — and no verdict shall be issued without comparing the model against them.</p>
+<p><strong>In plain words:</strong> every model has to be measured against two stupid ones — &quot;nothing changes&quot; and &quot;carry on in a straight line&quot; — and no verdict is allowed without that comparison.</p>
+<blockquote>
+<p>Taken straight from weather forecasting: a score with nothing to compare it to is uninterpretable. A model that can&#x27;t beat &quot;nothing changes&quot; hasn&#x27;t earned anything, no matter how small its error looks.</p>
+</blockquote>
+<p><strong>MU-3 (Must):</strong> The harness shall provide fixture models failing in specified ways, covering at minimum: accurate but overconfident; less accurate but honestly uncertain; accurate inside the training region but catastrophically wrong outside it; <strong>and action-blind — a model that ignores its action input entirely, returning the same prediction whichever action it is given.</strong> For the action-blind mode, the harness shall additionally perform an <strong>action-response check</strong> on every model under test: given one starting state and two different actions from the training region, a model whose two predictions are identical is flagged action-blind. <strong>The pass/fail condition is fixed here, before any model is built (MU-6/JU-11 apply): the two predictions must differ by more than floating-point noise for at least one such (state, action-pair) probe; a model that never distinguishes any action pair fails.</strong></p>
+<p><strong>In plain words:</strong> we build four broken models on purpose — one that&#x27;s right but cocky, one that&#x27;s rougher but honest, one that&#x27;s excellent at home and disastrous away from home, and one that doesn&#x27;t listen to the action at all. For the last one we also add a check every model faces: give it the same starting point and two different actions, and if it predicts the exact same future both times, it isn&#x27;t really a <code>(state, action) → next state</code> model — it&#x27;s a disguised forecaster, one level up from the trap TC-WD2-01 catches in the <em>world</em>.</p>
+<blockquote>
+<p>These are the judge&#x27;s own test suite. The cocky one matters most: it&#x27;s the case where ranking models by average error actively misleads you. The action-blind one closes a gap the project&#x27;s own world-side discipline (WD-2) would otherwise leave asymmetric — we check the <em>world&#x27;s</em> action lever is real, so we must also check a <em>model</em> under test actually uses it. The failure is silent under null-action trials, which is exactly why it needs its own probe. Added design-review-009 (B1), sourced from published external evidence (arXiv 2605.27589 reports 13.1% of surveyed models pass every single-trajectory check yet ignore the action), entered through requirements → test-case → design-review before any build, never patched in mid-round.</p>
+</blockquote>
+<p><strong>MU-4 (Must):</strong> Fixture models shall be labelled as test fixtures wherever they appear — in code, documentation, and any published output — and never presented as findings.</p>
+<p><strong>In plain words:</strong> the deliberately broken models get labelled as test equipment everywhere, never dressed up as discoveries.</p>
+<blockquote>
+<p>Catching a fault you planted yourself proves your instrument works. It proves nothing about the world. Blurring those two would be the fastest way to lose the credibility this project is trying to build.</p>
+</blockquote>
+<p><strong>MU-5 (Must):</strong> The harness shall include at least two models whose behaviour is not engineered, matched on accuracy to within a margin fixed before training — their one-step skill scores against the baselines, per task and region, differing by less than that margin, recorded as part of the MU-6 pre-registration — and differing instead in how they derive their stated uncertainty: at minimum, one network predicting its own error bar directly, and one small ensemble whose disagreement supplies the error bar. The ensemble&#x27;s own point prediction, and the exact rule mapping member disagreement to a stated confidence range, shall both be fixed in advance as part of the same recipe, corrected for the fact that a small ensemble&#x27;s raw spread tends to understate its true uncertainty.</p>
+<p><strong>In plain words:</strong> at least two genuine models that we haven&#x27;t rigged — matched on accuracy against a line drawn <em>before</em> training, not just eyeballed afterwards — but working out their confidence in different ways. One guesses its own error bar; the other is a small group of models whose disagreement <em>is</em> the error bar. We also decide, in advance, exactly what the ensemble&#x27;s single &quot;best guess&quot; is (its members&#x27; average, or one designated member) and exactly how its spread turns into a confidence range — correcting for the fact that a small group of models is naturally a bit overconfident about its own spread, so the &quot;the ensemble looks overconfident&quot; result can&#x27;t just be an artefact of how we did that conversion.</p>
+<blockquote>
+<p>Varying accuracy proves nothing — everyone accepts a worse model is worse. Varying only the confidence machinery is what makes the interesting comparison possible: ordinary error scores can&#x27;t separate these two, and the judge is designed to. But &quot;matched as closely as practicable&quot; was not a criterion anyone could check — a measurable margin, fixed before training under MU-6, is what makes the whole headline comparison falsifiable rather than merely asserted.</p>
+</blockquote>
+<p><strong>MU-6 (Must):</strong> The architecture, training recipe, stopping rule, the MU-5 accuracy-matching margin, the MU-1 uncertainty format, and an explicit written prediction of how the unrigged models will rank shall be recorded in the repository before the judge is first run against them; the resulting verdicts shall be published unchanged whether or not the prediction holds.</p>
+<p><strong>In plain words:</strong> write down how the honest models are built, exactly how &quot;matched&quot; and &quot;uncertain&quot; are measured, and which one we expect to win — before running the judge. Then publish the result either way.</p>
+<blockquote>
+<p>Writing the prediction down first is what protects it from becoming a rigged model in disguise — a prediction written after seeing the result isn&#x27;t a prediction. Published deep-learning work already makes the ordinal ranking here reasonably predictable (an ensemble usually calibrates better out-of-region than a single network&#x27;s self-estimate); the genuinely open questions are the specifics — the exact bands, the horizon split, the calibration-versus-sharpness trade-off — and the pre-registration&#x27;s value doesn&#x27;t depend on the headline ranking being a surprise. Publishing the result unchanged either way is what matters, not manufacturing suspense.</p>
+</blockquote>
+<p><strong>MU-7 (Must):</strong> Models shall be trained and evaluated on disjoint trajectory segments — no evaluation rollout may start from an initial condition used in training, for either world.</p>
+<p><strong>In plain words:</strong> no model is ever tested starting from a point it already saw during training. Because these systems repeat themselves (foxes-and-rabbits cycles, the pendulum&#x27;s energy shells), test states can still <em>resemble</em> training states by design — genuine novelty comes from the out-of-region starts in WD-5, not from this requirement, which only guards against literally re-using a training start.</p>
+<blockquote>
+<p>Kapoor and Narayanan document this kind of leakage as a major, underappreciated cause of overstated results across machine-learning research. A judge whose subject was trained on the test set measures nothing at all.</p>
+</blockquote>
+<p><strong>MU-8 (Must):</strong> Model training shall be seeded and reproducible, such that re-training from the same seed produces the same model and therefore the same verdict.</p>
+<p><strong>In plain words:</strong> training the model again from the same starting point gives you the identical model, and so the identical verdict.</p>
+<p><strong>MU-9 (Must):</strong> Adding a new model shall require implementing the MU-1 interface and nothing else — no changes to the judge, the worlds, or the reporting layer.</p>
+<p><strong>In plain words:</strong> plugging in someone else&#x27;s model should mean writing one small adapter and touching nothing else.</p>
+<blockquote>
+<p>This is what turns &quot;reusable checker&quot; from a claim into something the code can be held to — and it&#x27;s what Mor will judge the project on. Promoted from Should to Must: Mor&#x27;s entire goal in the Target User section has no other requirement that makes it enforceable, and an interface that only ever fits the toy would quietly falsify the project&#x27;s own claim about itself, which is this document&#x27;s own definition of Must.</p>
+</blockquote>
+<p><strong>MU-10 (Won&#x27;t):</strong> Large pretrained models, foundation models, and anything requiring specialised hardware are out of scope.</p>
+<p><strong>In plain words:</strong> no big AI models. We make no attempt to judge a serious world model.</p>
+<hr>
 <h2 id="domain-3-the-judge">Domain 3 — The Judge</h2>
 <p>This is the product. Everything else exists to give it something to grade.</p>
 <p>The judge takes what a model predicted and what actually happened, and returns a verdict: how far ahead this model can be believed, for which job, measured against what, and with an explicit list of what was never tested. It never looks inside the model.</p>
-<div class="req"><div class="req-id">JU-1 <span class="priority must">Must</span></div>
-<p>The judge shall receive only a model's stated predictions and uncertainties, the outcomes that followed, and the world's declared divergence benchmark and tasks. It shall not receive the model's identity, internals, architecture, or training history.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>the judge only ever sees what the model predicted and what actually happened. It is never told whose model it is or how it works inside.</p></div>
-</div>
-<span class="sidenote">Dawid's prequential principle. This makes the judge <em>blind</em> to the model's identity — it cannot favour a model for its architecture or its author's reputation. That is not the same as banking's independence, which is organisational: a separate team, reporting separately, free to challenge the model builder. Here one person writes the models, the judge, and the thresholds; JU-10 states that limitation plainly rather than letting this line imply more than it delivers.</span>
-<div class="req"><div class="req-id">JU-2 <span class="priority must">Must</span></div>
-<p>The judge shall report one-step accuracy as a skill score relative to the persistence and linear baselines, never as an absolute error alone.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>never report "the error was 0.03". Report "it beat doing-nothing by this much".</p></div>
-</div>
-<span class="sidenote">Murphy's framework: 0.03 means nothing until you know that doing nothing scores 0.04.</span>
-<div class="req"><div class="req-id">JU-3 <span class="priority must">Must</span></div>
-<p>The judge shall report prediction error as a function of rollout length, benchmarked against the world's own divergence benchmark (WD-4) rather than against zero.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>show how wrong it gets the further ahead it predicts — and compare that against how fast the world itself becomes unpredictable, not against perfection.</p></div>
-</div>
-<span class="sidenote">The question is never "is there error". It's "is there more error than the world itself produces".</span>
-<div class="req"><div class="req-id">JU-4 <span class="priority must">Must</span></div>
-<p>The judge shall report two distinct things and never conflate them: (a) a calibration diagnostic — observed coverage, i.e. how often outcomes actually fell inside the model's stated range — checked separately for starts inside and outside the training region; and (b) an overall skill summary computed with a strictly proper scoring rule, so a model cannot improve its summary score by misstating its own confidence.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>check two different things and don't mix them up. First: when it said "I'm 90% sure", was it right about 90% of the time — checked separately on familiar and unfamiliar ground? Second, separately: an overall score built from maths that a model can't cheat by lying about how sure it is. The first tells you <em>if</em> it's honest; the second is a single number built so that honesty is the winning strategy.</p></div>
-</div>
-<span class="sidenote">Gneiting and Raftery: the wrong choice of scoring rule can be gamed by a model that misstates its own confidence — that's requirement (b). But a scoring rule alone doesn't show a reader <em>where</em> miscalibration happens; the coverage diagnostic in (a), which is what the calibration chart (RP-3) actually draws, is the separate, necessary complement, per Gneiting/Balabdaoui/Raftery's calibration-and-sharpness framework.</span>
-<div class="req"><div class="req-id">JU-5 <span class="priority must">Must</span></div>
-<p>The judge shall report sharpness alongside calibration, and shall not treat calibration alone as sufficient.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>also check the model isn't just hedging. "Somewhere between zero and a million" is technically always right and completely useless.</p></div>
-</div>
-<span class="sidenote">Without this the judge would reward cowardice, and the vaguest model would win.</span>
-<div class="req"><div class="req-id">JU-6 <span class="priority must">Must</span></div>
-<p>Beyond the point where the world's own divergence (WD-4) exceeds the task tolerance, the judge shall stop grading individual trajectories and grade statistical agreement instead, against a third reference — a <strong>conditioned climatology</strong>: the long-run statistics of the world restricted to the invariant the true discretized trajectory actually holds at each point compared (its energy shell for the pendulum, its conserved orbit for foxes-and-rabbits), tracked from the true trajectory itself rather than assumed constant, since neither world has one single long-run "climate" to compare against otherwise. Where an action, or the integrator's own numerical drift (WD-3), moves the trajectory to a different invariant value mid-rollout, the judge shall condition on the invariant in force at each point compared.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>past the point where nobody could predict the exact path, stop marking the precise numbers and start marking whether the general pattern is right — compared against "what this world usually does starting from roughly here," not some single average for the whole world, because these two worlds don't have just one "usual". "Roughly here" is re-measured from the real trajectory as it goes, not fixed once at the start, because both a lever-pull and the maths engine's own small errors can quietly shift it.</p></div>
-</div>
-<span class="sidenote">This is weather versus climate. Nobody grades a forecast for a specific day nine months out; they check whether the predicted climate is right. The judge must switch the same way — and must say where it switched, and against which "climate", because neither foxes-and-rabbits nor the pendulum settles into one average state the way a weather system does.</span>
-<div class="req"><div class="req-id">JU-7 <span class="priority must">Must</span></div>
-<p>The judge shall compute a trust horizon for every combination of model, world, and task, reported both as a step count and in the world's own physical time units, and shall never report one without naming the task and tolerance it belongs to.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>every "trust it for N steps" comes stapled to the job it applies to, and is also translated into real time (seconds, or a fraction of the world's natural cycle) — because a step is an arbitrary size we chose (WD-3), and "14 steps" doesn't mean the same thing in two different worlds. There is no single trust number, and no comparing raw step counts across worlds.</p></div>
-</div>
-<div class="req"><div class="req-id">JU-8 <span class="priority must">Must</span></div>
-<p>The judge shall count exceptions — outcomes falling outside the model's stated confidence range — over a set of statistically independent trials (pre-declared horizons, each from an independent starting condition; never pooled across the correlated steps within a single rollout), compare the count against the rate the model's own confidence implies using a declared statistical test at the declared sample size, and assign a status from a fixed set of bands, with each band's boundaries and its false-alarm probability at that sample size declared in advance.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>count how often reality landed outside the model's stated confidence range — using a set of separate, independent test runs, not just one long rollout, because the steps inside one rollout aren't independent of each other and pooling them would make the count misleading. A model claiming 95% confidence should be caught out about one time in twenty. Too many misses means its confidence was fiction, however good its average looked — but <em>too few</em> misses is also a fault: it means the model padded its ranges to play safe, which is exactly what the sharpness check (JU-5) exists to catch. The bands are colour-coded status lines drawn <em>before</em> any results are seen, the same way a bank's own limits are.</p></div>
-</div>
-<span class="sidenote">This is the banking mechanism, imported directly — with the statistics underneath it made explicit, because a banking-style band is only meaningful if the count it's judging came from independent trials in the first place.</span>
-<div class="req"><div class="req-id">JU-9 <span class="priority must">Must</span></div>
-<p>Every verdict shall be one structured record containing: skill scores against both baselines, error against horizon with the divergence benchmark, calibration and sharpness inside and outside the training region, exception counts against thresholds, per-task trust horizons, and an explicit list of what was not tested.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>the verdict is one tidy record with everything in it — including a list of what we never checked.</p></div>
-</div>
-<span class="sidenote">Mitchell's model cards: stating what wasn't evaluated matters more than the headline score. A verdict reporting only what was measured invites the reader to assume everything else was fine.</span>
-<div class="req"><div class="req-id">JU-10 <span class="priority must">Must</span></div>
-<p>Every verdict shall carry a statement of the judge's own limitations, including at minimum: that this method validates the middle of the distribution rather than the extremes; that a toy world validates the harness rather than the field; that the judge, the models, and the thresholds share a single author, so the blinding in JU-1 is not the organisational independence banking practice relies on; that this project transplants banking's backtesting and ex-ante-threshold practices but not its ongoing monitoring or its power to force a stop — the missing "who forces the stop" authority is exactly the gap the essay names, not something this toy claims to have solved; that the judge's own thresholds and metric choices are themselves modelling decisions, fixed in advance but not beyond challenge; that the toy worlds contain no genuine off-model surprises by construction (WD-8), so the judge's behaviour under a real surprise is untested; and that "control" and "planning" (WD-6) name the tolerance regime used to grade passive, open-loop prediction — the judge does not test whether a model can select its own actions to achieve a goal, which is the closed-loop use a world model is actually built for.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>every verdict says what the judge itself can't see. Mainly: this kind of checking is weakest on rare disasters, which is exactly where the damage happens; the same person built the models and the judge, so "blind" is not the same as "independent"; this project only borrows part of what banks do — the counting and the pre-set limits, not the ongoing watch or the power to actually force a stop; the judge's own rules were still somebody's judgement call, even though they were written down in advance; and "planning" here means grading a prediction against a lever-pull someone else chose, not testing whether the model can choose its own lever-pulls to reach a goal.</p></div>
-</div>
-<span class="sidenote">Rebonato's objection turned on ourselves: a model can pass every backtest and still be structurally wrong. Derman's rule — know what you're ignoring — makes saying so mandatory. Applied to the judge itself, not just the models it grades.</span>
-<div class="req"><div class="req-id">JU-11 <span class="priority must">Must</span></div>
-<p>All thresholds, band definitions, and metric choices shall be fixed and recorded before the judge is run against the unrigged models.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>decide where the pass/fail lines sit before seeing any results, so nobody can move the goalposts once the answers are in.</p></div>
-</div>
-<span class="sidenote">The judge has exactly one subjective part: where its thresholds sit — including the exception bands in JU-8, which must be derived from the declared sample size and confidence level, not chosen by eye. Fixing them in advance is what stops them being nudged until the answer looks interesting.</span>
-<div class="req"><div class="req-id">JU-12 <span class="priority must">Must</span></div>
-<p>The judge shall be a pure function of its inputs, with no file, network, clock, or random-number access anywhere in its call graph.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>the judge does arithmetic on what it's handed and nothing else — it never reads files, checks the time, or rolls dice.</p></div>
-</div>
-<span class="sidenote">Promoted from Should to Must: NF-1's byte-identical verdict requirement has no other guarantee behind it, and NF-6's own rationale already named this as load-bearing.</span>
-<div class="req"><div class="req-id">JU-13 <span class="priority wont">Won't</span></div>
-<p>The judge will not use a language model or any learned component.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>the judge is plain arithmetic, not an AI. Its only judgement calls are the thresholds, which are written down.</p></div>
-</div>
-<span class="sidenote">Automated judges built on language models have documented biases — favouring longer answers, favouring whatever came first, favouring their own outputs. Ours avoids that entire class of problem by not being one.</span>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<p><strong>JU-1 (Must):</strong> The judge shall receive only a model&#x27;s stated predictions and uncertainties, the outcomes that followed, and the world&#x27;s declared divergence benchmark and tasks. It shall not receive the model&#x27;s identity, internals, architecture, or training history.</p>
+<p><strong>In plain words:</strong> the judge only ever sees what the model predicted and what actually happened. It is never told whose model it is or how it works inside.</p>
+<blockquote>
+<p>Dawid&#x27;s prequential principle. This makes the judge <em>blind</em> to the model&#x27;s identity — it cannot favour a model for its architecture or its author&#x27;s reputation. That is not the same as banking&#x27;s independence, which is organisational: a separate team, reporting separately, free to challenge the model builder. Here one person writes the models, the judge, and the thresholds; JU-10 states that limitation plainly rather than letting this line imply more than it delivers.</p>
+</blockquote>
+<p><strong>JU-2 (Must):</strong> The judge shall report one-step accuracy as a skill score relative to the persistence and linear baselines, never as an absolute error alone.</p>
+<p><strong>In plain words:</strong> never report &quot;the error was 0.03&quot;. Report &quot;it beat doing-nothing by this much&quot;.</p>
+<blockquote>
+<p>Murphy&#x27;s framework: 0.03 means nothing until you know that doing nothing scores 0.04.</p>
+</blockquote>
+<p><strong>JU-3 (Must):</strong> The judge shall report prediction error as a function of rollout length, benchmarked against the world&#x27;s own divergence benchmark (WD-4) rather than against zero.</p>
+<p><strong>In plain words:</strong> show how wrong it gets the further ahead it predicts — and compare that against how fast the world itself becomes unpredictable, not against perfection.</p>
+<blockquote>
+<p>The question is never &quot;is there error&quot;. It&#x27;s &quot;is there more error than the world itself produces&quot;.</p>
+</blockquote>
+<p><strong>JU-4 (Must):</strong> The judge shall report two distinct things and never conflate them: (a) a calibration diagnostic — observed coverage, i.e. how often outcomes actually fell inside the model&#x27;s stated range — checked separately for starts inside and outside the training region; and (b) an overall skill summary computed with a strictly proper scoring rule, so a model cannot improve its summary score by misstating its own confidence.</p>
+<p><strong>In plain words:</strong> check two different things and don&#x27;t mix them up. First: when it said &quot;I&#x27;m 90% sure&quot;, was it right about 90% of the time — checked separately on familiar and unfamiliar ground? Second, separately: an overall score built from maths that a model can&#x27;t cheat by lying about how sure it is. The first tells you <em>if</em> it&#x27;s honest; the second is a single number built so that honesty is the winning strategy.</p>
+<blockquote>
+<p>Gneiting and Raftery: the wrong choice of scoring rule can be gamed by a model that misstates its own confidence — that&#x27;s requirement (b). But a scoring rule alone doesn&#x27;t show a reader <em>where</em> miscalibration happens; the coverage diagnostic in (a), which is what the calibration chart (RP-3) actually draws, is the separate, necessary complement, per Gneiting/Balabdaoui/Raftery&#x27;s calibration-and-sharpness framework.</p>
+</blockquote>
+<p><strong>JU-5 (Must):</strong> The judge shall report sharpness alongside calibration, and shall not treat calibration alone as sufficient.</p>
+<p><strong>In plain words:</strong> also check the model isn&#x27;t just hedging. &quot;Somewhere between zero and a million&quot; is technically always right and completely useless.</p>
+<blockquote>
+<p>Without this the judge would reward cowardice, and the vaguest model would win.</p>
+</blockquote>
+<p><strong>JU-6 (Must):</strong> Beyond the point where the world&#x27;s own divergence (WD-4) exceeds the task tolerance, the judge shall stop grading individual trajectories and grade statistical agreement instead, against a third reference — a <strong>conditioned climatology</strong>: the long-run statistics of the world restricted to the invariant the true discretized trajectory actually holds at each point compared (its energy shell for the pendulum, its conserved orbit for foxes-and-rabbits), tracked from the true trajectory itself rather than assumed constant, since neither world has one single long-run &quot;climate&quot; to compare against otherwise. Where an action, or the integrator&#x27;s own numerical drift (WD-3), moves the trajectory to a different invariant value mid-rollout, the judge shall condition on the invariant in force at each point compared.</p>
+<p><strong>In plain words:</strong> past the point where nobody could predict the exact path, stop marking the precise numbers and start marking whether the general pattern is right — compared against &quot;what this world usually does starting from roughly here,&quot; not some single average for the whole world, because these two worlds don&#x27;t have just one &quot;usual&quot;. &quot;Roughly here&quot; is re-measured from the real trajectory as it goes, not fixed once at the start, because both a lever-pull and the maths engine&#x27;s own small errors can quietly shift it.</p>
+<blockquote>
+<p>This is weather versus climate. Nobody grades a forecast for a specific day nine months out; they check whether the predicted climate is right. The judge must switch the same way — and must say where it switched, and against which &quot;climate&quot;, because neither foxes-and-rabbits nor the pendulum settles into one average state the way a weather system does.</p>
+</blockquote>
+<p><strong>JU-7 (Must):</strong> The judge shall compute a trust horizon for every combination of model, world, and task, reported both as a step count and in the world&#x27;s own physical time units, and shall never report one without naming the task and tolerance it belongs to.</p>
+<p><strong>In plain words:</strong> every &quot;trust it for N steps&quot; comes stapled to the job it applies to, and is also translated into real time (seconds, or a fraction of the world&#x27;s natural cycle) — because a step is an arbitrary size we chose (WD-3), and &quot;14 steps&quot; doesn&#x27;t mean the same thing in two different worlds. There is no single trust number, and no comparing raw step counts across worlds.</p>
+<p><strong>JU-8 (Must):</strong> The judge shall count exceptions — outcomes falling outside the model&#x27;s stated confidence range — over a set of statistically independent trials (pre-declared horizons, each from an independent starting condition; never pooled across the correlated steps within a single rollout), compare the count against the rate the model&#x27;s own confidence implies using a declared statistical test at the declared sample size, and assign a status from a fixed set of bands, with each band&#x27;s boundaries and its false-alarm probability at that sample size declared in advance.</p>
+<p><strong>In plain words:</strong> count how often reality landed outside the model&#x27;s stated confidence range — using a set of separate, independent test runs, not just one long rollout, because the steps inside one rollout aren&#x27;t independent of each other and pooling them would make the count misleading. A model claiming 95% confidence should be caught out about one time in twenty. Too many misses means its confidence was fiction, however good its average looked — but <em>too few</em> misses is also a fault: it means the model padded its ranges to play safe, which is exactly what the sharpness check (JU-5) exists to catch. The bands are colour-coded status lines drawn <em>before</em> any results are seen, the same way a bank&#x27;s own limits are.</p>
+<blockquote>
+<p>This is the banking mechanism, imported directly — with the statistics underneath it made explicit, because a banking-style band is only meaningful if the count it&#x27;s judging came from independent trials in the first place.</p>
+</blockquote>
+<p><strong>JU-9 (Must):</strong> Every verdict shall be one structured record containing: skill scores against both baselines, error against horizon with the divergence benchmark, calibration and sharpness inside and outside the training region, exception counts against thresholds, per-task trust horizons, and an explicit list of what was not tested.</p>
+<p><strong>In plain words:</strong> the verdict is one tidy record with everything in it — including a list of what we never checked.</p>
+<blockquote>
+<p>Mitchell&#x27;s model cards: stating what wasn&#x27;t evaluated matters more than the headline score. A verdict reporting only what was measured invites the reader to assume everything else was fine.</p>
+</blockquote>
+<p><strong>JU-10 (Must):</strong> Every verdict shall carry a statement of the judge&#x27;s own limitations, including at minimum: that this method validates the middle of the distribution rather than the extremes; that a toy world validates the harness rather than the field; that the judge, the models, and the thresholds share a single author, so the blinding in JU-1 is not the organisational independence banking practice relies on; that this project transplants banking&#x27;s backtesting and ex-ante-threshold practices but not its ongoing monitoring or its power to force a stop — the missing &quot;who forces the stop&quot; authority is exactly the gap the essay names, not something this toy claims to have solved; that the judge&#x27;s own thresholds and metric choices are themselves modelling decisions, fixed in advance but not beyond challenge; that the toy worlds contain no genuine off-model surprises by construction (WD-8), so the judge&#x27;s behaviour under a real surprise is untested; and that &quot;control&quot; and &quot;planning&quot; (WD-6) name the tolerance regime used to grade passive, open-loop prediction — the judge does not test whether a model can select its own actions to achieve a goal, which is the closed-loop use a world model is actually built for.</p>
+<p><strong>In plain words:</strong> every verdict says what the judge itself can&#x27;t see. Mainly: this kind of checking is weakest on rare disasters, which is exactly where the damage happens; the same person built the models and the judge, so &quot;blind&quot; is not the same as &quot;independent&quot;; this project only borrows part of what banks do — the counting and the pre-set limits, not the ongoing watch or the power to actually force a stop; the judge&#x27;s own rules were still somebody&#x27;s judgement call, even though they were written down in advance; and &quot;planning&quot; here means grading a prediction against a lever-pull someone else chose, not testing whether the model can choose its own lever-pulls to reach a goal.</p>
+<blockquote>
+<p>Rebonato&#x27;s objection turned on ourselves: a model can pass every backtest and still be structurally wrong. Derman&#x27;s rule — know what you&#x27;re ignoring — makes saying so mandatory. Applied to the judge itself, not just the models it grades.</p>
+</blockquote>
+<p><strong>JU-11 (Must):</strong> All thresholds, band definitions, and metric choices shall be fixed and recorded before the judge is run against the unrigged models.</p>
+<p><strong>In plain words:</strong> decide where the pass/fail lines sit before seeing any results, so nobody can move the goalposts once the answers are in.</p>
+<blockquote>
+<p>The judge has exactly one subjective part: where its thresholds sit — including the exception bands in JU-8, which must be derived from the declared sample size and confidence level, not chosen by eye. Fixing them in advance is what stops them being nudged until the answer looks interesting.</p>
+</blockquote>
+<p><strong>JU-12 (Must):</strong> The judge shall be a pure function of its inputs, with no file, network, clock, or random-number access anywhere in its call graph.</p>
+<p><strong>In plain words:</strong> the judge does arithmetic on what it&#x27;s handed and nothing else — it never reads files, checks the time, or rolls dice.</p>
+<blockquote>
+<p>Promoted from Should to Must: NF-1&#x27;s byte-identical verdict requirement has no other guarantee behind it, and NF-6&#x27;s own rationale already named this as load-bearing.</p>
+</blockquote>
+<p><strong>JU-13 (Won&#x27;t):</strong> The judge will not use a language model or any learned component.</p>
+<p><strong>In plain words:</strong> the judge is plain arithmetic, not an AI. Its only judgement calls are the thresholds, which are written down.</p>
+<blockquote>
+<p>Automated judges built on language models have documented biases — favouring longer answers, favouring whatever came first, favouring their own outputs. Ours avoids that entire class of problem by not being one.</p>
+</blockquote>
+<hr>
 <h2 id="domain-4-showing-the-result">Domain 4 — Showing the Result</h2>
 <p>A verdict nobody can read is not a verdict. This domain covers what comes out of the judge and how it is presented.</p>
 <p>The audience test is simple: Dev has ten minutes, no risk background, and will look at two charts. If the point does not land in that time, the project has failed regardless of how correct the arithmetic is.</p>
-<div class="req"><div class="req-id">RP-1 <span class="priority must">Must</span></div>
-<p>The primary chart shall be a backtesting exception plot: predictions with their stated confidence range, actual outcomes drawn over them, every outcome falling outside its range marked, and the observed exception count shown against the count the model's own stated confidence implies, with the resulting JU-8 band named on the chart.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>the main picture shows what the model expected, what actually happened, and circles every time reality landed outside what the model said was likely — and it also has to say how many misses were <em>expected</em> next to how many actually happened, because some misses are normal, and the chart shouldn't look damning for a model that's behaving exactly as it should.</p></div>
-</div>
-<span class="sidenote">Anyone from a risk background recognises this chart instantly, which is the point — it is the visual proof that banking's backtesting discipline has been transplanted. Everyone else gets it from the caption. Without the expected count alongside the actual one, the chart can't tell an honestly-calibrated model from an overconfident one — it would just show circles either way.</span>
-<div class="req"><div class="req-id">RP-2 <span class="priority must">Must</span></div>
-<p>A second chart shall show error growing with prediction distance, with the world's own divergence benchmark (WD-4) drawn on the same axes as a reference curve, on a scale chosen so the gap between the two lines stays legible at short horizons, and its caption shall state the reading rule directly: only the gap above the reference line is the model's fault.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>a picture of how wrong the model gets the further ahead it guesses — with a second line showing how fast the world becomes unguessable anyway, drawn so you can actually see the two lines separate early on, not just once they've both grown huge. The caption spells out the one thing this chart is for: only the gap <em>above</em> the world's own line counts against the model.</p></div>
-</div>
-<span class="sidenote">The gap between the two lines is the model's fault. Everything under the reference line is nobody's fault. Drawing them together is what makes that distinction visible rather than argued — but only if a reader can actually see where they diverge, and only if the caption states the rule rather than leaving Dev to infer it in ten minutes.</span>
-<div class="req"><div class="req-id">RP-3 <span class="priority must">Must</span></div>
-<p>A third chart shall show calibration — stated confidence against how often that confidence was justified — plotted separately for familiar and unfamiliar starting points, with the perfect-calibration diagonal drawn and labelled, and its caption stated in natural frequencies rather than percentages: "of every 100 ranges it drew at 90% confidence, about 90 should contain the true outcome."</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>a picture answering "when it said 90% sure, was it right 90% of the time?" — shown separately for familiar and unfamiliar territory, with a labelled line showing what "perfectly honest" looks like, and a caption that says it as a count out of 100, not a percentage, because readers misjudge percentages far more reliably than they misjudge "9 times out of 10."</p></div>
-</div>
-<div class="req"><div class="req-id">RP-4 <span class="priority must">Must</span></div>
-<p>The results shall include a comparison table showing, for every model, its ranking by ordinary error alongside its trust horizon for each task, with any row where the two rankings disagree visually marked, and a one-sentence caption stating the disagreement directly (for example: "Ordinary error says these two models are equals; the judge does not.").</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>one table putting the usual accuracy score next to the trust horizon — with the interesting rows, where the two disagree, highlighted and explained in one sentence, because a reader will not spontaneously spot a rank reversal buried in a table, and the whole project's punchline lives in exactly that comparison.</p></div>
-</div>
-<span class="sidenote">This table is the actual result of the project. If ordinary error ranks two models the same and the judge separates them, that difference is the entire argument, and it needs to be visible in one glance rather than reconstructed from three charts.</span>
-<div class="req"><div class="req-id">RP-5 <span class="priority must">Must</span></div>
-<p>Every chart shall carry a short plain-language caption (two to three sentences) stating what it shows, how to read it, and what a reader should conclude.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>every picture comes with a couple of ordinary sentences saying what it means and what to actually look at — one sentence is enough to name a chart, but not enough to also teach a reader how to read it, which these charts need.</p></div>
-</div>
-<div class="req"><div class="req-id">RP-6 <span class="priority must">Must</span></div>
-<p>Every verdict shall also be written in a structured machine-readable form, not only as charts.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>the verdict is saved as data as well as pictures, so it can be checked, compared, and re-read by other tools.</p></div>
-</div>
-<div class="req"><div class="req-id">RP-7 <span class="priority must">Must</span></div>
-<p>The complete result set shall be reproducible from a single documented command on an ordinary laptop.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>one command rebuilds every number and every chart from scratch.</p></div>
-</div>
-<span class="sidenote">A governance claim that cannot be re-run by a sceptic is a claim on trust, which is precisely what this project says should not be accepted.</span>
-<div class="req"><div class="req-id">RP-8 <span class="priority must">Must</span></div>
-<p>Output involving fixture models shall visibly mark them as fixtures at the point of display, not only in surrounding documentation.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>the deliberately broken models are labelled as such right on the chart, not just in the notes underneath.</p></div>
-</div>
-<span class="sidenote">Charts get screenshotted and pasted somewhere else without their context. The label has to travel with the image.</span>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<p><strong>RP-1 (Must):</strong> The primary chart shall be a backtesting exception plot: predictions with their stated confidence range, actual outcomes drawn over them, every outcome falling outside its range marked, and the observed exception count shown against the count the model&#x27;s own stated confidence implies, with the resulting JU-8 band named on the chart.</p>
+<p><strong>In plain words:</strong> the main picture shows what the model expected, what actually happened, and circles every time reality landed outside what the model said was likely — and it also has to say how many misses were <em>expected</em> next to how many actually happened, because some misses are normal, and the chart shouldn&#x27;t look damning for a model that&#x27;s behaving exactly as it should.</p>
+<blockquote>
+<p>Anyone from a risk background recognises this chart instantly, which is the point — it is the visual proof that banking&#x27;s backtesting discipline has been transplanted. Everyone else gets it from the caption. Without the expected count alongside the actual one, the chart can&#x27;t tell an honestly-calibrated model from an overconfident one — it would just show circles either way.</p>
+</blockquote>
+<p><strong>RP-2 (Must):</strong> A second chart shall show error growing with prediction distance, with the world&#x27;s own divergence benchmark (WD-4) drawn on the same axes as a reference curve, on a scale chosen so the gap between the two lines stays legible at short horizons, and its caption shall state the reading rule directly: only the gap above the reference line is the model&#x27;s fault.</p>
+<p><strong>In plain words:</strong> a picture of how wrong the model gets the further ahead it guesses — with a second line showing how fast the world becomes unguessable anyway, drawn so you can actually see the two lines separate early on, not just once they&#x27;ve both grown huge. The caption spells out the one thing this chart is for: only the gap <em>above</em> the world&#x27;s own line counts against the model.</p>
+<blockquote>
+<p>The gap between the two lines is the model&#x27;s fault. Everything under the reference line is nobody&#x27;s fault. Drawing them together is what makes that distinction visible rather than argued — but only if a reader can actually see where they diverge, and only if the caption states the rule rather than leaving Dev to infer it in ten minutes.</p>
+</blockquote>
+<p><strong>RP-3 (Must):</strong> A third chart shall show calibration — stated confidence against how often that confidence was justified — plotted separately for familiar and unfamiliar starting points, with the perfect-calibration diagonal drawn and labelled, and its caption stated in natural frequencies rather than percentages: &quot;of every 100 ranges it drew at 90% confidence, about 90 should contain the true outcome.&quot;</p>
+<p><strong>In plain words:</strong> a picture answering &quot;when it said 90% sure, was it right 90% of the time?&quot; — shown separately for familiar and unfamiliar territory, with a labelled line showing what &quot;perfectly honest&quot; looks like, and a caption that says it as a count out of 100, not a percentage, because readers misjudge percentages far more reliably than they misjudge &quot;9 times out of 10.&quot;</p>
+<p><strong>RP-4 (Must):</strong> The results shall include a comparison table showing, for every model, its ranking by ordinary error alongside its trust horizon for each task, with any row where the two rankings disagree visually marked, and a one-sentence caption stating the disagreement directly (for example: &quot;Ordinary error says these two models are equals; the judge does not.&quot;).</p>
+<p><strong>In plain words:</strong> one table putting the usual accuracy score next to the trust horizon — with the interesting rows, where the two disagree, highlighted and explained in one sentence, because a reader will not spontaneously spot a rank reversal buried in a table, and the whole project&#x27;s punchline lives in exactly that comparison.</p>
+<blockquote>
+<p>This table is the actual result of the project. If ordinary error ranks two models the same and the judge separates them, that difference is the entire argument, and it needs to be visible in one glance rather than reconstructed from three charts.</p>
+</blockquote>
+<p><strong>RP-5 (Must):</strong> Every chart shall carry a short plain-language caption (two to three sentences) stating what it shows, how to read it, and what a reader should conclude.</p>
+<p><strong>In plain words:</strong> every picture comes with a couple of ordinary sentences saying what it means and what to actually look at — one sentence is enough to name a chart, but not enough to also teach a reader how to read it, which these charts need.</p>
+<p><strong>RP-6 (Must):</strong> Every verdict shall also be written in a structured machine-readable form, not only as charts.</p>
+<p><strong>In plain words:</strong> the verdict is saved as data as well as pictures, so it can be checked, compared, and re-read by other tools.</p>
+<p><strong>RP-7 (Must):</strong> The complete result set shall be reproducible from a single documented command on an ordinary laptop.</p>
+<p><strong>In plain words:</strong> one command rebuilds every number and every chart from scratch.</p>
+<blockquote>
+<p>A governance claim that cannot be re-run by a sceptic is a claim on trust, which is precisely what this project says should not be accepted.</p>
+</blockquote>
+<p><strong>RP-8 (Must):</strong> Output involving fixture models shall visibly mark them as fixtures at the point of display, not only in surrounding documentation.</p>
+<p><strong>In plain words:</strong> the deliberately broken models are labelled as such right on the chart, not just in the notes underneath.</p>
+<blockquote>
+<p>Charts get screenshotted and pasted somewhere else without their context. The label has to travel with the image.</p>
+</blockquote>
+<hr>
 <h2 id="non-functional-requirements">Non-Functional Requirements</h2>
 <p>These describe how the whole system must behave rather than what it must do.</p>
-<div class="req"><div class="req-id">NF-1 <span class="priority must">Must</span></div>
-<p>Given identical inputs and seeds, the judge shall produce a byte-identical verdict across runs, across processes, and across machines of the same platform.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>the same inputs always produce exactly the same verdict, character for character — not merely a very similar one.</p></div>
-</div>
-<span class="sidenote"><strong>How this gets checked:</strong> serialise the entire verdict and compare it across ten consecutive runs, byte for byte. Comparing the whole record rather than selected fields means any new field is covered automatically, and anything non-deterministic added later fails loudly instead of quietly.<br><br>This is not tidiness. A checker whose answer wobbles between runs cannot be the basis of a decision, and everything this project claims about governance rests on it.</span>
-<div class="req"><div class="req-id">NF-2 <span class="priority must">Must</span></div>
-<p>The full result set — training the models under test, all rollouts, judging and charts — shall run to completion on an ordinary laptop with no specialised hardware, in minutes rather than hours, so that anyone can re-run the whole judge and check the verdict for themselves.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>it runs on a normal laptop in a few minutes, from scratch. That is the point of it: a sceptic does not have to take the author's word for any verdict — they can re-run everything and see the same result.</p></div>
-</div>
-<span class="sidenote">Exact runtime and sample-size numbers are pinned in the technical specification, not here, because the right runtime budget depends on the sample size Open Questions 1–2 settle (see below). The number there is a revisable engineering target that serves this purpose, backed by a measurement, not an estimate (v1.4, design-review-010).</span>
-<div class="req"><div class="req-id">NF-3 <span class="priority must">Must</span></div>
-<p>The judge shall depend only on the standard library and a small, named set of well-established scientific packages.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>almost no external code, and every piece of it common and long-established.</p></div>
-</div>
-<div class="req"><div class="req-id">NF-4 <span class="priority must">Must</span></div>
-<p>The repository shall contain nothing originating from the author's professional context — no internal figures, no employer name, no internal team or committee names. Banking practice shall be described in publicly documented, generic terms only.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>nothing from the author's day job goes in the repository, ever. Banking is described only from published public sources.</p></div>
-</div>
-<span class="sidenote">The repository is public from its first commit, so there is no window in which a mistake could be quietly fixed before the world sees it.</span>
-<div class="req"><div class="req-id">NF-5 <span class="priority must">Must</span></div>
-<p>No output shall claim more than the evidence supports. Where the harness cannot demonstrate something, the output shall say so plainly rather than omitting it.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>the project never says more than it can prove, and says out loud where it falls short.</p></div>
-</div>
-<span class="sidenote">This follows from the value and viability risks. Overclaiming on a public repository attached to a public essay costs more credibility than the result could ever earn.</span>
-<div class="req"><div class="req-id">NF-6 <span class="priority must">Must</span></div>
-<p>The judge, the worlds, the models, and the reporting layer shall be separable, with the judge importing nothing from the others.</p>
-<div class="req-gloss"><span class="req-gloss-label">In plain words</span>
-<p>the four parts stay in their own boxes, and the judge never reaches into any of them.</p></div>
-</div>
-<span class="sidenote">Promoted from Should to Must: this requirement's own rationale already said it "is what makes NF-1 achievable" — a Must depending on a Should was an inconsistency the review board flagged, not a considered choice.</span>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<p><strong>NF-1 (Must):</strong> Given identical inputs and seeds, the judge shall produce a byte-identical verdict across runs, across processes, and across machines of the same platform.</p>
+<p><strong>In plain words:</strong> the same inputs always produce exactly the same verdict, character for character — not merely a very similar one.</p>
+<blockquote>
+<p><strong>How this gets checked:</strong> serialise the entire verdict and compare it across ten consecutive runs, byte for byte. Comparing the whole record rather than selected fields means any new field is covered automatically, and anything non-deterministic added later fails loudly instead of quietly.</p>
+<p>This is not tidiness. A checker whose answer wobbles between runs cannot be the basis of a decision, and everything this project claims about governance rests on it.</p>
+</blockquote>
+<p><strong>NF-2 (Must):</strong> The full result set — training the models under test, all rollouts, judging and charts — shall run to completion on an ordinary laptop with no specialised hardware, in minutes rather than hours, so that anyone can re-run the whole judge and check the verdict for themselves.</p>
+<p><strong>In plain words:</strong> it runs on a normal laptop in a few minutes, from scratch. That is the point of it: a sceptic does not have to take the author&#x27;s word for any verdict — they can re-run everything and see the same result.</p>
+<blockquote>
+<p>Exact runtime and sample-size numbers are pinned in the technical specification, not here, because the right runtime budget depends on the sample size Open Questions 1–2 settle (see below). The number there is an engineering target that serves this purpose; it is revisable, and it must be backed by a measurement, not an estimate (design-review-010: 10 or 20 minutes serves re-runnability equally; hours does not).</p>
+</blockquote>
+<p><strong>NF-3 (Must):</strong> The judge shall depend only on the standard library and a small, named set of well-established scientific packages.</p>
+<p><strong>In plain words:</strong> almost no external code, and every piece of it common and long-established.</p>
+<p><strong>NF-4 (Must):</strong> The repository shall contain nothing originating from the author&#x27;s professional context — no internal figures, no employer name, no internal team or committee names. Banking practice shall be described in publicly documented, generic terms only.</p>
+<p><strong>In plain words:</strong> nothing from the author&#x27;s day job goes in the repository, ever. Banking is described only from published public sources.</p>
+<blockquote>
+<p>The repository is public from its first commit, so there is no window in which a mistake could be quietly fixed before the world sees it.</p>
+</blockquote>
+<p><strong>NF-5 (Must):</strong> No output shall claim more than the evidence supports. Where the harness cannot demonstrate something, the output shall say so plainly rather than omitting it.</p>
+<p><strong>In plain words:</strong> the project never says more than it can prove, and says out loud where it falls short.</p>
+<blockquote>
+<p>This follows from the value and viability risks. Overclaiming on a public repository attached to a public essay costs more credibility than the result could ever earn.</p>
+</blockquote>
+<p><strong>NF-6 (Must):</strong> The judge, the worlds, the models, and the reporting layer shall be separable, with the judge importing nothing from the others.</p>
+<p><strong>In plain words:</strong> the four parts stay in their own boxes, and the judge never reaches into any of them.</p>
+<blockquote>
+<p>Promoted from Should to Must: this requirement&#x27;s own rationale already said it &quot;is what makes NF-1 achievable&quot; — a Must depending on a Should was an inconsistency the review board flagged, not a considered choice.</p>
+</blockquote>
+<hr>
 <h2 id="assumptions">Assumptions</h2>
 <ol>
 <li>Exact ground truth from known equations is an acceptable substitute for real-world observation, for the purpose of validating the harness rather than the field.</li>
-<li>A model's stated uncertainty can be meaningfully compared against observed outcomes over the sample sizes a toy world produces — <strong>at risk in the same way Assumption 5 is</strong>: JU-8's independence requirement (independent trials, not correlated in-rollout steps) shrinks the usable sample further than raw step counts suggest, so this needs checking early rather than assumed.</li>
+<li>A model&#x27;s stated uncertainty can be meaningfully compared against observed outcomes over the sample sizes a toy world produces — <strong>at risk in the same way Assumption 5 is</strong>: JU-8&#x27;s independence requirement (independent trials, not correlated in-rollout steps) shrinks the usable sample further than raw step counts suggest, so this needs checking early rather than assumed.</li>
 <li>The two chosen worlds differ enough in predictability to exercise the divergence-benchmark logic.</li>
 <li>The reader of the results has no risk-management background and no intention of reading source code.</li>
 <li>Standard scientific Python produces reproducible floating-point results on a fixed platform when seeded and single-threaded.</li>
 </ol>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<blockquote>
+<p>Assumption 5 is the one most likely to bite. If it fails, NF-1 becomes considerably harder and the technical approach may need revisiting. Assumption 2 is close behind it — the exception-counting rules in JU-8 require independent trials, which shrinks the effective sample size below what the raw number of simulated steps suggests.</p>
+</blockquote>
+<hr>
 <h2 id="constraints">Constraints</h2>
 <ol>
 <li><strong>Public repository from the first commit.</strong> Nothing can be quietly corrected before it is world-readable.</li>
@@ -779,7 +699,7 @@ code {
 <li><strong>Ordinary consumer hardware.</strong> No GPU, no cluster.</li>
 <li><strong>The essay is already published in draft.</strong> The build must make good on what draft v2.7 promised, or the difference must be stated openly.</li>
 </ol>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<hr>
 <h2 id="out-of-scope">Out of Scope</h2>
 <ul>
 <li>Building, improving, or competing with any real world model.</li>
@@ -788,358 +708,89 @@ code {
 <li>Any claim about whether a specific published world model is trustworthy.</li>
 <li>Regulatory or standards advocacy. The project demonstrates a method; it does not propose a rule.</li>
 </ul>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<hr>
 <h2 id="open-questions">Open Questions</h2>
 <p>These are unresolved and carried forward to the next stage rather than guessed at now.</p>
 <ol>
-<li><strong>Where do the exception thresholds sit?</strong> To be derived, not guessed: from a declared statistical test (see JU-8) at the sample size fixed by Open Question 2, at a stated confidence level, following banking's band structure. A design decision for the technical specification, but a calculation, not a judgement call.</li>
+<li><strong>Where do the exception thresholds sit?</strong> To be derived, not guessed: from a declared statistical test (see JU-8) at the sample size fixed by Open Question 2, at a stated confidence level, following banking&#x27;s band structure. A design decision for the technical specification, but a calculation, not a judgement call.</li>
 <li><strong>How many rollouts make a sound sample?</strong> Exception counting needs enough <em>independent</em> trials (per JU-8) for the count to mean something — this and Open Question 1 must be settled together, since the sample size determines what the bands can honestly claim.</li>
 <li><strong>Is foxes-and-rabbits too well-behaved?</strong> Its divergence is slow, so its trust horizons may be long and uninteresting. The double pendulum exists partly to cover this, but if the tame world produces nothing worth reporting, that should be stated rather than padded.</li>
-<li><strong>What exactly is each unrigged model's stated uncertainty?</strong> Format (MU-1), and — for the ensemble specifically — the mapping from member spread to a confidence range, corrected for small-ensemble underdispersion (MU-5): both need to be fixed before any judging happens, per JU-11, for <em>both</em> unrigged models, not the ensemble alone.</li>
-<li><strong>What exact runtime and dependency budget does NF-2/NF-3 mean?</strong> "Minutes rather than hours" and "a small, named set" of packages need pinned numbers; deferred to the technical specification because the right runtime budget depends on the sample size Open Questions 1–2 settle.</li>
+<li><strong>What exactly is each unrigged model&#x27;s stated uncertainty?</strong> Format (MU-1), and — for the ensemble specifically — the mapping from member spread to a confidence range, corrected for small-ensemble underdispersion (MU-5): both need to be fixed before any judging happens, per JU-11, for <em>both</em> unrigged models, not the ensemble alone.</li>
+<li><strong>What exact runtime and dependency budget does NF-2/NF-3 mean?</strong> &quot;Minutes rather than hours&quot; and &quot;a small, named set&quot; of packages need pinned numbers; deferred to the technical specification because the right runtime budget depends on the sample size Open Questions 1–2 settle.</li>
 </ol>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<hr>
 <h2 id="requirements-index">Requirements Index</h2>
-<div style="overflow-x: auto;"><table><thead><tr>
-<th>ID</th>
-<th>Domain</th>
-<th>Summary</th>
-<th>Priority</th>
-</tr></thead><tbody>
-<tr>
-<td>WD-1</td>
-<td>Worlds</td>
-<td>Two reference worlds with exact ground truth</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>WD-2</td>
-<td>Worlds</td>
-<td>Common state-and-action interface</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>WD-3</td>
-<td>Worlds</td>
-<td>Shared integrator and step size, test-enforced</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>WD-4</td>
-<td>Worlds</td>
-<td>Each world reports its own divergence benchmark</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>WD-5</td>
-<td>Worlds</td>
-<td>Declared training and out-of-training regions, states and actions</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>WD-6</td>
-<td>Worlds</td>
-<td>At least two tasks with different tolerances</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>WD-7</td>
-<td>Worlds</td>
-<td>Seeded, byte-identical trajectories</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>WD-8</td>
-<td>Worlds</td>
-<td>No randomness, hidden state, or high-dimensional input</td>
-<td><span class="priority wont">Won't</span></td>
-</tr>
-<tr>
-<td>MU-1</td>
-<td>Models</td>
-<td>One interface returning prediction and a defined uncertainty format</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>MU-2</td>
-<td>Models</td>
-<td>Persistence and linear baselines, always compared</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>MU-3</td>
-<td>Models</td>
-<td>Three fixture models with specified failure modes</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>MU-4</td>
-<td>Models</td>
-<td>Fixtures labelled as fixtures everywhere</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>MU-5</td>
-<td>Models</td>
-<td>Two unrigged models, matched to a fixed margin, differing on uncertainty method</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>MU-6</td>
-<td>Models</td>
-<td>Recipe, formats, margin, and expected ranking recorded before judging</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>MU-7</td>
-<td>Models</td>
-<td>Training and evaluation data disjoint</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>MU-8</td>
-<td>Models</td>
-<td>Seeded, reproducible training</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>MU-9</td>
-<td>Models</td>
-<td>New models need only the interface</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>MU-10</td>
-<td>Models</td>
-<td>No large or pretrained models</td>
-<td><span class="priority wont">Won't</span></td>
-</tr>
-<tr>
-<td>JU-1</td>
-<td>Judge</td>
-<td>Sees only predictions and outcomes; blind, not independent</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>JU-2</td>
-<td>Judge</td>
-<td>Skill score against baselines, never absolute error alone</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>JU-3</td>
-<td>Judge</td>
-<td>Error against horizon, benchmarked on divergence</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>JU-4</td>
-<td>Judge</td>
-<td>Calibration diagnostic and scoring-rule summary, kept distinct</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>JU-5</td>
-<td>Judge</td>
-<td>Sharpness reported alongside calibration</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>JU-6</td>
-<td>Judge</td>
-<td>Switch to statistical grading against conditioned climatology</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>JU-7</td>
-<td>Judge</td>
-<td>Trust horizon per model, world, and task, in steps and world time</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>JU-8</td>
-<td>Judge</td>
-<td>Exception counting over independent trials, against derived bands</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>JU-9</td>
-<td>Judge</td>
-<td>One structured verdict record including what was not tested</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>JU-10</td>
-<td>Judge</td>
-<td>Every verdict states the judge's own limitations, including same-author blindness</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>JU-11</td>
-<td>Judge</td>
-<td>Thresholds fixed before judging the unrigged models</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>JU-12</td>
-<td>Judge</td>
-<td>Pure function, no I/O, clock, or randomness</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>JU-13</td>
-<td>Judge</td>
-<td>No language model or learned component in the judge</td>
-<td><span class="priority wont">Won't</span></td>
-</tr>
-<tr>
-<td>RP-1</td>
-<td>Reporting</td>
-<td>Backtesting exception plot with expected-vs-actual exception count</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>RP-2</td>
-<td>Reporting</td>
-<td>Error against horizon with divergence reference and reading rule</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>RP-3</td>
-<td>Reporting</td>
-<td>Calibration chart with diagonal, familiar and unfamiliar separately</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>RP-4</td>
-<td>Reporting</td>
-<td>Comparison table: ordinary error against trust horizon, disagreement marked</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>RP-5</td>
-<td>Reporting</td>
-<td>Short plain-language caption on every chart</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>RP-6</td>
-<td>Reporting</td>
-<td>Machine-readable verdict alongside charts</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>RP-7</td>
-<td>Reporting</td>
-<td>Full reproduction from one documented command</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>RP-8</td>
-<td>Reporting</td>
-<td>Fixtures marked as fixtures on the output itself</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>NF-1</td>
-<td>Non-functional</td>
-<td>Byte-identical verdicts across runs</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>NF-2</td>
-<td>Non-functional</td>
-<td>Runs on an ordinary laptop in minutes</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>NF-3</td>
-<td>Non-functional</td>
-<td>Minimal, well-established dependencies</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>NF-4</td>
-<td>Non-functional</td>
-<td>Nothing from the author's professional context</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>NF-5</td>
-<td>Non-functional</td>
-<td>No claim beyond the evidence</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-<tr>
-<td>NF-6</td>
-<td>Non-functional</td>
-<td>Judge separable, importing nothing from other layers</td>
-<td><span class="priority must">Must</span></td>
-</tr>
-</tbody></table></div>
-<p><strong>Totals:</strong> 45 requirements — 42 Must, 0 Should, 3 Won't.</p>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
+<table>
+<thead>
+<tr><th>ID</th><th>Domain</th><th>Summary</th><th>Priority</th></tr>
+</thead>
+<tbody>
+<tr><td>WD-1</td><td>Worlds</td><td>Two reference worlds with exact ground truth</td><td>Must</td></tr>
+<tr><td>WD-2</td><td>Worlds</td><td>Common state-and-action interface</td><td>Must</td></tr>
+<tr><td>WD-3</td><td>Worlds</td><td>Shared integrator and step size, test-enforced</td><td>Must</td></tr>
+<tr><td>WD-4</td><td>Worlds</td><td>Each world reports its own divergence benchmark</td><td>Must</td></tr>
+<tr><td>WD-5</td><td>Worlds</td><td>Declared training and out-of-training regions, states and actions</td><td>Must</td></tr>
+<tr><td>WD-6</td><td>Worlds</td><td>At least two tasks with different tolerances</td><td>Must</td></tr>
+<tr><td>WD-7</td><td>Worlds</td><td>Seeded, byte-identical trajectories</td><td>Must</td></tr>
+<tr><td>WD-8</td><td>Worlds</td><td>No randomness, hidden state, or high-dimensional input</td><td>Won&#x27;t</td></tr>
+<tr><td>MU-1</td><td>Models</td><td>One interface returning prediction and a defined uncertainty format</td><td>Must</td></tr>
+<tr><td>MU-2</td><td>Models</td><td>Persistence and linear baselines, always compared</td><td>Must</td></tr>
+<tr><td>MU-3</td><td>Models</td><td>Four fixture failure modes (incl. action-blind) + the action-response check every model faces</td><td>Must</td></tr>
+<tr><td>MU-4</td><td>Models</td><td>Fixtures labelled as fixtures everywhere</td><td>Must</td></tr>
+<tr><td>MU-5</td><td>Models</td><td>Two unrigged models, matched to a fixed margin, differing on uncertainty method</td><td>Must</td></tr>
+<tr><td>MU-6</td><td>Models</td><td>Recipe, formats, margin, and expected ranking recorded before judging</td><td>Must</td></tr>
+<tr><td>MU-7</td><td>Models</td><td>Training and evaluation data disjoint</td><td>Must</td></tr>
+<tr><td>MU-8</td><td>Models</td><td>Seeded, reproducible training</td><td>Must</td></tr>
+<tr><td>MU-9</td><td>Models</td><td>New models need only the interface</td><td>Must</td></tr>
+<tr><td>MU-10</td><td>Models</td><td>No large or pretrained models</td><td>Won&#x27;t</td></tr>
+<tr><td>JU-1</td><td>Judge</td><td>Sees only predictions and outcomes; blind, not independent</td><td>Must</td></tr>
+<tr><td>JU-2</td><td>Judge</td><td>Skill score against baselines, never absolute error alone</td><td>Must</td></tr>
+<tr><td>JU-3</td><td>Judge</td><td>Error against horizon, benchmarked on divergence</td><td>Must</td></tr>
+<tr><td>JU-4</td><td>Judge</td><td>Calibration diagnostic and scoring-rule summary, kept distinct</td><td>Must</td></tr>
+<tr><td>JU-5</td><td>Judge</td><td>Sharpness reported alongside calibration</td><td>Must</td></tr>
+<tr><td>JU-6</td><td>Judge</td><td>Switch to statistical grading against conditioned climatology</td><td>Must</td></tr>
+<tr><td>JU-7</td><td>Judge</td><td>Trust horizon per model, world, and task, in steps and world time</td><td>Must</td></tr>
+<tr><td>JU-8</td><td>Judge</td><td>Exception counting over independent trials, against derived bands</td><td>Must</td></tr>
+<tr><td>JU-9</td><td>Judge</td><td>One structured verdict record including what was not tested</td><td>Must</td></tr>
+<tr><td>JU-10</td><td>Judge</td><td>Every verdict states the judge&#x27;s own limitations, including same-author blindness</td><td>Must</td></tr>
+<tr><td>JU-11</td><td>Judge</td><td>Thresholds fixed before judging the unrigged models</td><td>Must</td></tr>
+<tr><td>JU-12</td><td>Judge</td><td>Pure function, no I/O, clock, or randomness</td><td>Must</td></tr>
+<tr><td>JU-13</td><td>Judge</td><td>No language model or learned component in the judge</td><td>Won&#x27;t</td></tr>
+<tr><td>RP-1</td><td>Reporting</td><td>Backtesting exception plot with expected-vs-actual exception count</td><td>Must</td></tr>
+<tr><td>RP-2</td><td>Reporting</td><td>Error against horizon with divergence reference and reading rule</td><td>Must</td></tr>
+<tr><td>RP-3</td><td>Reporting</td><td>Calibration chart with diagonal, familiar and unfamiliar separately</td><td>Must</td></tr>
+<tr><td>RP-4</td><td>Reporting</td><td>Comparison table: ordinary error against trust horizon, disagreement marked</td><td>Must</td></tr>
+<tr><td>RP-5</td><td>Reporting</td><td>Short plain-language caption on every chart</td><td>Must</td></tr>
+<tr><td>RP-6</td><td>Reporting</td><td>Machine-readable verdict alongside charts</td><td>Must</td></tr>
+<tr><td>RP-7</td><td>Reporting</td><td>Full reproduction from one documented command</td><td>Must</td></tr>
+<tr><td>RP-8</td><td>Reporting</td><td>Fixtures marked as fixtures on the output itself</td><td>Must</td></tr>
+<tr><td>NF-1</td><td>Non-functional</td><td>Byte-identical verdicts across runs</td><td>Must</td></tr>
+<tr><td>NF-2</td><td>Non-functional</td><td>Runs on an ordinary laptop in minutes</td><td>Must</td></tr>
+<tr><td>NF-3</td><td>Non-functional</td><td>Minimal, well-established dependencies</td><td>Must</td></tr>
+<tr><td>NF-4</td><td>Non-functional</td><td>Nothing from the author&#x27;s professional context</td><td>Must</td></tr>
+<tr><td>NF-5</td><td>Non-functional</td><td>No claim beyond the evidence</td><td>Must</td></tr>
+<tr><td>NF-6</td><td>Non-functional</td><td>Judge separable, importing nothing from other layers</td><td>Must</td></tr>
+</tbody>
+</table>
+<p><strong>Totals:</strong> 45 requirements — 42 Must, 0 Should, 3 Won&#x27;t.</p>
+<hr>
 <h2 id="priority-model">Priority Model</h2>
-<div style="overflow-x: auto;"><table><thead><tr>
-<th>Priority</th>
-<th>Meaning</th>
-</tr></thead><tbody>
-<tr>
-<td><strong>Must</strong></td>
-<td>Without it the project fails its purpose. There is no version of this worth shipping that omits a Must.</td>
-</tr>
-<tr>
-<td><strong>Should</strong></td>
-<td>Genuinely wanted and expected to be built, but the project still stands without it.</td>
-</tr>
-<tr>
-<td><strong>Could</strong></td>
-<td>Desirable if time allows. Nothing in this round is a Could — anything that weak was moved to Won't instead.</td>
-</tr>
-<tr>
-<td><strong>Won't</strong></td>
-<td>Deliberately excluded from this round. Recorded so the exclusion is a decision that can be revisited, not an oversight.</td>
-</tr>
-</tbody></table></div>
-<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ccc; max-width: 640px;">
-<p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
-  </main>
-
-  <script>
-(function () {
-  const toc = document.getElementById('toc');
-  const headings = document.querySelectorAll('h2[id], h3[id]');
-  const links = [];
-
-  headings.forEach(function (h) {
-    const a = document.createElement('a');
-    a.href = '#' + h.id;
-    a.textContent = h.textContent;
-    if (h.tagName === 'H3') a.classList.add('toc-h3');
-    toc.appendChild(a);
-    links.push({ el: a, target: h });
-  });
-
-  function onScroll() {
-    let current = links[0];
-    for (let i = 0; i < links.length; i++) {
-      if (links[i].target.getBoundingClientRect().top <= 80) current = links[i];
-    }
-    links.forEach(function (l) { l.el.classList.remove('active'); });
-    if (current) {
-      current.el.classList.add('active');
-      const tocEl = document.getElementById('toc');
-      const elTop = current.el.offsetTop - tocEl.offsetTop;
-      const elBot = elTop + current.el.offsetHeight;
-      if (elTop < tocEl.scrollTop || elBot > tocEl.scrollTop + tocEl.clientHeight) {
-        tocEl.scrollTop = elTop - tocEl.clientHeight / 2;
-      }
-    }
-  }
-
-  window.addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
-})();
-  </script>
+<table>
+<thead>
+<tr><th>Priority</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Must</strong></td><td>Without it the project fails its purpose. There is no version of this worth shipping that omits a Must.</td></tr>
+<tr><td><strong>Should</strong></td><td>Genuinely wanted and expected to be built, but the project still stands without it.</td></tr>
+<tr><td><strong>Could</strong></td><td>Desirable if time allows. Nothing in this round is a Could — anything that weak was moved to Won&#x27;t instead.</td></tr>
+<tr><td><strong>Won&#x27;t</strong></td><td>Deliberately excluded from this round. Recorded so the exclusion is a decision that can be revisited, not an oversight.</td></tr>
+</tbody>
+</table>
+<blockquote>
+<p>The high proportion of Musts is a consequence of deliberately narrow scope rather than a lack of prioritisation. Everything genuinely optional was cut before this document rather than downgraded within it. After this revision no requirement remains in Should: the review board found each of the three previously-Should items (MU-9, JU-12, NF-6) was actually load-bearing for a Must requirement&#x27;s own stated rationale, so each was promoted rather than left inconsistent. Should is kept as a category for future requirements, not removed.</p>
+</blockquote>
+<hr>
+<p><em>Developed using the Grounded Vibe Methodology</em></p>
+</main>
 </body>
 </html>
