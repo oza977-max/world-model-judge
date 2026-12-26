@@ -2,7 +2,9 @@
 
 **A governance harness for learned simulators, at toy scale.**
 
-Version 1.4 · 28 September 2026 · Derived from the essay *Words Are a Menu. The World Is Not.* (draft v2.7)
+Version 1.5 · 26 December 2026 · Derived from the essay *Words Are a Menu. The World Is Not.* (draft v2.7)
+
+> **Change note (v1.5, 26 December 2026 — design-review-011, owner-triaged 2026-12-26).** Wording corrections only; every requirement keeps its intent, and MU-5 is unchanged (its accuracy match stays per task and region). Detail: `build/spec-corrections-backlog.md` A49 and A29. **RP-1** now describes what Chart 1 actually draws: each trial's outcome as its distance from the prediction, in the model's own stated sizes, against the edge of its stated 90% region (backlog A39 item 9). **NF-1** now says "across machines of the same CPU family and library build", the narrowing the owner decided in backlog A29; it previously said "the same platform". **JU-4, JU-5 and JU-8** now say that a stated error bar is graded one step ahead, the only step for which a model states a range (MU-1: the next state); long forecasts are still graded on the best guess by JU-3, JU-6 and JU-7 (A49 item 1). **JU-8's** plain-words example now uses the 90% region the judge actually tests, not a 95% range. **In plain words:** five requirements now say exactly what the built judge measures, so nobody reading them expects a check the judge does not make.
 
 > **Change note (v1.4, 28 September 2026 — design-review-010, owner-approved).** NF-2 now states its purpose. The owner challenged the "10-minute" figure; Round 10 traced it: NF-2 said only "minutes rather than hours" and never said why, and the 600-second number was chosen later by the tech spec (judge ADR-J6) on an estimate since shown wrong three times. NF-2's wording keeps "minutes" and adds the reason — **re-runnability**: anyone can re-run the whole judge on their own laptop and check the verdict without trusting the author. The exact number stays in the tech spec as a revisable, *measured* engineering target, not a requirement. Nothing else in this document changes.
 
@@ -273,15 +275,15 @@ The judge takes what a model predicted and what actually happened, and returns a
 
 > The question is never "is there error". It's "is there more error than the world itself produces".
 
-**JU-4 (Must):** The judge shall report two distinct things and never conflate them: (a) a calibration diagnostic — observed coverage, i.e. how often outcomes actually fell inside the model's stated range — checked separately for starts inside and outside the training region; and (b) an overall skill summary computed with a strictly proper scoring rule, so a model cannot improve its summary score by misstating its own confidence.
+**JU-4 (Must):** The judge shall report two distinct things and never conflate them: (a) a calibration diagnostic — observed coverage, i.e. how often outcomes actually fell inside the model's stated range, graded one step ahead, the only step for which a model states a range (MU-1: the next state) — checked separately for starts inside and outside the training region; and (b) an overall skill summary computed with a strictly proper scoring rule, so a model cannot improve its summary score by misstating its own confidence.
 
-**In plain words:** check two different things and don't mix them up. First: when it said "I'm 90% sure", was it right about 90% of the time — checked separately on familiar and unfamiliar ground? Second, separately: an overall score built from maths that a model can't cheat by lying about how sure it is. The first tells you *if* it's honest; the second is a single number built so that honesty is the winning strategy.
+**In plain words:** check two different things and don't mix them up. First: when it said "I'm 90% sure" about the next step, was it right about 90% of the time — checked separately on familiar and unfamiliar ground? (A model only ever gives a range for the next step, so that is the step its range is checked at. How far ahead its best guess holds up is a separate question, answered by JU-3 and JU-7.) Second, separately: an overall score built from maths that a model can't cheat by lying about how sure it is. The first tells you *if* it's honest; the second is a single number built so that honesty is the winning strategy.
 
 > Gneiting and Raftery: the wrong choice of scoring rule can be gamed by a model that misstates its own confidence — that's requirement (b). But a scoring rule alone doesn't show a reader *where* miscalibration happens; the coverage diagnostic in (a), which is what the calibration chart (RP-3) actually draws, is the separate, necessary complement, per Gneiting/Balabdaoui/Raftery's calibration-and-sharpness framework.
 
-**JU-5 (Must):** The judge shall report sharpness alongside calibration, and shall not treat calibration alone as sufficient.
+**JU-5 (Must):** The judge shall report sharpness alongside calibration, graded at the same step as calibration (one step ahead, the step the stated range is for), and shall not treat calibration alone as sufficient.
 
-**In plain words:** also check the model isn't just hedging. "Somewhere between zero and a million" is technically always right and completely useless.
+**In plain words:** also check the model isn't just hedging. "Somewhere between zero and a million" is technically always right and completely useless. The width is checked on the same next-step range that calibration checks.
 
 > Without this the judge would reward cowardice, and the vaguest model would win.
 
@@ -295,9 +297,9 @@ The judge takes what a model predicted and what actually happened, and returns a
 
 **In plain words:** every "trust it for N steps" comes stapled to the job it applies to, and is also translated into real time (seconds, or a fraction of the world's natural cycle) — because a step is an arbitrary size we chose (WD-3), and "14 steps" doesn't mean the same thing in two different worlds. There is no single trust number, and no comparing raw step counts across worlds.
 
-**JU-8 (Must):** The judge shall count exceptions — outcomes falling outside the model's stated confidence range — over a set of statistically independent trials (pre-declared horizons, each from an independent starting condition; never pooled across the correlated steps within a single rollout), compare the count against the rate the model's own confidence implies using a declared statistical test at the declared sample size, and assign a status from a fixed set of bands, with each band's boundaries and its false-alarm probability at that sample size declared in advance.
+**JU-8 (Must):** The judge shall count exceptions — outcomes falling outside the model's stated confidence range — over a set of statistically independent trials (each from an independent starting condition and graded at one pre-declared step — one step ahead, the only step for which a model states a range (MU-1: the next state); never pooled across the correlated steps within a single rollout), compare the count against the rate the model's own confidence implies using a declared statistical test at the declared sample size, and assign a status from a fixed set of bands, with each band's boundaries and its false-alarm probability at that sample size declared in advance.
 
-**In plain words:** count how often reality landed outside the model's stated confidence range — using a set of separate, independent test runs, not just one long rollout, because the steps inside one rollout aren't independent of each other and pooling them would make the count misleading. A model claiming 95% confidence should be caught out about one time in twenty. Too many misses means its confidence was fiction, however good its average looked — but *too few* misses is also a fault: it means the model padded its ranges to play safe, which is exactly what the sharpness check (JU-5) exists to catch. The bands are colour-coded status lines drawn *before* any results are seen, the same way a bank's own limits are.
+**In plain words:** count how often reality landed outside the model's stated confidence range — using a set of separate, independent test runs, not just one long rollout, because the steps inside one rollout aren't independent of each other and pooling them would make the count misleading. Each test run is checked on the next step, the one step the model gives a range for. An honest model's 90% range should miss about one time in ten. Too many misses means its confidence was fiction, however good its average looked — but *too few* misses is also a fault: it means the model padded its ranges to play safe, which is exactly what the sharpness check (JU-5) exists to catch. The bands are colour-coded status lines drawn *before* any results are seen, the same way a bank's own limits are.
 
 > This is the banking mechanism, imported directly — with the statistics underneath it made explicit, because a banking-style band is only meaningful if the count it's judging came from independent trials in the first place.
 
@@ -339,9 +341,9 @@ A verdict nobody can read is not a verdict. This domain covers what comes out of
 
 The audience test is simple: Dev has ten minutes, no risk background, and will look at two charts. If the point does not land in that time, the project has failed regardless of how correct the arithmetic is.
 
-**RP-1 (Must):** The primary chart shall be a backtesting exception plot: predictions with their stated confidence range, actual outcomes drawn over them, every outcome falling outside its range marked, and the observed exception count shown against the count the model's own stated confidence implies, with the resulting JU-8 band named on the chart.
+**RP-1 (Must):** The primary chart shall be a backtesting exception plot: each trial's outcome shown as its distance from the prediction, in the model's own stated sizes, against the edge of its stated 90% region; every outcome falling outside its region marked; and the observed exception count shown against the count the model's own stated confidence implies, with the resulting JU-8 band named on the chart.
 
-**In plain words:** the main picture shows what the model expected, what actually happened, and circles every time reality landed outside what the model said was likely — and it also has to say how many misses were *expected* next to how many actually happened, because some misses are normal, and the chart shouldn't look damning for a model that's behaving exactly as it should.
+**In plain words:** the main picture has one dot per test run, showing how far reality landed from the model's guess, measured in the model's own stated error sizes, and a line marking the edge of what the model said was 90% likely. It circles every dot above that line — every time reality landed outside what the model said was likely. (Measuring in the model's own sizes is what lets one line serve every run: the dot and the miss count are then the very same comparison.) It also has to say how many misses were *expected* next to how many actually happened, because some misses are normal, and the chart shouldn't look damning for a model that's behaving exactly as it should.
 
 > Anyone from a risk background recognises this chart instantly, which is the point — it is the visual proof that banking's backtesting discipline has been transplanted. Everyone else gets it from the caption. Without the expected count alongside the actual one, the chart can't tell an honestly-calibrated model from an overconfident one — it would just show circles either way.
 
@@ -387,9 +389,9 @@ The audience test is simple: Dev has ten minutes, no risk background, and will l
 
 These describe how the whole system must behave rather than what it must do.
 
-**NF-1 (Must):** Given identical inputs and seeds, the judge shall produce a byte-identical verdict across runs, across processes, and across machines of the same platform.
+**NF-1 (Must):** Given identical inputs and seeds, the judge shall produce a byte-identical verdict across runs, across processes, and across machines of the same CPU family and library build.
 
-**In plain words:** the same inputs always produce exactly the same verdict, character for character — not merely a very similar one.
+**In plain words:** the same inputs always produce exactly the same verdict, character for character — not merely a very similar one. Across machines, this holds for machines with the same kind of processor and the same build of the maths libraries: a different processor family or library build can change the last digit of a calculation, so byte-identity is promised only where both match (backlog A29).
 
 > **How this gets checked:** serialise the entire verdict and compare it across ten consecutive runs, byte for byte. Comparing the whole record rather than selected fields means any new field is covered automatically, and anything non-deterministic added later fails loudly instead of quietly.
 >
