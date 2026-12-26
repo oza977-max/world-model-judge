@@ -46,5 +46,6 @@ def test_every_import_is_the_standard_library_or_in_the_budget(folder):
 
 def test_the_check_sees_an_undeclared_import(tmp_path):
     planted = tmp_path / "planted.py"
-    planted.write_text("import numpy\nfrom PIL import Image\nimport dateutil.parser\nfrom . import sibling\n")
+    planted.write_text("import numpy\nfrom PIL import Image\nimport dateutil.parser\nfrom . import sibling\n"
+                       "from mpl_toolkits.mplot3d import Axes3D\n")  # part of matplotlib: allowed
     assert top_level_imports(planted) - sys.stdlib_module_names - ALLOWED["src"] == {"PIL", "dateutil"}

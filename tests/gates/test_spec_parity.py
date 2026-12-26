@@ -200,3 +200,20 @@ def test_a_draft_only_marked_intent_to_add_does_not_block_an_unrelated_commit(tm
     (repo / "specs" / "draft.md").write_text("# Draft\n")
     git(repo, "add", "-N", "specs/draft.md")
     assert docs.stale_pages(repo, staged=True) == []
+
+
+def test_a_commit_that_cannot_be_read_is_refused_in_words(tmp_path):
+    """`git write-tree` fails on an index with unresolved conflicts: the check says so, not "nothing found"."""
+    from tests.unit.harness.test_confidentiality import _git, _repo
+
+    repo = _repo(tmp_path, {"specs/note.md": "# Note\n", "src/wmj/harness/docs.py": "# generator\n",
+                            "src/wmj/harness/docs_style.css": "body {}\n"})
+    _git(repo, "checkout", "-q", "-b", "side")
+    (repo / "specs" / "note.md").write_text("# Side\n")
+    _git(repo, "commit", "-q", "-am", "side")
+    _git(repo, "checkout", "-q", "-")
+    (repo / "specs" / "note.md").write_text("# Main\n")
+    _git(repo, "commit", "-q", "-am", "main")
+    subprocess.run(["git", "-C", str(repo), "merge", "-q", "side"], capture_output=True, check=False)  # conflicts
+    with pytest.raises(docs.DocsError, match="cannot read the commit being made"):
+        docs.stale_pages(repo, staged=True)
