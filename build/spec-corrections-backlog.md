@@ -1653,6 +1653,15 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
      - The gate's hooks-path message and every error message pass through the same masking. If the terms cannot be read, only a summary is shown.
      - A term written with `-`, `_` or `.` is loosened like one written with spaces.
      - Tree names are joined so that two neighbouring names never make one term.
+   - **Pass 4:**
+     - Hex runs are no longer deleted before matching. A match is ignored only when it lies strictly inside a longer hex run (a hash, hex id or colour code), so a term that is the whole token still counts: a numeric cost-centre code, a staff id, a `#channel`, an all-hex word like "facade".
+       - Measured: 11 in 100 random three-letter a–f terms refuse this repository, every one a real word in its text.
+       - The full scan of the real repository takes about 5.5 s with three terms.
+     - Curly apostrophes, Unicode dashes and non-breaking spaces fold to their plain forms.
+     - An unusable term explains itself, since its own message holds no term.
+     - An inline ` # note` is not part of a term.
+     - A term with no letter or digit is refused.
+     - Hook faults are tested to never print a term.
 7. **Disclosed, not closed:**
    - text inside compressed files (zip, docx, PNG data) and in encodings other than UTF-8;
    - Turkish dotless-i case folding;
@@ -1662,5 +1671,6 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
    - a repository path that itself contains a term may appear in an error message from git.
    - a name split by quote or comment markers across lines (`# Zorba` / `# Quix`), or joined by an HTML entity;
    - a `-m` message that itself contains git's scissors line is read only up to it (the next `wmj run` reads it all).
+   - a comma is not a separator (names may contain one: "Acme, Inc."), so `a,b` is one term; Markdown emphasis or escapes inside a name (`**Zorba** Quix`, `zorba\_quix`) are not removed.
 
 *Where recorded:* `build/prompts/P6-C02a.md`, `build/handovers/P6-C02a.md`, `REMEMBER.md` (§2 and §4).

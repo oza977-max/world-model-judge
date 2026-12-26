@@ -71,8 +71,12 @@ LETTER = r"[^\W\d_]"  # a letter: a short term must not have one right before or
 WORD_JOINS = re.compile(r"[\s\-_.]+")  # how the words of a term may be written apart: "zorba quix", "zorba-quix"
 # A git hash, or any long run of hex digits with a digit in it, is not words: a short term made of the letters
 # a-f would otherwise match inside one by chance, and every new commit brings new hashes (review of P6-C02a).
-# Colour codes (#cfe8cf) are random hex too. Runs of 6 or more count, the length of a colour code or a short id.
-HEX_RUN = re.compile(r"#[0-9a-f]{3,8}(?![0-9a-z])|(?<![0-9a-z])(?=[0-9a-f]*[0-9])[0-9a-f]{6,}(?![0-9a-z])")
+# Colour codes (#cfe8cf) are random hex too. A match is ignored only when it lies strictly inside such a run:
+# a term that IS the whole token (a cost-centre code 104233, a channel #dfa) still counts (review pass 4).
+HEX_TOKEN = re.compile(r"(?<![0-9a-z])#?[0-9a-f]{3,}(?![0-9a-z])")
+TYPOGRAPHY = str.maketrans({"\u2018": "'", "\u2019": "'", "\u02bc": "'", "\u2032": "'", "\u2010": "-",
+                            "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2015": "-",
+                            "\u2212": "-", "\u00a0": " "})  # curly quotes and Unicode dashes, as pasted from Word
 HASH_HEADERS = re.compile(rb"^ ?(?:tree|parent|object) [0-9a-f]{40,64}$", re.MULTILINE)
 SCISSORS = "------------------------ >8 ------------------------"  # git's own "nothing below is the message" line
 SIGNATURE_START = re.compile(rb"-----BEGIN (?:PGP|SSH) SIGNATURE-----")
@@ -100,7 +104,29 @@ class Match:
 
 def _fold(text: str) -> str:
     """The form both a term and a text take before comparing: one accent encoding, one case, single spaces."""
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text).casefold())
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text).translate(TYPOGRAPHY).casefold())
+
+
+def _hex_runs(folded: str) -> list[tuple[int, int]]:
+    """Where `folded` holds a hash, hex id or colour code: 6+ hex digits with a digit in them, or # and 3-8."""
+    runs = []
+    for token in HEX_TOKEN.finditer(folded):
+        digits = token.group().lstrip("#")
+        start = token.end() - len(digits)
+        if (token.group().startswith("#") and len(digits) <= 8) or (len(digits) >= 6 and any(c.isdigit() for c in digits)):
+            runs.append((start, token.end()))
+    return runs
+
+
+def _hit(pattern: re.Pattern, folded: str, runs: list[tuple[int, int]]) -> re.Match | None:
+    """The first match of `pattern` in `folded` that is not a smaller piece of a hex run."""
+    starts = [s for s, _ in runs]  # runs never overlap, and come in order: the only candidate is the last one
+    for found in pattern.finditer(folded):  # that starts at or before the match
+        a, b = found.span()
+        i = bisect.bisect_right(starts, a) - 1
+        if i < 0 or not (b <= runs[i][1] and (b - a) < (runs[i][1] - runs[i][0])):
+            return found
+    return None
 
 
 def _split(text: str, source: str) -> list[str]:
@@ -108,7 +134,7 @@ def _split(text: str, source: str) -> list[str]:
     must not turn the rest of the comment into terms."""
     pieces = []
     for line in LINES.split(text.replace("\ufeff", "")):
-        line = line.strip().strip("\"'").strip()
+        line = line.split(" #")[0].strip().strip("\"'").strip()  # "term  # note": the note is not the term
         if line and not line.startswith("#"):
             pieces += line.split(";")
     terms = []
@@ -117,7 +143,7 @@ def _split(text: str, source: str) -> list[str]:
         if not term:
             continue
         folded = _fold(term).strip()
-        if len(folded) < MIN_TERM_LENGTH:
+        if len(folded) < MIN_TERM_LENGTH or not any(c.isalnum() for c in folded):
             raise ConfidentialityError(
                 f"a term in {source} is shorter than {MIN_TERM_LENGTH} characters; it must be at least "
                 f"{MIN_TERM_LENGTH}, or it would match almost everything"
@@ -153,8 +179,9 @@ def _pattern(term: str) -> re.Pattern:
 
 def _found(text: str, terms: tuple[str, ...]) -> list[str]:
     """What kinds of thing `text` holds: TERM and/or HOSTNAME."""
-    folded = HEX_RUN.sub(" ", _fold(text))
-    kinds = [TERM] if any(_pattern(term).search(folded) for term in terms) else []
+    folded = _fold(text)
+    runs = _hex_runs(folded) if terms else []
+    kinds = [TERM] if any(_hit(_pattern(term), folded, runs) for term in terms) else []
     if STRUCTURAL.search(text):
         kinds.append(HOSTNAME)
     return kinds
@@ -167,7 +194,8 @@ def withhold(text: str, terms: tuple[str, ...]) -> str:
     the rest of the longer one showing. If anything is still recognisable afterwards (a case-folding the
     pattern missed, such as ß against ss), nothing of the text is shown."""
     shown = unicodedata.normalize("NFC", text)
-    spans = [m.span() for term in terms for m in re.finditer(_loose(term), shown, flags=re.IGNORECASE)]
+    plain = shown.translate(TYPOGRAPHY)  # same length: each mapped character is one character
+    spans = [m.span() for term in terms for m in re.finditer(_loose(term), plain, flags=re.IGNORECASE)]
     spans += [m.span() for m in STRUCTURAL.finditer(shown)]
     merged: list[list[int]] = []
     for start, end in sorted(spans):
@@ -305,9 +333,10 @@ def _file_matches(name: str, text: str, terms: tuple[str, ...]) -> list[Match]:
     joined, starts = "", []
     for line in lines:  # the whole file, folded line by line, so a term wrapped across a line break still matches
         starts.append(len(joined))
-        joined += HEX_RUN.sub(" ", _fold(line)) + "\n"
+        joined += _fold(line) + "\n"
+    runs = _hex_runs(joined) if terms else []
     for term in terms:
-        found = _pattern(term).search(joined)
+        found = _hit(_pattern(term), joined, runs)
         if found:
             matches.append(Match(f"file {shown}, line {bisect.bisect_right(starts, found.start())}", TERM))
     matches += [Match(f"file {shown}, line {i + 1}", HOSTNAME) for i, line in enumerate(lines) if STRUCTURAL.search(line)]
@@ -401,6 +430,8 @@ def safe_message(message: str, repo: Path | None = None) -> str:
     """An error message fit to print: configured terms withheld; if the terms cannot be read, only the summary."""
     try:
         terms = load_terms((repo or Path.cwd()) / LOCAL_TERMS)
+    except ConfidentialityError as error:  # its own message names the problem, never a term: safe to show
+        return f"(details withheld because the terms could not be read: {error})"
     except Exception:  # noqa: BLE001 — without the terms, nothing of the message is safe to show
         return "(details withheld: the confidentiality terms could not be read)"
     return withhold(message, terms) if terms else message

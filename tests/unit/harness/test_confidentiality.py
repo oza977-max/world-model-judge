@@ -593,3 +593,63 @@ def test_a_term_written_with_a_hyphen_also_finds_it_with_a_space(tmp_path):
 def test_two_neighbouring_file_names_in_a_tree_never_make_one_term():
     tree = b"100644 zorba\0" + b"\x01" * 20 + b"100644 quix\0" + b"\x02" * 20
     assert conf._found(conf.readable_text("tree", tree), ("zorba quix",)) == []
+
+
+# ---- review of P6-C02a, pass 4 ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("term, text", [("104233", "cost centre 104233"), ("e104233", "staff id E104233"),
+                                        ("ab1234", "system AB1234"), ("dfa", "ask in #dfa"),
+                                        ("dfa", "(#dfa-team)"), ("facade", "see #facade"),
+                                        ("decade2030", "the Decade2030 programme"), ("zorba cafe01", "zorba cafe01"),
+                                        ("facade", "the facade project")])
+def test_a_term_that_is_a_whole_hex_looking_token_is_still_found(tmp_path, term, text):
+    repo = _repo(tmp_path, {"a.txt": text + "\n"}, message=text)
+    places = _where(conf.scan_repository(repo, (term,)))
+    assert "file a.txt, line 1" in places and any(p.startswith("commit message") for p in places)
+
+
+def test_a_short_term_inside_a_hash_matches_nowhere_at_all(tmp_path):
+    text = "fixes 5d5cdfa7fad01b2c3d4e5f60718293a4b5c6d7e8 and 3dfa9e1"
+    repo = _repo(tmp_path, {"a.txt": text + "\n"}, message=text)
+    assert conf.scan_repository(repo, ("dfa",)) == []  # not in the file, the message, the commit object or the tree
+
+
+@pytest.mark.parametrize("term, text", [("zorba's", "Zorba\u2019s risk team"), ("zorba-quix", "Zorba\u2011Quix"),
+                                        ("zorba quix", "Zorba \u2013 Quix"), ("zorba quix", "Zorba\u00a0Quix")])
+def test_curly_apostrophes_unicode_dashes_and_hard_spaces_are_matched(tmp_path, term, text):
+    repo = _repo(tmp_path, {"a.txt": text + "\n"})
+    assert "file a.txt, line 1" in _where(conf.scan_repository(repo, (term,)))
+    assert conf.WITHHELD in conf.withhold(f"x-{text}.md", (conf._fold(term),))
+
+
+def test_a_fault_inside_a_hook_never_prints_a_term(tmp_path, monkeypatch, capsys):
+    repo = _repo(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv(conf.TERMS_ENV, TERM)
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError(f"bad object refs/heads/{TERM}")
+
+    monkeypatch.setattr(conf, "scan_repository", broken)
+    assert conf.main(["pre-commit"]) == 1
+    err = capsys.readouterr().err
+    assert "refs/heads/<withheld>" in err and TERM not in err.lower()
+
+
+def test_an_unusable_term_still_explains_itself(tmp_path, monkeypatch):
+    monkeypatch.setenv(conf.TERMS_ENV, f"{TERM};ai")
+    message = conf.safe_message("anything", tmp_path)
+    assert "shorter than 3 characters" in message and TERM not in message.lower()
+
+
+def test_an_inline_comment_is_not_part_of_the_term(tmp_path, monkeypatch):
+    monkeypatch.setenv(conf.TERMS_ENV, f"{TERM}   # the employer\nalphaterm # a team")
+    assert conf.load_terms(tmp_path / "absent.txt") == ("alphaterm", TERM)
+
+
+@pytest.mark.parametrize("bad", ["---", "_._", "- - -"])
+def test_a_term_with_no_letter_or_digit_is_refused(tmp_path, monkeypatch, bad):
+    monkeypatch.setenv(conf.TERMS_ENV, f"{TERM};{bad}")
+    with pytest.raises(conf.ConfidentialityError):
+        conf.load_terms(tmp_path / "absent.txt")
