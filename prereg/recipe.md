@@ -234,9 +234,10 @@ names the uncertainty format as one of the things fixed before judging.
 
 ## Thresholds
 
-The judge's exception bands, the sharpness-hedge threshold, and the
-climatology agreement threshold are derived by `derive_thresholds.py` and
-committed alongside this file as `prereg/thresholds.json` (JU-11).
+The judge's exception bands, the sharpness-hedge threshold, the
+climatology agreement threshold and its movement mark are derived by
+`derive_thresholds.py` and committed alongside this file as
+`prereg/thresholds.json` (JU-11).
 
 ## Revision log
 
@@ -313,3 +314,25 @@ reason. Earlier versions stay readable in git history.
   review. The tables the judged run uses must be built per region with 50 × 20,000,
   not the 200 × 1,000 default. Unchanged: every other threshold and every recipe key.
 
+- **2026-12-26 — one open revision to `thresholds.json`, before the freeze and
+  before any model was judged** (design review Round 11; `build/spec-corrections-backlog.md`
+  A49). Written only by `python -m wmj.harness.derive_thresholds`. Two changes:
+  (a) **`activity_threshold` added**, the pass mark of owner decision D21's movement
+  check (a forecast past the switch step must keep moving like the truth):
+  **pendulum 0.89**, predator–prey 1.0 (inert, because no region or task of
+  predator–prey has a switch step). Measurement `build/measurements/d21-activity-mark.md`,
+  whose recipe was committed in 19e1f74 before anything was measured: in the one
+  place the test runs (pendulum `out-near-inverted`, control task, steps 4,750–5,000),
+  100 sets of 200 trials of a perfect-dynamics forecast that has lost the path score
+  0.9988–1.0015; the mark is 0.90 × the smallest, rounded down. A frozen forecast
+  scores 0 and fails; one with 10% too much energy scores 1.01–1.02 and passes
+  (already disclosed). (b) **`sharpness_hedge_threshold` re-derived for step 1**
+  (owner decision 2026-12-26). Why: the error bars are now graded at step 1 only
+  (owner decision D22), and the old rule, one scale-width, was inert there: the flag
+  could fire only for ranges 5–500 times wider than an honest one-step range. New
+  rule: 2 × 1.6449 × the RMS one-step change of each quantity over every step of
+  every training trajectory (the data the models learn from, at this file's run
+  seed; no model involved), the 90% range a "nothing changes" forecast would need
+  to be honest one step ahead at home. Predator–prey (4.0, 2.5) → (0.0901, 0.0491);
+  pendulum (π, π, 2π, 2π) → (0.00526, 0.00752, 0.0884, 0.0339). Unchanged: the
+  bands, `agreement_threshold`, and every recipe key.

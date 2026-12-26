@@ -18,22 +18,36 @@ central acceptance region whose **each tail** is at most α/2:
 red is anything beyond the amber region. These integers are *computed* from
 the CDF, not hardcoded; the tests assert they equal the spec's pinned values.
 
+It also writes three per-world numbers, each fixed before any model is judged:
+  - the hedge threshold (how wide a one-step 90% range may be before a model
+    that is not missing often is flagged as hedging), derived from the world's
+    own training trajectories — see `sharpness_hedge_threshold`;
+  - the climatology-agreement mark (D21, `AGREEMENT_THRESHOLD`);
+  - the movement mark (D21's movement check, `ACTIVITY_THRESHOLD`).
+
 This is a build-time script (run once, committed, never re-run after judging
 begins — JU-11). It lives in the harness, not the judge, because it reads the
-worlds' scale vectors and writes a file — neither of which the pure judge may
-do (JU-12).
+pre-registered recipe, builds the training data and writes a file — none of
+which the pure judge may do (JU-12).
 """
 
 from __future__ import annotations
 
+from functools import lru_cache
 from itertools import accumulate
 from math import comb
 from pathlib import Path
 
 import numpy as np
 
+from wmj.harness.prereg import parse_run_seed
 from wmj.harness.serialize import canonical_serialize
+from wmj.harness.training import build_training_data, parse_training_recipe
+from wmj.judge._normal import Z_90  # the judge's own 90% multiplier: the threshold is compared with its widths
+from wmj.models.base import SeedSource
 from wmj.worlds import lv, pendulum
+
+RECIPE = Path(__file__).resolve().parents[3] / "prereg" / "recipe.md"  # the run seed and the training counts
 
 # Climatology agreement holds when the mean standardised deviation |z| is at or below this mark.
 # The spec's 1.0 was set by reasoning; measured, the true world itself scores up to 1.48 in the one
@@ -43,6 +57,15 @@ from wmj.worlds import lv, pendulum
 # switch step anywhere, so its test never runs and its 1.0 is inert. The same measurement found the
 # test cannot tell a frozen forecast or a 10% energy error from the truth (disclosed in JU-10).
 AGREEMENT_THRESHOLD = {"lv": 1.0, "pendulum": 1.63}
+
+# The movement check (owner decision D21, judge ADR-J5): a forecast past the switch step agrees with the world
+# only if it also keeps moving, its activity (forecast step-to-step movement / the truth's, median over trials)
+# at or above this mark. Measured from the true world before any model was judged, by a recipe committed before
+# measuring (19e1f74, build/measurements/d21-activity-mark.md): 0.90 x the smallest of 100 honest scores
+# (perfect dynamics from a start 1e-6 away, 0.9988), rounded down. Predator-prey has no switch step anywhere,
+# so its test never runs and its 1.0 is inert. The same measurement found a frozen forecast scores 0 (fails)
+# and one with 10% too much energy scores 1.01-1.02 (passes; disclosed in JU-10).
+ACTIVITY_THRESHOLD = {"lv": 1.0, "pendulum": 0.89}
 
 # The pinned evaluation test (judge ADR-J4): exact two-sided binomial at these.
 _N = 200
@@ -102,27 +125,59 @@ def binomial_bands(n: int = _N, p: float = _P) -> dict:
     }
 
 
-def sharpness_hedge_threshold(scale: np.ndarray) -> np.ndarray:
-    """Per-dimension 90%-interval width bound = the world's own scale vector.
+def sharpness_hedge_threshold(states: np.ndarray) -> np.ndarray:
+    """Per-quantity 90%-range width above which a model is flagged as possibly hedging, in state units.
 
-    JU-5's anti-hedging cross-flag (judge ADR-J4) fires when a region/task's
-    mean 90%-interval width exceeds this. Judge ADR-J4 pins only "from the
-    world's scale vector"; the chosen rule (pre-registered, fixed in advance)
-    is the scale itself: a 90% interval as wide as the state's own
-    characteristic magnitude has said nothing, so anything wider is hedging.
-    """
-    return np.asarray(scale, dtype=float)
+    In plain words: the judge grades a model's stated range one step ahead (owner decision D22). A forecast
+    that says "nothing changes" would need a 90% range of about 2 x 1.6449 x (the typical one-step change) to
+    be honest one step ahead at home. A model stating a wider range than that claims to know less about the
+    next step than doing nothing, so if it also misses rarely (a count at or below the top of green), the judge
+    flags it as possibly padding its ranges (JU-5, judge ADR-J4).
+
+    The rule (owner decision 2026-12-26, P6-C02c; backlog A49, "the hedge flag is re-derived for step 1"):
+    `2 x 1.6449 x RMS of the one-step change of quantity q`, over every step of every trajectory in `states`
+    (`[trajectories, steps + 1, quantities]`). The harness passes the world's training trajectories exactly as
+    the models' training data is built (`training_hedge_threshold`). No model is involved.
+
+    Why it changed: the first rule was one scale-width (the state's characteristic size). At step 1 the flag
+    could then fire only for ranges 5-500 times wider than an honest do-nothing range, so it was inert."""
+    states = np.asarray(states, dtype=float)
+    if states.ndim != 3 or states.shape[0] < 1 or states.shape[1] < 2 or states.shape[2] < 1:
+        raise ValueError(
+            f"the hedge threshold needs trajectories [n, steps + 1, quantities] with at least one step, got {states.shape}"
+        )
+    change = np.diff(states, axis=1).reshape(-1, states.shape[2])
+    width = 2.0 * Z_90 * np.sqrt(np.mean(change**2, axis=0))
+    if not (np.all(np.isfinite(width)) and np.all(width > 0.0)):
+        raise ValueError(f"the hedge threshold must be a positive finite width for every quantity, got {width.tolist()}")
+    return width
+
+
+@lru_cache(maxsize=None)
+def _training_hedge_threshold(world_name: str) -> tuple[float, ...]:
+    """The hedge threshold of one world, from its training trajectories at the pre-registered run seed (cached:
+    building the pendulum's 2,000 trajectories of 5,000 steps takes seconds, and the answer never changes)."""
+    text = RECIPE.read_text(encoding="utf-8")
+    data = build_training_data(
+        world_name, _WORLDS[world_name], SeedSource(parse_run_seed(text), None), parse_training_recipe(text, str(RECIPE))
+    )
+    return tuple(sharpness_hedge_threshold(data.states).tolist())
+
+
+def training_hedge_threshold(world_name: str) -> list[float]:
+    """`sharpness_hedge_threshold` of the world's training trajectories, built exactly as the run builds the
+    models' training data (`build_training_data`, the recipe's run seed and counts, the world's full horizon).
+    A fresh list each call."""
+    return list(_training_hedge_threshold(world_name))
 
 
 def build_thresholds() -> dict:
     """The full, judge-readable thresholds object for `prereg/thresholds.json`."""
     return {
         "bands": binomial_bands(),
-        "sharpness_hedge_threshold": {
-            name: sharpness_hedge_threshold(world.scale).tolist()
-            for name, world in _WORLDS.items()
-        },
+        "sharpness_hedge_threshold": {name: training_hedge_threshold(name) for name in _WORLDS},
         "agreement_threshold": dict(AGREEMENT_THRESHOLD),  # a copy: a caller editing it must not change the constant
+        "activity_threshold": dict(ACTIVITY_THRESHOLD),
     }
 
 
