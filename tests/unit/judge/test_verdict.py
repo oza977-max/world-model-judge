@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 
 import numpy as np
 import pytest
@@ -251,6 +252,32 @@ def test_tc_ju9_03_observed_must_equal_the_sum_of_the_trials_is_exception_flags(
         build(blocks)
 
 
+@pytest.mark.parametrize("task_index, trial, flag, distance, band_hi", [
+    (0, 1, True, 0.2, 0.2),     # lv-control trial 1 sits exactly on the line (inside), but is flagged as a miss
+    (1, 2, False, 0.3, 0.2),    # lv-planning trial 2 is above the line, but is not flagged
+])
+def test_tc_ju9_03_is_exception_must_be_exactly_outcome_distance_above_band_hi_naming_task_region_and_trial(
+        task_index, trial, flag, distance, band_hi):
+    # In plain words: the dot on Chart 1 and the miss flag are one comparison (judge §5): a trial is a miss exactly
+    # when its distance is above the line, and a distance on the line is inside. A verdict whose flag says
+    # otherwise is refused, naming where (review pass 2, A-5). The count is kept in step with the flags, so only
+    # this rule can refuse it.
+    blocks = blocks_copy()
+    entry = blocks["trials"]["per_task"][task_index]
+    assert (entry["outcome_distance"][trial], entry["band_hi"][trial], entry["is_exception"][trial]) == (distance, band_hi, not flag)
+    entry["is_exception"][trial] = flag
+    observed = sum(entry["is_exception"])
+    blocks["exceptions"]["per_task"][task_index].update(observed=observed, band=band_for(observed))
+    task = entry["task"]
+    with pytest.raises(VerdictIncompleteError, match=re.escape(
+            f"trials.per_task[{task_index}] for task {task!r} in region 'training', trial {trial}: is_exception={flag}")):
+        build(blocks)
+    entry["is_exception"][trial] = not flag  # put back, the verdict is accepted
+    blocks["exceptions"]["per_task"][task_index].update(observed=observed + (-1 if flag else 1),
+                                                         band=band_for(observed + (-1 if flag else 1)))
+    build(blocks)
+
+
 def test_tc_ju9_03_property_holds_over_many_random_verdicts():
     rng = np.random.default_rng(11)
     for _ in range(60):
@@ -258,7 +285,8 @@ def test_tc_ju9_03_property_holds_over_many_random_verdicts():
         flags = (rng.random(n) < rng.random()).tolist()
         blocks = blocks_copy()
         trial = blocks["trials"]["per_task"][0]
-        trial.update(outcome_distance=[0.1] * n, band_lo=[0.0] * n, band_hi=[0.2] * n, is_exception=flags)
+        trial.update(outcome_distance=[0.3 if f else 0.1 for f in flags], band_lo=[0.0] * n, band_hi=[0.2] * n,
+                     is_exception=flags)  # a miss is a distance above the line (judge §5)
         blocks["exceptions"]["per_task"][0]["observed"] = sum(flags)
         blocks["exceptions"]["per_task"][0]["band"] = band_for(sum(flags))
         blocks["exceptions"]["per_task"][0]["n_trials"] = n
@@ -491,7 +519,7 @@ def test_the_bands_field_has_exactly_the_specs_shape_and_agrees_with_the_band_na
     entry = blocks["exceptions"]["per_task"][0]
     entry["bands"] = dict(GOOD_BANDS)
     entry["observed"], entry["band"] = 2, "red"  # 2 exceptions is below 8: red
-    blocks["trials"]["per_task"][0]["is_exception"] = [True, True, False, False]
+    blocks["trials"]["per_task"][0].update(outcome_distance=[0.3, 0.4, 0.1, 0.2], is_exception=[True, True, False, False])
     build(blocks)
     for observed, flags, band in ((12, None, "green"), (29, None, "green"), (8, None, "amber"), (11, None, "amber"),
                                   (30, None, "amber"), (35, None, "amber"), (7, None, "red"), (36, None, "red")):
@@ -501,7 +529,7 @@ def test_the_bands_field_has_exactly_the_specs_shape_and_agrees_with_the_band_na
         e.update(bands=dict(GOOD_BANDS), observed=observed, band=band, n_trials=n)
         b["calibration"]["per_task"][0]["n_trials"] = n
         b["trials"]["per_task"][0].update(
-            outcome_distance=[0.1] * n, band_lo=[0.0] * n, band_hi=[0.2] * n,
+            outcome_distance=[0.3] * min(observed, n) + [0.1] * max(n - observed, 0), band_lo=[0.0] * n, band_hi=[0.2] * n,
             is_exception=[True] * observed + [False] * (n - observed) if observed <= n else None)
         if observed > n:
             continue
@@ -693,6 +721,7 @@ def test_zero_valued_edges_are_legitimate():
     blocks["trials"]["per_task"][0]["outcome_distance"] = [0.0, 0.0, 0.3, 0.4]
     blocks["trials"]["per_task"][0]["band_lo"] = [0.0] * 4
     blocks["trials"]["per_task"][0]["band_hi"] = [0.0, 0.2, 0.2, 0.2]  # lo == hi is allowed
+    blocks["trials"]["per_task"][0]["is_exception"] = [False, False, True, True]  # a distance of 0 on a line at 0 is inside
     blocks["calibration"]["per_task"][0]["coverage"] = [0.0, 0.0, 0.5, 1.0]
     blocks["trust_horizons"]["per_task"][0].update(steps=0, world_time=0.0)  # fails even at step one: 0 by convention
     build(fit_error_curves(blocks))
@@ -1234,6 +1263,24 @@ def test_a_capped_horizon_must_equal_its_switch_step_and_an_uncapped_one_must_st
     with pytest.raises(VerdictIncompleteError, match="capped"):
         build(blocks)
     blocks["trust_horizons"]["per_task"][1]["capped"] = True
+    build(blocks)
+
+
+def test_a_horizon_that_reached_its_switch_step_but_says_it_is_not_capped_is_refused_by_the_cap_rule_alone():
+    # In plain words: lv-planning reached its switch step (50) and the curve then leaves its tolerance at step 51,
+    # so the error curve agrees with "trusted for 50 steps, then the error left the tolerance". But the producer
+    # stops at the switch step and calls that a floor (capped), so capped=False there is still a contradiction,
+    # and only the capped-equals-reached-the-switch-step rule can see it (review pass 2, A-2).
+    blocks = blocks_copy()
+    # lv-control (same region, no switch step, tolerance 0.1) is made to leave its tolerance at step 51 too,
+    # so its own entry agrees with the raised curve
+    blocks["trust_horizons"]["per_task"][0].update(steps=50, world_time=1.0, capped=False)
+    blocks["trust_horizons"]["per_task"][1]["capped"] = False
+    blocks["error_vs_horizon"]["per_region"][0]["median_error"][51] = 0.5  # above both tolerances (0.1 and 0.3)
+    with pytest.raises(VerdictIncompleteError, match=re.escape(
+            "trust_horizons capped=False for ('lv-planning', 'training') but steps=50 and the switch step is 50")):
+        build(blocks)
+    blocks["trust_horizons"]["per_task"][1]["capped"] = True  # the same horizon called a floor is accepted
     build(blocks)
 
 

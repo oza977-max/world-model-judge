@@ -506,17 +506,21 @@ def _with_zero(steps_at_zero=(5,), region=0):
     return block
 
 
-def _positive_plotted(chart):
-    values = [y for line in (*chart.model_lines, *chart.reference_lines, *(ln for _, _, ln in chart.baseline_lines))
-              for y in line.get_ydata()]
-    return [v for v in values if v != chart.zero_floor]
+def _smallest_non_zero_input(*blocks):
+    """The smallest non-zero value the chart is handed (median error and world reference, steps >= 1, every block).
+
+    Read from the input blocks, not from the drawn lines: a floor equal to that value would hide among the drawn
+    points (review pass 2, A-1)."""
+    values = [float(v) for block in blocks for entry in block["per_region"]
+              for key in ("median_error", "divergence_reference") for v in entry[key][1:]]
+    return min(v for v in values if v != 0.0)
 
 
 def test_an_exact_zero_median_error_is_drawn_at_a_floor_below_every_non_zero_value_and_labelled():
     block = _with_zero((5, 6))
     before = list(block["per_region"][0]["median_error"])
     chart = build_horizon_figure(block, model_label="persistence")
-    assert chart.zero_floor is not None and 0.0 < chart.zero_floor < min(_positive_plotted(chart))
+    assert chart.zero_floor is not None and 0.0 < chart.zero_floor < _smallest_non_zero_input(block)
     ys = list(chart.model_lines[0].get_ydata())
     assert ys[4] == ys[5] == chart.zero_floor  # steps 5 and 6 (the plot starts at step 1)
     assert block["per_region"][0]["median_error"] == before  # the block itself is untouched
@@ -535,8 +539,9 @@ def test_a_chart_with_no_exact_zero_has_no_floor_and_no_label():
 def test_a_baselines_exact_zero_is_drawn_at_the_same_floor():
     baseline = _block(2)
     baseline["per_region"][1]["median_error"][3] = 0.0
-    chart = build_horizon_figure(_block(2), model_label="direct", baselines=(("persistence", baseline),))
-    assert chart.zero_floor is not None and chart.zero_floor < min(_positive_plotted(chart))
+    model = _block(2)
+    chart = build_horizon_figure(model, model_label="direct", baselines=(("persistence", baseline),))
+    assert chart.zero_floor is not None and chart.zero_floor < _smallest_non_zero_input(model, baseline)
     grey = next(line for i, name, line in chart.baseline_lines if i == 1 and name == "persistence")
     assert list(grey.get_ydata())[2] == chart.zero_floor
     assert [(i, name) for i, name, _ in chart.zero_marks] == [(1, "persistence")]
@@ -606,3 +611,24 @@ def test_no_switch_line_runs_through_the_exact_zero_text(steps):
         if i == 0:
             x = ax.transData.transform((line.get_xdata()[0], 1.0))[0]
             assert not text.x0 - 1.0 < x < text.x1 + 1.0, line.get_xdata()[0]
+
+
+def test_the_exact_zero_text_skips_a_line_clear_spot_that_would_leave_its_panel():
+    # In plain words: lines at steps 196 and 180 of 200. The right end is crossed by 196; just left of 196 is
+    # crossed by 180; just right of 196 is clear of every line but runs off the panel's right edge, so the text
+    # must go on to the next spot, just left of 180 (review pass 2, A-4).
+    chart = _part_zero_with_switches((180, 196))
+    ax = chart.panels[0]
+    text = _zero_text(ax).get_window_extent()
+    inside = ax.get_window_extent()
+    assert inside.x0 <= text.x0 and text.x1 <= inside.x1  # inside its panel
+    assert text.x1 < ax.transData.transform((180, 1.0))[0]  # left of the 180 line: the first spot that is both
+
+
+def test_an_exact_zero_text_with_no_clear_spot_is_refused_never_drawn_through_a_line():
+    # a switch line every 10 steps of 200: the text (about 39 steps wide) is crossed by a line at every spot
+    block = _block(2, horizon=200)
+    block["per_region"][0]["median_error"][5] = 0.0
+    switches = {block["per_region"][0]["region"]: [(f"task-{s}", s) for s in range(10, 201, 10)]}
+    with pytest.raises(HorizonBlockError, match="'exact zero' label cannot be placed without a switch line running through it"):
+        build_horizon_figure(block, "ensemble", switches=switches)

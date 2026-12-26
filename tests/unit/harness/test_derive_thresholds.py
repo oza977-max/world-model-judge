@@ -6,7 +6,7 @@ amber-outer = each tail <= 0.05% -> [8, 35]; red beyond. These integers are
 *computed* here and asserted against the spec's pinned values, so the
 derivation — not a hardcoded table — is what is tested (JU-11).
 
-In plain words: these tests check that the pass/fail bands are computed from the exact binomial arithmetic rather than chosen by eye; that the hedge alarm is set at the range a do-nothing forecast would honestly need one step ahead, measured from the training trajectories; that the two climatology marks are the measured D21 values; that the committed file matches the code; and that writing it can never leave a half-written file.
+In plain words: these tests check that the pass/fail bands are computed from the exact binomial arithmetic rather than chosen by eye; that the hedge alarm is set at the range a do-nothing forecast would honestly need one step ahead on the training trajectories (about 2.6× the home-start figure for the pendulum, about 1× for predator-prey); that the two climatology marks are the measured D21 values; that the committed file matches the code; and that writing it can never leave a half-written file.
 """
 
 from __future__ import annotations

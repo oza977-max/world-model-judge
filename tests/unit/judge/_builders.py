@@ -100,6 +100,9 @@ def good_blocks() -> dict:
     """
     keys = [("lv-control", "training"), ("lv-planning", "training")]
     flags = {"lv-control": [True, False, True, False], "lv-planning": [False, False, True, False]}
+    # each trial's miss against the one fixed line 0.2: a miss is a distance above the line, so the flags above are
+    # exactly `outcome_distance > band_hi` (judge §5); a distance of exactly 0.2 is on the line, inside, not a miss
+    distances = {"lv-control": [0.3, 0.2, 0.4, 0.1], "lv-planning": [0.1, 0.2, 0.3, 0.15]}
     return {
         "skill": {"per_task_region": [
             {"task": t, "region": r, "vs_persistence": 0.4, "vs_linear": 0.3, "crps": 0.03} for t, r in keys]},
@@ -117,7 +120,7 @@ def good_blocks() -> dict:
              "bands": dict(GOOD_BANDS)} for t, r in keys]},
         "trials": {"per_task": [
             {"task": t, "region": r, "horizon_step": 1, "distance_unit": "rms-normalised",
-             "outcome_distance": [0.1, 0.2, 0.3, 0.4], "band_lo": [0.0] * 4, "band_hi": [0.2] * 4,
+             "outcome_distance": list(distances[t]), "band_lo": [0.0] * 4, "band_hi": [0.2] * 4,
              "is_exception": flags[t]} for t, r in keys]},
         "climatology": {"per_task": [
             {"task": "lv-control", "region": "training", "switch_step": None,

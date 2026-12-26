@@ -178,7 +178,7 @@ JU-10's limitation texts — the judge ADR-J7 list: ten built, thirteen after P6
 list; TC-JU12-04 (`ctypes`, pre-capture); NF-4 gaps (no pre-push layer until P6-C02d,
 web-UI merges, gc-pruned objects); byte-identity holds on the same CPU family and library build, not across different CPUs (different CPUs choose different maths routines — A29; every run records a fingerprint, `harness/fingerprint.py`); PNGs
 outside byte-identity; BLAS thread settings not verifiable at runtime; worlds
-hardcoded, not auto-discovered. The pendulum hedge alarm rings at about 2.6× the do-nothing range at the home test starts, not 1× (A50 item 2). fx-brittle on the real `direct` core in pendulum `out-near-inverted` is a close call: it stops failing if `direct` states a range there more than about 1.5× wider than its training-data average, not measurable before the freeze (A50 item 6). The D21 movement mark (pendulum 0.89) does not catch an energy-inflated forecast (judge ADR-J7 sentence 10).
+hardcoded, not auto-discovered. The pendulum hedge alarm rings at about 2.6× the do-nothing range at the home test starts, not 1× (A50 item 2). fx-brittle on the real `direct` core in pendulum `out-near-inverted` is a close call: if `direct` states a range there wider than its training-data average, the slowest trials stop counting as misses from about 1.5×, half of them from about 7×, and the region stops landing red only from about 9× — not measurable before the freeze (A50 item 6). The D21 movement mark (pendulum 0.89) does not catch an energy-inflated forecast (judge ADR-J7 sentence 10).
 
 ## Closed
 

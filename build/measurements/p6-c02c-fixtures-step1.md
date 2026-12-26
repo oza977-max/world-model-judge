@@ -156,8 +156,8 @@ value lies beyond the judge's joint 90% edge: `rms_limit(2, 0.9)` = 1.5174 for p
   edge, and the slowest-moving trial only 1.5 times past it.
 - The one thing this cannot know, by the pre-registration rule, is the bar `direct` actually states away from
   home, because that is an evaluation-trial number. If `direct` widened its bar in `out-near-inverted` by more
-  than about 7 times, a large share of those trials would stop counting as misses. If it widened it by more than
-  about 1.5 times, the slowest trials would stop counting. Then `fx-brittle` might not land red there on the real
-  core.
+  than about 1.5 times, the slowest trials would stop counting as misses; by more than about 7 times, half of
+  them. `fx-brittle` would stop landing red there only if the bar widened by more than about 9 times (red needs
+  more than 35 of the 200 trials beyond the edge; corrected 2026-12-26 at review pass 2).
 - No region shows that `fx-brittle` *could not* fail. The residual risk is `direct`'s unmeasured bar in
   `out-near-inverted`. It goes to the owner as a disclosure, not as a change. Nothing was retuned.

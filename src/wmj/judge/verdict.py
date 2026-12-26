@@ -7,8 +7,9 @@ trust horizons, what was never tested, and the judge's statement of its own limi
 `Verdict` that cannot be built unless all nine are present: it refuses (raises) if any
 group is missing, empty or null, if any entry lacks one of its required fields or carries one
 the spec does not define (so no identity field can ride along), if a number is not finite,
-if the groups do not cover the same (task, region) pairs, or if the exception counts disagree
-with the per-trial points they are made of. The four groups built from the model's stated error bars
+if the groups do not cover the same (task, region) pairs, if the exception counts disagree
+with the per-trial points they are made of, or if a trial's miss flag is not exactly "its distance is above
+the line" (`is_exception == (outcome_distance > band_hi)`, the line itself inside; judge spec §5). The four groups built from the model's stated error bars
 (calibration, sharpness, exceptions and the per-trial points) are graded at step 1 only, so each of
 their entries must say `horizon_step: 1` and each (task, region) has exactly one (owner decision D22,
 TC-JU9-04). A trust horizon says whether it is only a floor (`capped`), and that must agree with its
@@ -448,6 +449,14 @@ def _check_trials_and_exceptions(trials: dict, exceptions: dict) -> None:
             raise _fail(f"trials.per_task[{i}]: the per-trial arrays differ in length")
         if any(lo != 0 for lo in entry["band_lo"]):
             raise _fail(f"trials.per_task[{i}]: band_lo is always 0 — a distance is never negative (judge spec §5)")
+        # the miss flag is exactly the comparison the chart draws: above the line is a miss, on it is inside (§5)
+        for trial, (distance, hi, flag) in enumerate(zip(entry["outcome_distance"], entry["band_hi"], entry["is_exception"])):
+            if flag != (distance > hi):
+                raise _fail(
+                    f"trials.per_task[{i}] for task {entry['task']!r} in region {entry['region']!r}, trial {trial}: "
+                    f"is_exception={flag} but outcome_distance={distance} and band_hi={hi} — a trial is an "
+                    "exception exactly when outcome_distance > band_hi, the edge itself inside (judge spec §5, TC-JU9-03)"
+                )
         by_key[(entry["task"], entry["region"], entry["horizon_step"])] = (sum(entry["is_exception"]), lengths.pop())
     for i, entry in enumerate(exceptions["per_task"]):
         key = (entry["task"], entry["region"], entry["horizon_step"])

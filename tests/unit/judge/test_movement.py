@@ -178,12 +178,16 @@ def test_a_movement_ratio_too_large_to_represent_is_refused_even_when_warnings_a
 def test_a_mean_of_huge_movements_is_averaged_without_overflow():
     truth = _walk(np.full((6, H), 1e300))
     forecast = np.zeros((6, H, D))
-    forecast[:, 1::2, :] = 1.7e308  # every step moves 1.7e308: a plain sum of two such moves overflows, their mean does not
+    # positions at steps 1..5: 0, 1.7e308, 0, 0.5e308, 0, so the three window moves (into steps 3, 4, 5) are
+    # 1.7e308, 0.5e308 and 0.5e308. Their plain sum (2.7e308) overflows; their mean (0.9e308) does not. The moves
+    # differ, so a fallback that returned the largest move instead of the mean is caught (review pass 2, A-3).
+    forecast[:, 1, :] = 1.7e308
+    forecast[:, 3, :] = 0.5e308
     tasks = (TaskSpec("wide", "planning", 0.1, 5),)  # switch at step 3: window 3..5, three huge moves
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         e = _entry(compute_climatology(_input(truth, forecast, tasks=tasks, tables=WIDE)), "wide")
-    assert e["agreement_activity"] == pytest.approx(1.7e308 / 1e300, rel=1e-9)
+    assert e["agreement_activity"] == pytest.approx((1.7e308 / 3 + 0.5e308 / 3 + 0.5e308 / 3) / 1e300, rel=1e-9)
 
 
 # --- TC-JU6-03 on the real double pendulum -------------------------------------------------------------------
