@@ -1721,7 +1721,12 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
    - The README says the hooks cover ordinary commits and merges; a rebase, cherry-pick, revert, `git am` or `--no-verify` skips them.
    - A new gate (`tests/gates/test_third_party_imports.py`) reads every `import` in `src/` and `tests/` and refuses any library outside the budget: numpy and matplotlib for the code, plus pytest and packaging for the tests. So a library that arrives only because matplotlib needs it cannot be used unnoticed.
    - A Markdown file containing a NUL character is refused naming the file.
-10. **Not handled, disclosed here** (none occurs in today's documents unless noted):
+10. **Changes from review pass 4:**
+   - The staged check reads the exact tree the commit will hold (`git write-tree`), so a draft marked only with `git add -N` does not block an unrelated commit.
+   - A file name that is not UTF-8 is refused in words in both modes, never with a raw traceback.
+   - The import gate allows `mpl_toolkits`, which ships inside matplotlib.
+   - Still disclosed: the import gate reads `import` statements only, not `importlib.import_module`. Orphan pages are looked for only directly in `specs/` and `requirements/`, and only with the `.html` ending.
+11. **Not handled, disclosed here** (none occurs in today's documents unless noted):
    - backslash escapes other than `\|` show their backslash; `__init__` outside code becomes emphasis;
    - URLs with parentheses are cut short, and `javascript:` links are not refused;
    - fences inside numbered list items, four-backtick and `~~~` fences;

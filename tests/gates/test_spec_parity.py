@@ -9,6 +9,7 @@ edited by hand, or left behind when its Markdown changed, fails.
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -174,3 +175,28 @@ def test_the_essay_is_the_one_hand_made_page_allowed(tmp_path):
     (repo / "requirements" / "wordsareamenu.html").write_text("<p>the essay</p>\n")
     git(repo, "add", "-A")
     assert docs.stale_pages(repo) == [] and docs.stale_pages(repo, staged=True) == []
+
+
+# ---- review of P6-C02b, pass 4 ----------------------------------------------------------------------------------
+
+
+def test_a_file_name_that_is_not_utf8_is_refused_in_words_by_the_staged_check(tmp_path):
+    repo, git = _docs_repo(tmp_path)
+    (repo / "specs" / os.fsdecode(b"caf\xe9.txt")).write_text("x\n")
+    git(repo, "add", "-A")
+    with pytest.raises(docs.DocsError, match="is not UTF-8"):
+        docs.stale_pages(repo, staged=True)
+
+
+def test_a_markdown_name_that_is_not_utf8_is_refused_in_words_by_write(tmp_path, monkeypatch, capsys):
+    repo, _git = _docs_repo(tmp_path)
+    (repo / "specs" / os.fsdecode(b"caf\xe9.md")).write_text("# x\n")
+    monkeypatch.chdir(repo)
+    assert docs.main(["--write"]) == 1 and "is not UTF-8" in capsys.readouterr().err
+
+
+def test_a_draft_only_marked_intent_to_add_does_not_block_an_unrelated_commit(tmp_path):
+    repo, git = _docs_repo(tmp_path)
+    (repo / "specs" / "draft.md").write_text("# Draft\n")
+    git(repo, "add", "-N", "specs/draft.md")
+    assert docs.stale_pages(repo, staged=True) == []

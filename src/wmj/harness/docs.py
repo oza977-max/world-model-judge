@@ -271,6 +271,10 @@ def render_page(md_path: Path, root: Path, data: bytes | None = None) -> str:
     data = md_path.read_bytes() if data is None else data
     source = md_path.relative_to(root).as_posix()
     try:
+        source.encode("utf-8")
+    except UnicodeEncodeError as error:  # a non-UTF-8 name, carried by Python as surrogates
+        raise DocsError(f"a file name is not UTF-8: {source.encode('utf-8', 'surrogateescape')!r}; rename it") from error
+    try:
         markdown = data.decode("utf-8")
     except UnicodeDecodeError as error:
         raise DocsError(f"{source} is not UTF-8 text ({error.reason} at byte {error.start}); save it as UTF-8") from error
@@ -323,10 +327,28 @@ def doc_pairs(root: Path, names: list[str] | None = None) -> list[tuple[Path, Pa
     return [(root / md, (root / md).with_suffix(".html")) for md in mds]
 
 
-def _staged(root: Path, relpath: str) -> bytes | None:
-    """A file's bytes as staged for the commit being made, or None if it is not in the index."""
-    result = subprocess.run(["git", "-C", str(root), "show", f":{relpath}"], capture_output=True, check=False)
+def _commit_tree(root: Path) -> str:
+    """The tree the commit being made will hold, as `git write-tree` builds it from the index (a file only marked
+    with `git add -N` is not in it)."""
+    result = subprocess.run(["git", "-C", str(root), "write-tree"], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise DocsError(f"cannot read the commit being made: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def _staged(root: Path, tree: str, relpath: str) -> bytes | None:
+    """A file's bytes in the commit being made, or None if it is not in it."""
+    result = subprocess.run(["git", "-C", str(root), "show", f"{tree}:{relpath}"], capture_output=True, check=False)
     return result.stdout if result.returncode == 0 else None
+
+
+def _decoded(raw: bytes) -> str:
+    """A file name from git as text, refused in words if it is not UTF-8 (the page would have to print it)."""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise DocsError(f"a file name in {', '.join(DOC_FOLDERS)} is not UTF-8: "
+                        f"{raw.decode('utf-8', 'backslashreplace')!r}; rename it") from error
 
 
 def stale_pages(root: Path, staged: bool = False) -> list[str]:
@@ -343,10 +365,12 @@ def stale_pages(root: Path, staged: bool = False) -> list[str]:
             raise DocsError("the page generator (docs.py or docs_style.css) has unstaged changes, so the pages "
                             "cannot be checked as they will be committed: stage the generator with its pages, "
                             "or set the change aside")
+    tree = None
     if staged:
-        listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", *DOC_FOLDERS], capture_output=True,
-                                check=False)
-        names = [n.decode("utf-8") for n in listed.stdout.split(b"\0") if n]
+        tree = _commit_tree(root)
+        listed = subprocess.run(["git", "-C", str(root), "ls-tree", "-r", "-z", "--name-only", tree, "--",
+                                 *DOC_FOLDERS], capture_output=True, check=False)
+        names = [_decoded(n) for n in listed.stdout.split(b"\0") if n]
     pairs = doc_pairs(root, names)
     listed = names if names is not None else [
         p.relative_to(root).as_posix() for folder in DOC_FOLDERS for p in (root / folder).glob("*")]
@@ -358,7 +382,7 @@ def stale_pages(root: Path, staged: bool = False) -> list[str]:
     for md, page in pairs:
         md_rel, page_rel = md.relative_to(root).as_posix(), page.relative_to(root).as_posix()
         if staged:
-            md_bytes, page_bytes = _staged(root, md_rel), _staged(root, page_rel)
+            md_bytes, page_bytes = _staged(root, tree, md_rel), _staged(root, tree, page_rel)
         else:
             md_bytes = md.read_bytes() if md.is_file() else None
             page_bytes = page.read_bytes() if page.is_file() else None

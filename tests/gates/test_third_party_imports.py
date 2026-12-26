@@ -15,7 +15,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-ALLOWED = {"src": {"numpy", "matplotlib", "wmj"}, "tests": {"numpy", "matplotlib", "wmj", "pytest", "packaging", "tests"}}
+# mpl_toolkits ships inside matplotlib; it is not a separate library.
+ALLOWED = {"src": {"numpy", "matplotlib", "mpl_toolkits", "wmj"},
+           "tests": {"numpy", "matplotlib", "mpl_toolkits", "wmj", "pytest", "packaging", "tests"}}
 
 
 def top_level_imports(path: Path) -> set[str]:
