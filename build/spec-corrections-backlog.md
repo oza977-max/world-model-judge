@@ -1600,3 +1600,30 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
 5. **The module-audit script** (`gvm-build/scripts/_module_audit.py`) looks for `scripts/_shared/*.py`, which this project does not have. As at Phases 3–5, it does not apply. The import-graph walk above is a stronger form of the same check.
 
 *Where recorded:* `REMEMBER.md` §3 (Phase 6 line).
+
+### A47 — P6-C02a: the confidentiality scan, its hooks and the startup gates (2026-12-26)
+
+**In plain words:** building the check that keeps the author's professional context out of this public repository (NF-4) needed five decisions. Two are the owner's. None edits a reviewed spec; the next design review should confirm them.
+
+1. **The private terms can live in the cloud, not only in a local file (owner concern 2026-12-23: nothing should depend on the owner's own machine).** The scan reads the union of two sources:
+   - the spec's git-ignored `src/wmj/harness/confidentiality_terms.local.txt`;
+   - the environment variable `WMJ_CONFIDENTIALITY_TERMS`, one term per line, kept in the owner's private cloud-environment settings (environment "world-model-judge").
+
+   Neither source is ever in the repository. A term shorter than 3 characters is refused, because it would match almost everything. Reports name the place, never the matched text, so a report cannot leak a term.
+2. **Generic patterns:** internal-network hostnames ending in `.corp`, `.intranet` or `.lan`.
+   - `.internal` is left out, because it matches ordinary Python module paths in the vendored skills (`myapp.internal.X`).
+   - The three kept match nothing in any file or object of the real repository (checked 2026-12-23, and pinned by a test).
+3. **A sceptic can run `verify` without the owner's private list.** The startup gates in `wmj run` and `wmj verify` always run the full scan:
+   - every tracked file;
+   - every commit message, the reflog's included;
+   - every object, via `git cat-file --batch-all-objects --batch`, parsed by git's own size headers.
+
+   They use whatever terms are configured, and say which they used. Only the commit hooks require terms, as the spec says. The gates also require `core.hooksPath` to be `.githooks`, with both hooks present, and report every problem together.
+4. **Two hooks, not one.** The spec names `pre-commit`. A pre-commit hook cannot see the commit message, so `commit-msg` is added. Staged content needs no separate pass: `git add` has already stored it as objects, which the scan reads.
+5. **Committing before the owner's terms are loaded (owner decision 2026-12-26).**
+   - The hook correctly refuses every commit while no term is configured, which blocked the build session's own commits.
+   - The owner will add `WMJ_CONFIDENTIALITY_TERMS` to the cloud environment; it takes effect from the next session.
+   - Until then, the session commits with `--no-verify`, but only after running the full scan itself (generic patterns, every file, message and object, and the commit message) and finding it clean. Each such commit says so in its message.
+   - This is the spec's own disclosed residual (`--no-verify` reaches the remote unscanned by the hook), made explicit and narrowed by the manual scan.
+
+*Where recorded:* `build/prompts/P6-C02a.md`, `build/handovers/P6-C02a.md`, `REMEMBER.md` (§2 and §4).
