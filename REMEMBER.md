@@ -186,6 +186,7 @@ hardcoded, not auto-discovered.
 
 | Item | Closed | How |
 |---|---|---|
+| Hedge flag at step 1 (judge ADR-J4 open point) | 2026-12-26 | Owner: "Re-derive it". The threshold becomes the step-1 90% range an honest "nothing changes" forecast needs on the training data (truth only), written into `prereg/thresholds.json` by P6-C02c stage D as a dated pre-freeze revision (backlog, after A49). |
 | D22 One-step error bar graded many steps out | 2026-12-26 | Design review Round 11: grade calibration, sharpness, the hedge flag and exceptions at step 1 only; the error curve, trust horizons and climatology keep the free run; a new JU-10 sentence. Trajectory sampling rejected on measurement (the honest fixture fails the other way; depends on a harness noise rule; runtime). The "step 100" in the old row was wrong: graded steps were 700 and 5,000. Backlog A49 item 1. |
 | D20 Which step is calibration measured at | 2026-12-26 | Closed by D22: always step 1, recorded as `horizon_step` on the calibration and sharpness entries (A49 item 2). |
 | D8 BC-4 purity decision | 2026-12-26 | Ratified by design review Round 11 (tripwire plus byte-identity, no sandbox); A37's residual list goes into the specs. |
