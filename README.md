@@ -116,7 +116,8 @@ recipe. `wmj verify` refuses too, until a real run has been published in `publis
 The repository is public from its first commit, so nothing from the author's professional context may ever
 appear in it. Two checks guard that:
 
-- **The commit hooks** search every commit before it is made: its files, file names, message and author. They
+- **The commit hooks** search each ordinary commit and merge before it is made: its files, file names, message
+  and author. A rebase, cherry-pick, revert, `git am` or `--no-verify` skips them. They
   search for a private list of forbidden terms, and for internal-network host names. They refuse to run at all
   with no terms configured.
 - **`wmj run` and `wmj verify`** repeat the whole search, history included, every time, even if the hooks were
@@ -149,7 +150,8 @@ CLAUDE.md       project context and standing rules
 ```
 
 The HTML pages under `specs/` and `requirements/` are generated from their Markdown by
-`python -m wmj.harness.docs --write`. Each page carries the SHA-256 fingerprint of the Markdown it came from,
+`python -m wmj.harness.docs --write`, except the essay, `requirements/wordsareamenu.html`, which is written by
+hand. Each page carries the SHA-256 fingerprint of the Markdown it came from,
 and a check refuses any page that has drifted.
 
 Built with the Grounded Vibe Methodology.

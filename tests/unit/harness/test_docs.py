@@ -162,3 +162,24 @@ def test_the_command_refuses_in_words_on_a_file_it_cannot_read(tmp_path, monkeyp
     monkeypatch.chdir(repo)
     assert docs.main(["--write"]) == 1
     assert "docs: refused — specs/x.md is not UTF-8" in capsys.readouterr().err
+
+
+# ---- review of P6-C02b, pass 3 ----------------------------------------------------------------------------------
+
+
+def test_a_nul_character_is_refused_by_name(tmp_path):
+    (tmp_path / "specs").mkdir()
+    md = tmp_path / "specs" / "z.md"
+    md.write_bytes(b"a\x001\x00b\n")
+    with pytest.raises(docs.DocsError, match="specs/z.md contains a NUL"):
+        docs.render_page(md, tmp_path)
+
+
+def test_the_command_refuses_in_words_when_a_page_path_is_a_folder(tmp_path, monkeypatch, capsys):
+    from tests.unit.harness.test_confidentiality import _repo
+
+    repo = _repo(tmp_path, {"specs/x.md": "# X\n"})
+    (repo / "specs" / "x.html").mkdir()
+    monkeypatch.chdir(repo)
+    assert docs.main(["--write"]) == 1
+    assert "docs: refused —" in capsys.readouterr().err

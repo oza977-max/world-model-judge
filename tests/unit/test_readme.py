@@ -33,6 +33,8 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
     "**Habit: run `python -m wmj verify` (or `run`) before every push,** and read its first line.",
     "but then only the generic patterns are searched, and the line says so.",
     "No\n> verdict has been published, so nothing here is a result yet.",
+    "except the essay, `requirements/wordsareamenu.html`, which is written by\nhand.",
+    "A rebase, cherry-pick, revert, `git am` or `--no-verify` skips them.",
 ])
 def test_the_readme_says_it(claim):
     assert claim in README

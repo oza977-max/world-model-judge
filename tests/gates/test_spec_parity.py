@@ -149,3 +149,28 @@ def test_an_unstaged_generator_change_stops_the_staged_check(tmp_path):
     (repo / "src" / "wmj" / "harness" / "docs_style.css").write_text("body { color: red }\n")  # not staged
     with pytest.raises(docs.DocsError, match="unstaged changes"):
         docs.stale_pages(repo, staged=True)
+
+
+def test_a_page_with_no_markdown_behind_it_is_refused(tmp_path):
+    repo, git = _docs_repo(tmp_path)
+    (repo / "specs" / "extra.html").write_text("<p>hand made</p>\n")
+    git(repo, "add", "specs/extra.html")
+    assert docs.stale_pages(repo)[0].startswith("specs/extra.html (no Markdown behind it")
+    assert docs.stale_pages(repo, staged=True)[0].startswith("specs/extra.html (no Markdown behind it")
+
+
+def test_removing_a_specification_but_keeping_its_page_is_refused(tmp_path):
+    repo, git = _docs_repo(tmp_path)
+    (repo / "specs" / "other.md").write_text("# Other\n")
+    (repo / "specs" / "other.html").write_text(docs.render_page(repo / "specs" / "other.md", repo), encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "rm", "-q", "specs/note.md")
+    assert docs.stale_pages(repo, staged=True) == ["specs/note.html (no Markdown behind it: remove it, or restore its .md)"]
+
+
+def test_the_essay_is_the_one_hand_made_page_allowed(tmp_path):
+    repo, git = _docs_repo(tmp_path)
+    (repo / "requirements").mkdir()
+    (repo / "requirements" / "wordsareamenu.html").write_text("<p>the essay</p>\n")
+    git(repo, "add", "-A")
+    assert docs.stale_pages(repo) == [] and docs.stale_pages(repo, staged=True) == []

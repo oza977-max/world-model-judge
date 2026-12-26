@@ -35,6 +35,7 @@ from pathlib import Path
 DOC_FOLDERS = ("requirements", "specs")  # every Markdown file here must have its page beside it
 THIS_MODULE = Path("src/wmj/harness/docs.py")  # a repository holding the generator must hold the documents too
 GENERATOR = ("src/wmj/harness/docs.py", "src/wmj/harness/docs_style.css")
+HAND_MADE = ("requirements/wordsareamenu.html",)  # the essay: written by hand, with no Markdown behind it
 STYLE = (Path(__file__).with_name("docs_style.css")).read_text(encoding="utf-8")
 
 FENCE = re.compile(r"^```\s*([\w+-]*)[^`]*$")  # ```python, or ```python title="x": the first word names it
@@ -273,6 +274,8 @@ def render_page(md_path: Path, root: Path, data: bytes | None = None) -> str:
         markdown = data.decode("utf-8")
     except UnicodeDecodeError as error:
         raise DocsError(f"{source} is not UTF-8 text ({error.reason} at byte {error.start}); save it as UTF-8") from error
+    if "\x00" in markdown:  # never in a text document, and the renderer uses it internally
+        raise DocsError(f"{source} contains a NUL character, which a text document never holds")
     renderer = _Renderer()
     try:
         body = "\n".join(renderer.blocks(markdown.replace("\r\n", "\n").split("\n")))
@@ -345,9 +348,13 @@ def stale_pages(root: Path, staged: bool = False) -> list[str]:
                                 check=False)
         names = [n.decode("utf-8") for n in listed.stdout.split(b"\0") if n]
     pairs = doc_pairs(root, names)
+    listed = names if names is not None else [
+        p.relative_to(root).as_posix() for folder in DOC_FOLDERS for p in (root / folder).glob("*")]
+    orphans = sorted(n for n in listed if n.endswith(".html") and n.count("/") == 1 and n.split("/")[0] in DOC_FOLDERS
+                     and n not in HAND_MADE and n[:-5] + ".md" not in listed)
     if not pairs and (root / THIS_MODULE).is_file():  # in this project, finding nothing to check is a fault
         raise DocsError(f"no Markdown found in {', '.join(DOC_FOLDERS)}: nothing was checked, so nothing is passed")
-    stale = []
+    stale = [f"{orphan} (no Markdown behind it: remove it, or restore its .md)" for orphan in orphans]
     for md, page in pairs:
         md_rel, page_rel = md.relative_to(root).as_posix(), page.relative_to(root).as_posix()
         if staged:

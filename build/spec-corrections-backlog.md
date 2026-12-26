@@ -1716,7 +1716,12 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
    - A fence line with words after its language is still a fence.
    - The README's command table says the run manifest is compared with its machine description aside.
    - The "startup checks passed" line is tested through the command entry point.
-9. **Not handled, disclosed here** (none occurs in today's documents unless noted):
+9. **Changes from review pass 3:**
+   - A page in `specs/` or `requirements/` with no Markdown behind it is refused, in both modes. This covers a stray hand-made page and a page left behind when its specification is removed. The essay, `requirements/wordsareamenu.html`, is the one allowed hand-made page, and the README says so.
+   - The README says the hooks cover ordinary commits and merges; a rebase, cherry-pick, revert, `git am` or `--no-verify` skips them.
+   - A new gate (`tests/gates/test_third_party_imports.py`) reads every `import` in `src/` and `tests/` and refuses any library outside the budget: numpy and matplotlib for the code, plus pytest and packaging for the tests. So a library that arrives only because matplotlib needs it cannot be used unnoticed.
+   - A Markdown file containing a NUL character is refused naming the file.
+10. **Not handled, disclosed here** (none occurs in today's documents unless noted):
    - backslash escapes other than `\|` show their backslash; `__init__` outside code becomes emphasis;
    - URLs with parentheses are cut short, and `javascript:` links are not refused;
    - fences inside numbered list items, four-backtick and `~~~` fences;
