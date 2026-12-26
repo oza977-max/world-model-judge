@@ -1791,3 +1791,7 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
 - **The movement check at step 1** *(fix-check pass 3, 2026-12-26; a P6-C02c design choice, to be confirmed by its review)*. `JudgeInput` holds steps 1 to H, not the start, so a window that begins at step 1 takes its movements from step 2, and a window of exactly one step at step 1 has no movement and is refused (judge ADR-J5).
 - **Old orphans noted, not Round 11 work:** TC-MU2-03, TC-NF6-10 and TC-NF6-11 are named in no chunk of the implementation guide (since design-review-009).
 
+
+**A49 document fix-check record (2026-12-26).** The corrections to requirements, test cases and specs were checked by fresh-context reviewers who did not write them, until a pass found nothing serious: passes `[(1, 10), (2, 15), (3, 4), (4, 0)]` (Critical + Important per pass; pass 1 had 2 Critical, the rest none). Pass 4's seven Minor findings were applied directly. Freeze condition (1) still needs the *code* built from these documents (P6-C02c, P6-C02d) to pass its own fix-check.
+
+**In plain words:** four rounds of independent checking brought the design documents to zero serious problems; the code built from them gets its own checks.

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- generated-from: specs/architecture-overview.md sha256:7dba87f419a0acbb36f95a8f037c4572da073dd6d07f7162168d00465cf29189 -->
+<!-- generated-from: specs/architecture-overview.md sha256:1ed825e0026c3ed705a4833f5f8c9de435808cf893a0fda53c11f4e74ded69bd -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -387,7 +387,7 @@
 <ul>
 <li><strong>Dev</strong> (the essay&#x27;s reader) — opens the published <code>results.html</code> (<code>published/results.html</code>, copied from <code>out/</code> after the judged run), reads two charts and their captions in ten minutes.</li>
 <li><strong>Mor</strong> (the validator) — reads the model interface (models spec ADR-M1) and the verdict schema (judge spec §5) to judge adaptability.</li>
-<li><strong>The sceptic</strong> — clones the public repo, runs <code>python -m wmj verify</code>, and byte-compares the published verdicts, run manifest (machine description, <code>code_commit</code> and <code>changed_since_freeze</code> aside), <code>results.html</code> (the lines printing those two fields aside), captions and SVG charts (PNG excluded; design-review-011), and checks that the tracked code at the checkout (<code>src/</code>, <code>pyproject.toml</code>, <code>requirements.lock</code>) equals the code at the published <code>code_commit</code>.</li>
+<li><strong>The sceptic</strong> — clones the public repo, runs <code>python -m wmj verify</code>, and byte-compares the published verdicts, run manifest (machine description, <code>code_commit</code> and <code>changed_since_freeze</code> aside), <code>results.html</code> (the marked block that prints those two fields set aside), captions and SVG charts (PNG excluded; design-review-011), and checks that the tracked code at the checkout (<code>src/</code>, <code>pyproject.toml</code>, <code>requirements.lock</code>) equals the code at the published <code>code_commit</code>.</li>
 </ul>
 <p><strong>External systems:</strong> exactly one — <strong>the git repository itself</strong>, which serves as the pre-registration ledger: commit timestamps of <code>prereg/</code> files are the mechanical evidence that recipes, margins, and thresholds predate judging (MU-6/JU-11; models spec ADR-M5). The freeze commit must also be on the public remote (<code>origin</code>) before <code>wmj run</code> will start: its public push history is the outside witness that the rules came first, since the author controls the repository (design-review-011, A49 item 7b). There are no other external systems: no services, no data sources beyond the equations; the only network use is git&#x27;s own push and fetch.</p>
 <h2 id="2-container-view-c4-level-2">2. Container View (C4 Level 2)</h2>

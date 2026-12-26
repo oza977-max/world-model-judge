@@ -174,8 +174,8 @@ non-publication, forgeable commit timestamps, entry substance (A13), no
 evaluation before the freeze — procedural, not enforceable); the gradient
 check's near-dead-unit blind spot (A10); the train/eval kick-share shift (12.5%
 vs ~1% / ~0.2%); the small LV lever (kicks ≤ 0.1);
-JU-10's ten limitation texts (the spec's seven plus correlation, D19 and D21 — A39), verbatim, in every verdict; the not-tested
-list; TC-JU12-04 (`ctypes`, pre-capture); NF-4 gaps (no pre-push layer,
+JU-10's limitation texts — the judge ADR-J7 list: ten built, thirteen after P6-C02c (A39, A49), verbatim, in every verdict; the not-tested
+list; TC-JU12-04 (`ctypes`, pre-capture); NF-4 gaps (no pre-push layer until P6-C02d,
 web-UI merges, gc-pruned objects); byte-identity holds on the same CPU family and library build, not across different CPUs (different CPUs choose different maths routines — A29; every run records a fingerprint, `harness/fingerprint.py`); PNGs
 outside byte-identity; BLAS thread settings not verifiable at runtime; worlds
 hardcoded, not auto-discovered.
