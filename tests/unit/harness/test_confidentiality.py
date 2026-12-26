@@ -424,3 +424,100 @@ def test_the_coverage_line_counts_the_private_terms(tmp_path, monkeypatch):
     assert "2 private term(s)" in run.scan_coverage(_repo(tmp_path))
     monkeypatch.delenv(conf.TERMS_ENV)
     assert "generic patterns only" in run.scan_coverage(tmp_path / "repo")
+
+
+# ---- review of P6-C02a, pass 2 ----------------------------------------------------------------------------------
+
+
+def test_copying_the_template_as_instructed_loads_no_terms(tmp_path, monkeypatch):
+    monkeypatch.delenv(conf.TERMS_ENV, raising=False)
+    copy = tmp_path / "confidentiality_terms.local.txt"
+    copy.write_text((ROOT / conf.TEMPLATE).read_text(encoding="utf-8"))
+    assert conf.load_terms(copy) == ()  # its semicolons are inside comments, and comments are never terms
+
+
+def test_a_semicolon_inside_a_comment_never_makes_a_term(tmp_path, monkeypatch):
+    monkeypatch.setenv(conf.TERMS_ENV, f"# team; hr; note\n{TERM};alphaterm")
+    assert conf.load_terms(tmp_path / "absent.txt") == ("alphaterm", TERM)
+
+
+@pytest.mark.parametrize("written", ["zorba-quix.md", "zorba_quix", "ZorbaQuix", "Zorba.Quix", "zorba - quix"])
+def test_a_term_of_two_words_is_found_whatever_joins_them(tmp_path, written):
+    repo = _repo(tmp_path, {"a.txt": f"see {written} today\n"})
+    assert "file a.txt, line 1" in _where(conf.scan_repository(repo, ("zorba quix",)))
+
+
+def test_a_two_word_term_is_found_in_a_branch_name_and_an_email(tmp_path):
+    repo = _repo(tmp_path)
+    _git(repo, "branch", "zorba-quix-work")
+    places = _where(conf.scan_repository(repo, ("zorba quix",)))
+    assert "branch or tag name refs/heads/<withheld>-work" in places
+
+
+@pytest.mark.parametrize("text", ["ZQX_TEAM = 1", "zqx2 notes", "file zqx_policy.md", "(zqx)"])
+def test_a_short_term_counts_next_to_underscores_digits_and_punctuation(tmp_path, text):
+    repo = _repo(tmp_path, {"a.txt": text + "\n"})
+    assert "file a.txt, line 1" in _where(conf.scan_repository(repo, ("zqx",)))
+
+
+@pytest.mark.parametrize("text", ["azqx", "zqxb", "the zqxing method"])
+def test_a_short_term_inside_a_longer_word_is_not_a_match(tmp_path, text):
+    assert conf.scan_repository(_repo(tmp_path, {"a.txt": text + "\n"}), ("zqx",)) == []
+
+
+def test_the_pre_commit_hook_checks_the_committer_on_its_own(tmp_path):
+    repo = _repo(tmp_path)
+    _with_hooks(repo)
+    (repo / "b.txt").write_text("harmless\n")
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "WMJ_PYTHON": str(ROOT / ".venv" / "bin" / "python"),
+           conf.TERMS_ENV: TERM, "GIT_COMMITTER_EMAIL": f"ops@{TERM}.example"}  # the author stays clean
+    _git(repo, "add", "-A")
+    result = subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "second"], capture_output=True, text=True,
+                            env=env, check=False)
+    assert result.returncode != 0 and "committer name or email" in result.stderr
+
+
+def test_stashes_and_staged_files_are_not_called_leftovers(tmp_path):
+    repo = _repo(tmp_path)
+    (repo / "a.txt").write_text(f"{TERM}\n")
+    _git(repo, "stash", "-q")  # a stash: kept by refs/stash, not a leftover
+    (repo / "c.txt").write_text(f"{TERM} too\n")
+    _git(repo, "add", "c.txt")  # staged: kept by the index
+    report = conf.format_report(conf.scan_repository(repo, (TERM,)))
+    assert conf.UNREACHABLE not in report and conf.CLEANUP not in report
+
+
+def test_an_amended_away_commit_is_marked_as_kept_by_the_reflog_with_the_stash_warning(tmp_path):
+    repo = _repo(tmp_path, {"a.txt": f"{TERM}\n"})
+    (repo / "a.txt").write_text("clean\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "--amend", "-m", "first")
+    report = conf.format_report(conf.scan_repository(repo, (TERM,)))
+    assert conf.REFLOG_ONLY in report and conf.CLEANUP_REFLOG in report and "deletes every stash" in report
+    subprocess.run(["sh", "-c", conf.CLEANUP_REFLOG], cwd=repo, check=True, capture_output=True)
+    assert conf.scan_repository(repo, (TERM,)) == []
+
+
+def test_a_merged_tags_signature_inside_a_commit_is_not_read_as_words():
+    commit = (b"tree 0123\nauthor A <a@x> 1 +0000\nmergetag object 4567\n type commit\n tag v1\n\n release\n"
+              b" -----BEGIN PGP SIGNATURE-----\n zorbaquix\n -----END PGP SIGNATURE-----\n\nmerge it\n")
+    text = conf.readable_text("commit", commit)
+    assert "merge it" in text and "release" in text and TERM not in text
+
+
+def test_a_staged_symlinks_name_is_scanned_before_any_tree_exists(tmp_path):
+    repo = _repo(tmp_path)
+    (repo / f"{TERM}-link").symlink_to("a.txt")
+    _git(repo, "add", "-A")  # staged only: no tree object holds the name yet
+    assert "file name <withheld>-link" in _where(conf.scan_repository(repo, (TERM,)))
+
+
+def test_the_startup_gates_require_the_merge_hook_too(tmp_path, monkeypatch):
+    from wmj.harness import run
+
+    monkeypatch.delenv(conf.TERMS_ENV, raising=False)
+    repo = _repo(tmp_path)
+    _with_hooks(repo)
+    (repo / ".githooks" / "pre-merge-commit").unlink()
+    with pytest.raises(run.RunCommandError, match="pre-merge-commit"):
+        run.startup_gates(repo)

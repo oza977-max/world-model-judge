@@ -65,10 +65,15 @@ HOSTNAME = "an internal-network hostname"
 WITHHELD = "<withheld>"
 # Generic shapes, safe to commit. `*.internal` is left out: it matches ordinary Python module paths.
 STRUCTURAL = re.compile(r"\b[a-z0-9-]+\.(?:corp|intranet|lan)\b", re.IGNORECASE)
-SEPARATORS = re.compile(r"\r?\n|;|\\n")  # line breaks, semicolons, or a literal backslash-n typed into a field
+LINES = re.compile(r"\r?\n|\\n")  # line breaks, or a literal backslash-n typed into a settings field
+GAP = r"[\s\-_.]*"  # what may stand between the words of a term: spaces, line breaks, - _ . or nothing
+LETTER = r"[^\W\d_]"  # a letter: a short term must not have one right before or after it
 SCISSORS = "------------------------ >8 ------------------------"  # git's own "nothing below is the message" line
 SIGNATURE_START = re.compile(rb"-----BEGIN (?:PGP|SSH) SIGNATURE-----")
-CLEANUP = "git reflog expire --expire=now --all && git gc --prune=now"
+CLEANUP = "git gc --prune=now"  # removes only objects nothing points to: refs, reflogs, stashes and the index are kept
+CLEANUP_REFLOG = "git reflog expire --expire=now --all && git gc --prune=now"  # deletes every stash too
+UNREACHABLE = "unreachable: left from an earlier `git add`"
+REFLOG_ONLY = "kept only by a reflog: an amended or reset commit, or an older stash"
 NO_TERMS = (
     "no confidentiality terms configured — set WMJ_CONFIDENTIALITY_TERMS in your private environment settings, "
     "terms separated by semicolons (for example: First Name;Second Name;THIRD), or copy "
@@ -93,10 +98,17 @@ def _fold(text: str) -> str:
 
 
 def _split(text: str, source: str) -> list[str]:
+    """Lines first, then comments dropped, then each line split on semicolons: a semicolon inside a comment
+    must not turn the rest of the comment into terms."""
+    pieces = []
+    for line in LINES.split(text.replace("\ufeff", "")):
+        line = line.strip().strip("\"'").strip()
+        if line and not line.startswith("#"):
+            pieces += line.split(";")
     terms = []
-    for raw in SEPARATORS.split(text.replace("\ufeff", "")):
+    for raw in pieces:
         term = raw.strip().strip("\"'").strip()
-        if not term or term.startswith("#"):
+        if not term:
             continue
         folded = _fold(term).strip()
         if len(folded) < MIN_TERM_LENGTH:
@@ -122,9 +134,9 @@ def load_terms(local_file: Path) -> tuple[str, ...]:
 
 
 def _pattern(term: str) -> re.Pattern:
-    body = re.escape(term).replace(r"\ ", r"\s+")  # one space in the term: any run of spaces or line breaks
+    body = GAP.join(re.escape(word) for word in term.split(" "))  # "zorba quix" also finds zorba-quix, zorba_quix
     if len(term) <= WHOLE_WORD_UP_TO:
-        body = rf"(?<!\w){body}(?!\w)"
+        body = rf"(?<!{LETTER}){body}(?!{LETTER})"  # not inside a word, but ZQX_TEAM and zqx2 still count
     return re.compile(body)
 
 
@@ -141,7 +153,7 @@ def withhold(text: str, terms: tuple[str, ...]) -> str:
     """`text` with every configured term replaced, so a file name or message can be shown safely."""
     masked = unicodedata.normalize("NFC", text)
     for term in terms:
-        loose = re.escape(term).replace(r"\ ", r"\s+")
+        loose = GAP.join(re.escape(word) for word in term.split(" "))
         masked = re.sub(loose, WITHHELD, masked, flags=re.IGNORECASE)
     if TERM in _found(masked.replace(WITHHELD, " "), terms):  # a case-folding the pattern missed: hide all of it
         return WITHHELD
@@ -216,8 +228,8 @@ def readable_text(kind: str, content: bytes, hash_size: int = 20) -> str:
     """The parts of an object that are words people wrote: names for trees, the rest without signatures."""
     if kind == "tree":
         return "\n".join(tree_names(content, hash_size))
-    if kind == "commit":  # drop the `gpgsig` header and its indented continuation lines
-        lines, skipping = [], False
+    if kind == "commit":  # drop the `gpgsig` header, and any signature block (a merged tag's, in `mergetag`)
+        lines, skipping, in_block = [], False, False
         for line in content.split(b"\n"):
             if line.startswith((b"gpgsig ", b"gpgsig-sha256 ")):
                 skipping = True
@@ -225,7 +237,12 @@ def readable_text(kind: str, content: bytes, hash_size: int = 20) -> str:
             if skipping and line.startswith(b" "):
                 continue
             skipping = False
-            lines.append(line)
+            if SIGNATURE_START.search(line):
+                in_block = True
+            if not in_block:
+                lines.append(line)
+            if in_block and b"-----END " in line:
+                in_block = False
         content = b"\n".join(lines)
     elif kind == "tag":
         found = SIGNATURE_START.search(content)
@@ -239,11 +256,19 @@ def _has_commits(repo: Path) -> bool:
                           capture_output=True, check=False, env=_env()).returncode == 0
 
 
-def _reachable(repo: Path) -> set[str]:
-    if not _has_commits(repo):
-        return set()
-    out = _git(repo, "rev-list", "--objects", "--all").decode("ascii", "replace")
-    return {line.split(" ", 1)[0] for line in out.splitlines() if line}
+def _kept(repo: Path) -> tuple[set[str], set[str]]:
+    """`(by refs or index, by a reflog only)`: what a branch, tag, stash or the index still points to, and what
+    only a reflog entry remembers (an amended or reset commit, an older stash)."""
+    def objects(*args: str) -> set[str]:
+        out = _git(repo, "rev-list", "--objects", *args).decode("ascii", "replace")
+        return {line.split(" ", 1)[0] for line in out.splitlines() if line}
+
+    has_refs = bool(_git(repo, "for-each-ref", "--format=%(refname)").strip())
+    by_refs = objects("--all") if has_refs else set()
+    by_reflog = (objects("--all", "--reflog") - by_refs) if (has_refs or _has_commits(repo)) else set()
+    for line in _git(repo, "ls-files", "-s").decode("utf-8", "replace").splitlines():  # staged, not yet committed
+        by_refs.add(line.split()[1])
+    return by_refs, by_reflog - by_refs
 
 
 def _file_matches(name: str, text: str, terms: tuple[str, ...]) -> list[Match]:
@@ -291,12 +316,12 @@ def scan_repository(repo: Path, terms: tuple[str, ...]) -> list[Match]:
             seen.add(sha)
             text = message.decode("utf-8", "replace")
             matches += [Match(f"commit message {sha.decode()[:12]}", kind) for kind in _found(text, terms)]
-    reachable = _reachable(repo)
+    by_refs, by_reflog = _kept(repo)
     hash_size = 32 if _git(repo, "rev-parse", "--show-object-format").strip() == b"sha256" else 20
     for sha, kind, content in iter_objects(repo):
         found = _found(readable_text(kind, content, hash_size), terms)
         if found:
-            state = "" if sha in reachable else ", unreachable: left from an earlier commit or `git add`"
+            state = "" if sha in by_refs else f", {REFLOG_ONLY}" if sha in by_reflog else f", {UNREACHABLE}"
             matches += [Match(f"object {sha[:12]} ({kind}{state})", item) for item in found]
     return sorted(set(matches), key=lambda m: (m.where, m.kind))
 
@@ -307,8 +332,11 @@ def format_report(matches: list[Match]) -> str:
     When a match is only in an unreachable object, the report says how to remove it: such an object is no
     longer in any commit, but git keeps it until it is pruned, and a push could still send it."""
     lines = [f"- {m.where}: {m.kind}" for m in matches]
-    if any("unreachable" in m.where for m in matches):
-        lines.append(f"  To remove unreachable objects once the files themselves are clean, run: {CLEANUP}")
+    if any(UNREACHABLE in m.where for m in matches):
+        lines.append(f"  Once the files themselves are clean, remove what nothing points to with: {CLEANUP}")
+    if any(REFLOG_ONLY in m.where for m in matches):
+        lines.append(f"  Once the files are clean, remove what only a reflog keeps with: {CLEANUP_REFLOG}"
+                     " — this also deletes every stash, so apply or save any you need first")
     return "\n".join(lines)
 
 

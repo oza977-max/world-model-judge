@@ -1638,10 +1638,19 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
      - the commit-msg hook scans the whole message, comment lines included;
      - a third hook, `pre-merge-commit`, covers merges.
    - **Remedy and fail-closed.** A match only in an unreachable object is marked as such, with the command that removes it. Any fault in a hook stops the commit. The startup gates also refuse a hook that git cannot run.
+   - **Pass 2:**
+     - Comments are dropped before semicolons split a line, so the template loads no term.
+     - A space in a term also matches `-`, `_`, `.` or nothing, so "zorba quix" finds `zorba-quix` and `zorbaquix`.
+     - A short term must not have a letter beside it, but `ZQX_TEAM` and `zqx2` count.
+     - The committer is checked on its own.
+     - Signatures inside `mergetag` headers are skipped.
+     - Stashes and staged files are no longer called leftovers. A match kept only by a reflog gets its own cleanup command, with a warning that it deletes every stash.
 7. **Disclosed, not closed:**
    - text inside compressed files (zip, docx, PNG data) and in encodings other than UTF-8;
    - Turkish dotless-i case folding;
    - rebases and cherry-picks, which run no commit hook (caught at the next `wmj run`);
    - a repository path that itself contains a term may appear in an error message from git.
+   - a name split by quote or comment markers across lines (`# Zorba` / `# Quix`), or joined by an HTML entity;
+   - a `-m` message that itself contains git's scissors line is read only up to it (the next `wmj run` reads it all).
 
 *Where recorded:* `build/prompts/P6-C02a.md`, `build/handovers/P6-C02a.md`, `REMEMBER.md` (§2 and §4).
