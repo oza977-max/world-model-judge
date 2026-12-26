@@ -1662,6 +1662,7 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
      - An inline ` # note` is not part of a term.
      - A term with no letter or digit is refused.
      - Hook faults are tested to never print a term.
+   - **Pass 5:** the term list is split on semicolons before notes are removed, and a `#` starts a note only when a space or the end follows it. So a channel name (`#team-chan`) or `Desk #4` is a term, and a note after one term (`Acme # employer; Team X`) can never swallow the next.
 7. **Disclosed, not closed:**
    - text inside compressed files (zip, docx, PNG data) and in encodings other than UTF-8;
    - Turkish dotless-i case folding;
@@ -1671,6 +1672,10 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
    - a repository path that itself contains a term may appear in an error message from git.
    - a name split by quote or comment markers across lines (`# Zorba` / `# Quix`), or joined by an HTML entity;
    - a `-m` message that itself contains git's scissors line is read only up to it (the next `wmj run` reads it all).
+   - an annotated tag's message is checked only at the next `wmj run`, since no hook runs when a tag is made;
+   - in a partial (`--filter=blob:none`) clone the gates refuse with git's "lazy fetching disabled" error; use a full clone, as the README will say;
+   - spellings with `/`, `&`, `%20`, a soft hyphen or a zero-width space between or inside the words of a term are not matched;
+   - binary files: none is tracked today, but a committed PNG or zip could contain a short term's letters by chance and refuse permanently (measured: 18 of 100 random three-letter terms match 1 MB of random bytes);
    - a comma is not a separator (names may contain one: "Acme, Inc."), so `a,b` is one term; Markdown emphasis or escapes inside a name (`**Zorba** Quix`, `zorba\_quix`) are not removed.
 
 *Where recorded:* `build/prompts/P6-C02a.md`, `build/handovers/P6-C02a.md`, `REMEMBER.md` (§2 and §4).

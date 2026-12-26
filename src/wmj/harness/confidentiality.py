@@ -66,6 +66,9 @@ WITHHELD = "<withheld>"
 # Generic shapes, safe to commit. `*.internal` is left out: it matches ordinary Python module paths.
 STRUCTURAL = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:corp|intranet|lan)\b", re.IGNORECASE)
 LINES = re.compile(r"\r?\n|\\n")  # line breaks, or a literal backslash-n typed into a settings field
+# A # starts a comment only when a space or the end follows it: "#team-chan" and "Desk #4" are terms.
+COMMENT_LINE = re.compile(r"#(?:\s|$)")
+INLINE_NOTE = re.compile(r"(?:^|\s)#(?:\s.*|$)")
 GAP = r"[\s\-_.]*"  # what may stand between the words of a term: spaces, line breaks, - _ . or nothing
 LETTER = r"[^\W\d_]"  # a letter: a short term must not have one right before or after it
 WORD_JOINS = re.compile(r"[\s\-_.]+")  # how the words of a term may be written apart: "zorba quix", "zorba-quix"
@@ -134,12 +137,13 @@ def _split(text: str, source: str) -> list[str]:
     must not turn the rest of the comment into terms."""
     pieces = []
     for line in LINES.split(text.replace("\ufeff", "")):
-        line = line.split(" #")[0].strip().strip("\"'").strip()  # "term  # note": the note is not the term
-        if line and not line.startswith("#"):
-            pieces += line.split(";")
+        line = line.strip().strip("\"'").strip()
+        if COMMENT_LINE.match(line):  # "# a note; another" is a comment line, semicolons and all
+            continue
+        pieces += line.split(";")  # split first, so a note after one term can never swallow the next
     terms = []
     for raw in pieces:
-        term = raw.strip().strip("\"'").strip()
+        term = INLINE_NOTE.sub("", raw).strip().strip("\"'").strip()  # "Acme # employer": the note is not the term
         if not term:
             continue
         folded = _fold(term).strip()

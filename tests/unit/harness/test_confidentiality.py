@@ -653,3 +653,23 @@ def test_a_term_with_no_letter_or_digit_is_refused(tmp_path, monkeypatch, bad):
     monkeypatch.setenv(conf.TERMS_ENV, f"{TERM};{bad}")
     with pytest.raises(conf.ConfidentialityError):
         conf.load_terms(tmp_path / "absent.txt")
+
+
+# ---- review of P6-C02a, pass 5 ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("Qwvm Plxt; #qwv-chan; Vrrk Zzq; Third Name", ("#qwv-chan", "qwvm plxt", "third name", "vrrk zzq")),
+    ("#qwv-chan;Qwvm Plxt;Vrrk", ("#qwv-chan", "qwvm plxt", "vrrk")),
+    ("Qwvm Plxt;Desk #4;Vrrk Zzq", ("desk #4", "qwvm plxt", "vrrk zzq")),
+    ("Qwvm Plxt # employer; Vrrk Zzq; Jorpl", ("jorpl", "qwvm plxt", "vrrk zzq")),
+    ("# a comment line; with semicolons\nQwvm Plxt", ("qwvm plxt",)),
+])
+def test_a_hash_mark_never_swallows_the_terms_after_it(tmp_path, monkeypatch, value, expected):
+    monkeypatch.setenv(conf.TERMS_ENV, value)
+    assert conf.load_terms(tmp_path / "absent.txt") == expected
+
+
+def test_a_channel_name_term_is_found(tmp_path):
+    repo = _repo(tmp_path, {"a.txt": "ask in #qwv-chan please\n"})
+    assert "file a.txt, line 1" in _where(conf.scan_repository(repo, ("#qwv-chan",)))
