@@ -218,7 +218,209 @@ def test_a_clean_commit_passes_both_hooks(tmp_path):
 
 
 def test_the_committed_hooks_are_executable():
-    for hook in ("pre-commit", "commit-msg"):
+    for hook in ("pre-commit", "commit-msg", "pre-merge-commit"):
         mode = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-s", f".githooks/{hook}"],
                               capture_output=True, text=True, check=True).stdout.split()[0]
         assert mode == "100755", hook  # git keeps the executable bit, so a fresh clone can run them
+
+
+# ---- review of P6-C02a, pass 1 ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("value", [f"alphaterm;{TERM};gammaterm", f'"alphaterm;{TERM};gammaterm"',
+                                   f"alphaterm\\n{TERM}\\ngammaterm", f"alphaterm\n{TERM}\ngammaterm",
+                                   f"\ufeffalphaterm ; {TERM} ;gammaterm"],
+                         ids=["semicolons", "quoted", "literal-backslash-n", "newlines", "bom-and-spaces"])
+def test_every_way_the_settings_field_might_hold_the_terms_yields_the_same_terms(tmp_path, monkeypatch, value):
+    monkeypatch.setenv(conf.TERMS_ENV, value)
+    assert conf.load_terms(tmp_path / "absent.txt") == ("alphaterm", "gammaterm", TERM)
+
+
+def test_a_byte_order_mark_in_the_local_file_does_not_hide_its_first_term(tmp_path, monkeypatch):
+    monkeypatch.delenv(conf.TERMS_ENV, raising=False)
+    local = tmp_path / "terms.local.txt"
+    local.write_bytes(b"\xef\xbb\xbf" + TERM.encode() + b"\n")
+    assert conf.load_terms(local) == (TERM,)
+
+
+def test_a_term_in_a_file_name_is_found_and_withheld_from_the_report(tmp_path):
+    repo = _repo(tmp_path, {f"{TERM}-notes.md": "nothing here\n"})
+    report = conf.format_report(conf.scan_repository(repo, (TERM,)))
+    assert "file name <withheld>-notes.md" in report and TERM not in report.lower()
+
+
+def test_a_term_only_in_an_old_file_name_is_found_in_the_history_trees(tmp_path):
+    repo = _repo(tmp_path, {f"{TERM}.md": "x\n"})
+    _git(repo, "mv", f"{TERM}.md", "renamed.md")
+    _git(repo, "commit", "-q", "-m", "rename")
+    places = _where(conf.scan_repository(repo, (TERM,)))
+    assert not any(p.startswith(("file ", "file name")) for p in places)  # gone from the working tree
+    assert any(p.startswith("object ") and "(tree" in p for p in places)  # still in an old tree, as a name
+
+
+def test_a_term_in_a_branch_name_is_found_and_withheld(tmp_path):
+    repo = _repo(tmp_path)
+    _git(repo, "branch", f"work-for-{TERM}")
+    report = conf.format_report(conf.scan_repository(repo, (TERM,)))
+    assert "branch or tag name refs/heads/work-for-<withheld>" in report
+
+
+@pytest.mark.parametrize("text", ["the Zorba Quix\nGroup met", "the zorba   quix  group met", "the Zorba\tQuix group"])
+def test_a_term_of_several_words_is_found_when_wrapped_or_spaced_differently(tmp_path, text):
+    repo = _repo(tmp_path, {"a.md": "first line\n" + text + "\n"}, message=text)
+    places = _where(conf.scan_repository(repo, ("zorba quix group",)))
+    assert "file a.md, line 2" in places and any(p.startswith("commit message") for p in places)
+
+
+def test_accents_written_two_ways_are_the_same_term(tmp_path):
+    composed, decomposed = "caf\u00e9term", "cafe\u0301term"
+    repo = _repo(tmp_path, {"a.txt": decomposed + "\n"})
+    assert "file a.txt, line 1" in _where(conf.scan_repository(repo, (conf._fold(composed),)))
+
+
+def test_a_short_term_must_stand_as_a_whole_word(tmp_path):
+    repo = _repo(tmp_path, {"a.txt": "an abcdef word\n", "b.txt": "the ABC team\n"})
+    places = _where(conf.scan_repository(repo, ("abc",)))
+    assert "file b.txt, line 1" in places and "file a.txt, line 1" not in places
+
+
+def test_signatures_on_commits_and_tags_are_not_read_as_words():
+    commit = (b"tree 0123\nauthor A <a@x> 1 +0000\ncommitter A <a@x> 1 +0000\ngpgsig -----BEGIN SSH SIGNATURE-----\n"
+              b" U1NIU0lHzorbaquixAAAA\n -----END SSH SIGNATURE-----\n\nthe message\n")
+    text = conf.readable_text("commit", commit)
+    assert "the message" in text and TERM not in text and "author A" in text
+    tag = b"object 0123\ntype commit\ntag v1\ntagger A <a@x> 1 +0000\n\nrelease\n-----BEGIN PGP SIGNATURE-----\nzorbaquix\n"
+    assert conf.readable_text("tag", tag).rstrip().endswith("release")
+
+
+def test_a_tree_is_read_for_its_names_never_its_binary_hashes():
+    sha = TERM.encode().ljust(20, b"\0")  # hash bytes that happen to spell the term
+    tree = b"100644 plain.txt\0" + sha + b"40000 docs\0" + b"\x01" * 20
+    assert conf.tree_names(tree) == ["plain.txt", "docs"]
+    assert TERM not in conf.readable_text("tree", tree)
+
+
+def test_an_unreachable_leftover_is_marked_and_the_cleanup_command_given(tmp_path):
+    repo = _repo(tmp_path)
+    (repo / "b.txt").write_text(f"{TERM}\n")
+    _git(repo, "add", "b.txt")  # git stores the blob now
+    (repo / "b.txt").write_text("clean\n")
+    _git(repo, "add", "b.txt")  # the first blob is left behind, in no commit and no index
+    report = conf.format_report(conf.scan_repository(repo, (TERM,)))
+    assert "unreachable" in report and conf.CLEANUP in report
+    subprocess.run(["sh", "-c", conf.CLEANUP], cwd=repo, check=True, capture_output=True)
+    assert conf.scan_repository(repo, (TERM,)) == []  # and the command really clears it
+
+
+def test_a_reachable_match_gives_no_cleanup_advice(tmp_path):
+    repo = _repo(tmp_path, {"a.txt": f"{TERM}\n"})
+    assert conf.CLEANUP not in conf.format_report(conf.scan_repository(repo, (TERM,)))
+
+
+def test_the_commit_msg_hook_scans_comment_lines_too(tmp_path):
+    repo = _repo(tmp_path)
+    _with_hooks(repo)
+    (repo / "b.txt").write_text("harmless\n")
+    result = _commit_with_env(repo, f"subject\n\n#42 was raised by {TERM}", TERM)
+    assert result.returncode != 0 and "commit message" in result.stderr
+
+
+def test_the_pre_commit_hook_checks_the_author_and_committer(tmp_path):
+    repo = _repo(tmp_path)
+    _with_hooks(repo)
+    _git(repo, "config", "user.email", f"me@{TERM}.example")
+    (repo / "b.txt").write_text("harmless\n")
+    result = _commit_with_env(repo, "second", TERM)
+    assert result.returncode != 0 and "author name or email" in result.stderr and TERM not in result.stderr.lower()
+
+
+def test_the_pre_merge_commit_hook_stops_a_merge_bringing_in_a_term(tmp_path):
+    repo = _repo(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "side")
+    (repo / "side.txt").write_text(f"{TERM}\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "--no-verify", "-m", "side")
+    _git(repo, "checkout", "-q", "-")
+    (repo / "main.txt").write_text("main\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "main")
+    _with_hooks(repo)
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "WMJ_PYTHON": str(ROOT / ".venv" / "bin" / "python"),
+           conf.TERMS_ENV: TERM}
+    result = subprocess.run(["git", "-C", str(repo), "merge", "--no-ff", "--no-edit", "side"], capture_output=True,
+                            text=True, env=env, check=False)
+    assert result.returncode != 0 and "confidentiality check: refused" in result.stderr
+
+
+def test_the_hook_reports_how_many_terms_it_loaded(tmp_path):
+    repo = _repo(tmp_path)
+    _with_hooks(repo)
+    (repo / "b.txt").write_text("harmless\n")
+    result = _commit_with_env(repo, "second", f"{TERM};alphaterm")
+    assert result.returncode == 0 and "clean against 2 private term(s)" in result.stderr
+
+
+def test_any_fault_inside_the_hook_stops_the_commit(tmp_path, monkeypatch, capsys):
+    repo = _repo(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv(conf.TERMS_ENV, TERM)
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("disk vanished")
+
+    monkeypatch.setattr(conf, "scan_repository", broken)
+    assert conf.main(["pre-commit"]) == 1
+    assert "the commit is stopped" in capsys.readouterr().err
+
+
+def test_hooks_path_and_hook_files_are_checked_by_the_startup_gates(tmp_path, monkeypatch):
+    from wmj.harness import run
+
+    monkeypatch.delenv(conf.TERMS_ENV, raising=False)
+    repo = _repo(tmp_path)
+    _with_hooks(repo)
+    assert run.startup_gates(repo) == ()
+    _git(repo, "config", "core.hooksPath", "elsewhere")
+    with pytest.raises(run.RunCommandError, match="core.hooksPath is elsewhere"):
+        run.startup_gates(repo)
+    _git(repo, "config", "core.hooksPath", ".githooks")
+    (repo / ".githooks" / "commit-msg").chmod(0o644)  # git would skip it silently
+    with pytest.raises(run.RunCommandError, match="commit-msg.*cannot be run"):
+        run.startup_gates(repo)
+    (repo / ".githooks" / "commit-msg").unlink()
+    with pytest.raises(run.RunCommandError, match="missing"):
+        run.startup_gates(repo)
+
+
+def test_a_scan_that_cannot_run_is_a_refusal_not_a_pass(tmp_path, monkeypatch):
+    from wmj.harness import run
+
+    repo = _repo(tmp_path)
+    _with_hooks(repo)
+
+    def broken(*_args, **_kwargs):
+        raise conf.ConfidentialityError("git exploded")
+
+    monkeypatch.setattr(conf, "scan_repository", broken)
+    with pytest.raises(run.RunCommandError, match="could not run: git exploded"):
+        run.startup_gates(repo)
+
+
+def test_wmj_verify_runs_the_startup_gates_too(tmp_path, monkeypatch, capsys):
+    from wmj.harness import cli
+
+    repo = _repo(tmp_path, {"notes.md": f"{TERM}\n"})
+    monkeypatch.setenv(conf.TERMS_ENV, TERM)
+    monkeypatch.chdir(repo)
+    assert cli.main(["verify"]) == 1
+    err = capsys.readouterr().err
+    assert "the confidentiality scan found" in err and "nothing to verify against" not in err
+
+
+def test_the_coverage_line_counts_the_private_terms(tmp_path, monkeypatch):
+    from wmj.harness import run
+
+    monkeypatch.setenv(conf.TERMS_ENV, f"{TERM};alphaterm")
+    assert "2 private term(s)" in run.scan_coverage(_repo(tmp_path))
+    monkeypatch.delenv(conf.TERMS_ENV)
+    assert "generic patterns only" in run.scan_coverage(tmp_path / "repo")

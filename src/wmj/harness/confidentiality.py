@@ -1,38 +1,53 @@
 """wmj.harness.confidentiality — the NF-4 scan: nothing from the author's professional context in a public repo.
 
 In plain words: the repository is public from its first commit, so a forbidden word (an employer's name, an
-internal team's name) must never reach it. This module searches three places:
-1. every tracked file, as it is now;
+internal team's name) must never reach it. This module searches every place git publishes:
+1. every tracked file, its name and its content, as it is now;
 2. every commit message, including those only the reflog remembers;
 3. every object git still holds, read with `git cat-file --batch-all-objects --batch`. That reaches history that
-   was amended away or left on a deleted branch, because git keeps those objects until it prunes them.
+   was amended away or left on a deleted branch, because git keeps those objects until it prunes them. File
+   names inside old trees are read as names; signatures on commits and tags are skipped (random letters, not
+   words: a short term would match them by chance and block every commit);
+4. every branch and tag name;
+5. at commit time, the author and committer names and emails of the commit about to be made, and its message.
 
 It searches for two kinds of thing:
 - the owner's private terms;
 - a few generic shapes that are safe to keep in the code, such as an internal-network hostname.
 
-The private terms are never committed. They come from a git-ignored file, `confidentiality_terms.local.txt`
-beside this module, and from the environment variable `WMJ_CONFIDENTIALITY_TERMS` (one term per line), which
-the owner keeps in a private cloud-environment setting, so nothing depends on one machine. A report names
-where a match is, never the matching text, so the report itself cannot leak the term.
+**How terms are matched:**
+- Upper and lower case, and accents written two ways (NFC), are treated alike.
+- Runs of spaces and line breaks count as one space, so a name wrapped across two lines is still found.
+- A term of 3 or 4 characters must stand as a whole word; a longer one is found inside other words too.
 
-The same scan runs in two places (cross-cutting, "Confidentiality Scan (NF-4)"):
-- the commit hooks in `.githooks/`, which refuse to run with no term configured, because a scan with nothing
-  to look for would always say "clean";
-- the startup gates of `wmj run` and `wmj verify` (`harness.run`), which repeat it whether or not the hooks
-  were ever switched on.
+**Where the terms come from.** The private terms are never committed. They come from a git-ignored file,
+`confidentiality_terms.local.txt` beside this module, and from the environment variable
+`WMJ_CONFIDENTIALITY_TERMS`, which the owner keeps in a private cloud-environment setting, so nothing depends on
+one machine. In either place, terms are separated by line breaks or by semicolons. A report names where a match
+is, never the matching text: any term inside a file name or a message is withheld.
 
-**What it cannot do (disclosed in the spec):** an object git has already pruned cannot be scanned. A commit made
-outside a hook-running checkout (a web edit, `--no-verify`) is caught only at the next `wmj run`. A term that was
-pushed and then removed was published for that window; no local scan can take that back.
+**Where the scan runs** (cross-cutting, "Confidentiality Scan (NF-4)"):
+- the commit hooks in `.githooks/`, which refuse to run with no term configured, because a scan with nothing to
+  look for would always say "clean";
+- the startup gates of `wmj run` and `wmj verify` (`harness.run`), which repeat it whether or not the hooks were
+  ever switched on.
+
+**What it cannot do (disclosed in the spec and backlog A47):**
+- An object git has already pruned cannot be scanned.
+- A commit made outside a hook-running checkout (a web edit, `--no-verify`, a rebase, which runs no commit hook)
+  is caught only at the next `wmj run`.
+- Text inside compressed files (zip, docx, PNG data) and in encodings other than UTF-8 is not read as text.
+- A term that was pushed and then removed was published for that window; no local scan can take that back.
 """
 
 from __future__ import annotations
 
+import bisect
 import os
 import re
 import subprocess
 import sys
+import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,15 +58,22 @@ TERMS_ENV = "WMJ_CONFIDENTIALITY_TERMS"
 LOCAL_TERMS = Path("src/wmj/harness/confidentiality_terms.local.txt")  # relative to the repository root
 TEMPLATE = Path("src/wmj/harness/confidentiality_terms.example.txt")
 MIN_TERM_LENGTH = 3
+WHOLE_WORD_UP_TO = 4  # terms this short must be whole words: as parts of words they are everywhere
 OBJECTS_COMMAND = ("cat-file", "--batch-all-objects", "--batch")  # `--batch-check` prints no content at all
 TERM = "a configured term"
 HOSTNAME = "an internal-network hostname"
+WITHHELD = "<withheld>"
 # Generic shapes, safe to commit. `*.internal` is left out: it matches ordinary Python module paths.
 STRUCTURAL = re.compile(r"\b[a-z0-9-]+\.(?:corp|intranet|lan)\b", re.IGNORECASE)
+SEPARATORS = re.compile(r"\r?\n|;|\\n")  # line breaks, semicolons, or a literal backslash-n typed into a field
+SCISSORS = "------------------------ >8 ------------------------"  # git's own "nothing below is the message" line
+SIGNATURE_START = re.compile(rb"-----BEGIN (?:PGP|SSH) SIGNATURE-----")
+CLEANUP = "git reflog expire --expire=now --all && git gc --prune=now"
 NO_TERMS = (
-    "no confidentiality terms configured — copy src/wmj/harness/confidentiality_terms.example.txt to "
-    "confidentiality_terms.local.txt beside it and add your terms, or set WMJ_CONFIDENTIALITY_TERMS (one per line) "
-    "in your private environment settings; a scan with nothing to look for would always say clean (NF-4)"
+    "no confidentiality terms configured — set WMJ_CONFIDENTIALITY_TERMS in your private environment settings, "
+    "terms separated by semicolons (for example: First Name;Second Name;THIRD), or copy "
+    "src/wmj/harness/confidentiality_terms.example.txt to confidentiality_terms.local.txt beside it, one term "
+    "per line; a scan with nothing to look for would always say clean (NF-4)"
 )
 
 
@@ -65,61 +87,97 @@ class Match:
     kind: str  # TERM or HOSTNAME: what was found, never the text itself
 
 
-def _clean(lines: list[str], source: str) -> list[str]:
+def _fold(text: str) -> str:
+    """The form both a term and a text take before comparing: one accent encoding, one case, single spaces."""
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text).casefold())
+
+
+def _split(text: str, source: str) -> list[str]:
     terms = []
-    for raw in lines:
-        line = raw.strip()
-        if not line or line.startswith("#"):
+    for raw in SEPARATORS.split(text.replace("\ufeff", "")):
+        term = raw.strip().strip("\"'").strip()
+        if not term or term.startswith("#"):
             continue
-        if len(line) < MIN_TERM_LENGTH:
+        folded = _fold(term).strip()
+        if len(folded) < MIN_TERM_LENGTH:
             raise ConfidentialityError(
                 f"a term in {source} is shorter than {MIN_TERM_LENGTH} characters; it must be at least "
                 f"{MIN_TERM_LENGTH}, or it would match almost everything"
             )
-        terms.append(line.casefold())
+        terms.append(folded)
     return terms
 
 
 def load_terms(local_file: Path) -> tuple[str, ...]:
-    """The configured terms: the local file's and the environment variable's together, case-folded, sorted."""
+    """The configured terms: the local file's and the environment variable's together, folded, sorted."""
     terms: list[str] = []
     path = Path(local_file)
     if path.is_file():
         try:
-            terms += _clean(path.read_text(encoding="utf-8").splitlines(), path.name)
+            terms += _split(path.read_text(encoding="utf-8-sig"), path.name)
         except (OSError, UnicodeDecodeError) as error:
             raise ConfidentialityError(f"cannot read {path.name}: {error}") from error
-    terms += _clean(os.environ.get(TERMS_ENV, "").splitlines(), TERMS_ENV)
+    terms += _split(os.environ.get(TERMS_ENV, ""), TERMS_ENV)
     return tuple(sorted(set(terms)))
 
 
-def _git(repo: Path, *args: str) -> bytes:
+def _pattern(term: str) -> re.Pattern:
+    body = re.escape(term).replace(r"\ ", r"\s+")  # one space in the term: any run of spaces or line breaks
+    if len(term) <= WHOLE_WORD_UP_TO:
+        body = rf"(?<!\w){body}(?!\w)"
+    return re.compile(body)
+
+
+def _found(text: str, terms: tuple[str, ...]) -> list[str]:
+    """What kinds of thing `text` holds: TERM and/or HOSTNAME."""
+    folded = _fold(text)
+    kinds = [TERM] if any(_pattern(term).search(folded) for term in terms) else []
+    if STRUCTURAL.search(text):
+        kinds.append(HOSTNAME)
+    return kinds
+
+
+def withhold(text: str, terms: tuple[str, ...]) -> str:
+    """`text` with every configured term replaced, so a file name or message can be shown safely."""
+    masked = unicodedata.normalize("NFC", text)
+    for term in terms:
+        loose = re.escape(term).replace(r"\ ", r"\s+")
+        masked = re.sub(loose, WITHHELD, masked, flags=re.IGNORECASE)
+    if TERM in _found(masked.replace(WITHHELD, " "), terms):  # a case-folding the pattern missed: hide all of it
+        return WITHHELD
+    return masked
+
+
+def _env() -> dict[str, str]:
+    """git's environment: no inherited repository location (a hook runs with `GIT_DIR` set), no replace refs."""
+    drop = {"GIT_DIR", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE",
+            "GIT_COMMON_DIR"}
+    env = {key: value for key, value in os.environ.items() if key not in drop}
+    env.update({"GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1"})
+    return env
+
+
+def _git(repo: Path, *args: str, env: dict | None = None) -> bytes:
     try:
-        result = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=False)
+        result = subprocess.run(["git", "-C", str(repo), "-c", "core.fsmonitor=false", *args],
+                                capture_output=True, check=False, env=_env() if env is None else env)
     except OSError as error:
         raise ConfidentialityError(f"cannot run git: {error}") from error
     if result.returncode != 0:
         message = result.stderr.decode("utf-8", "replace").strip()
-        raise ConfidentialityError(f"`git {' '.join(args)}` failed in {repo}: {message}")
+        raise ConfidentialityError(f"`git {args[0]}` failed in {repo}: {message}")
     return result.stdout
 
 
 def git_config(repo: Path, key: str) -> str | None:
-    """One git setting of `repo`, or None when it is not set."""
-    result = subprocess.run(["git", "-C", str(repo), "config", "--get", key], capture_output=True, check=False)
+    """One git setting of `repo` as git itself would use it, or None when it is not set."""
+    result = subprocess.run(["git", "-C", str(repo), "config", "--get", key], capture_output=True, check=False,
+                            env=_env())
     if result.returncode == 1:
         return None
     if result.returncode != 0:
         raise ConfidentialityError(f"`git config --get {key}` failed in {repo}: {result.stderr.decode().strip()}")
     return result.stdout.decode("utf-8", "replace").strip()
-
-
-def _found(text: str, terms: tuple[str, ...]) -> list[str]:
-    folded = text.casefold()
-    kinds = [TERM] if any(term in folded for term in terms) else []
-    if STRUCTURAL.search(text):
-        kinds.append(HOSTNAME)
-    return kinds
 
 
 def iter_objects(repo: Path) -> Iterator[tuple[str, str, bytes]]:
@@ -142,13 +200,71 @@ def iter_objects(repo: Path) -> Iterator[tuple[str, str, bytes]]:
         position = start + size + 1  # each object's content is followed by one newline
 
 
+def tree_names(content: bytes, hash_size: int = 20) -> list[str]:
+    """The entry names in a raw tree object: `<mode> <name>\\0<hash bytes>`, repeated (20 bytes for SHA-1,
+    32 for SHA-256)."""
+    names, position = [], 0
+    while position < len(content):
+        space = content.index(b" ", position)
+        nul = content.index(b"\0", space)
+        names.append(content[space + 1:nul].decode("utf-8", "replace"))
+        position = nul + 1 + hash_size
+    return names
+
+
+def readable_text(kind: str, content: bytes, hash_size: int = 20) -> str:
+    """The parts of an object that are words people wrote: names for trees, the rest without signatures."""
+    if kind == "tree":
+        return "\n".join(tree_names(content, hash_size))
+    if kind == "commit":  # drop the `gpgsig` header and its indented continuation lines
+        lines, skipping = [], False
+        for line in content.split(b"\n"):
+            if line.startswith((b"gpgsig ", b"gpgsig-sha256 ")):
+                skipping = True
+                continue
+            if skipping and line.startswith(b" "):
+                continue
+            skipping = False
+            lines.append(line)
+        content = b"\n".join(lines)
+    elif kind == "tag":
+        found = SIGNATURE_START.search(content)
+        if found:
+            content = content[:found.start()]
+    return content.decode("utf-8", "replace")
+
+
 def _has_commits(repo: Path) -> bool:
     return subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "-q", "HEAD"],
-                          capture_output=True, check=False).returncode == 0
+                          capture_output=True, check=False, env=_env()).returncode == 0
+
+
+def _reachable(repo: Path) -> set[str]:
+    if not _has_commits(repo):
+        return set()
+    out = _git(repo, "rev-list", "--objects", "--all").decode("ascii", "replace")
+    return {line.split(" ", 1)[0] for line in out.splitlines() if line}
+
+
+def _file_matches(name: str, text: str, terms: tuple[str, ...]) -> list[Match]:
+    """Matches in one tracked file's name and content, each located on the line where it starts."""
+    shown = withhold(name, terms)
+    matches = [Match(f"file name {shown}", kind) for kind in _found(name, terms)]
+    lines = text.splitlines()
+    joined, starts = "", []
+    for line in lines:  # the whole file, folded line by line, so a term wrapped across a line break still matches
+        starts.append(len(joined))
+        joined += _fold(line) + "\n"
+    for term in terms:
+        found = _pattern(term).search(joined)
+        if found:
+            matches.append(Match(f"file {shown}, line {bisect.bisect_right(starts, found.start())}", TERM))
+    matches += [Match(f"file {shown}, line {i + 1}", HOSTNAME) for i, line in enumerate(lines) if STRUCTURAL.search(line)]
+    return matches
 
 
 def scan_repository(repo: Path, terms: tuple[str, ...]) -> list[Match]:
-    """Every match in the tracked files, the commit messages and the object store, in a fixed order."""
+    """Every match in the tracked files, ref names, commit messages and object store, in a fixed order."""
     repo = Path(repo)
     matches: list[Match] = []
     for raw in _git(repo, "ls-files", "-z").split(b"\0"):
@@ -157,13 +273,15 @@ def scan_repository(repo: Path, terms: tuple[str, ...]) -> list[Match]:
         name = raw.decode("utf-8", "replace")
         path = repo / name
         if path.is_symlink() or not path.is_file():
-            continue  # a deleted or symlinked tracked file: its committed content is still scanned as an object
+            matches += [Match(f"file name {withhold(name, terms)}", k) for k in _found(name, terms)]
+            continue  # its committed content is still scanned as an object
         try:
-            lines = path.read_bytes().decode("utf-8", "replace").splitlines()
+            text = path.read_bytes().decode("utf-8", "replace")
         except OSError as error:
-            raise ConfidentialityError(f"cannot read tracked file {name}: {error}") from error
-        for number, line in enumerate(lines, start=1):
-            matches += [Match(f"file {name}, line {number}", kind) for kind in _found(line, terms)]
+            raise ConfidentialityError(f"cannot read tracked file {withhold(name, terms)}: {error.strerror}") from error
+        matches += _file_matches(name, text, terms)
+    for ref in _git(repo, "for-each-ref", "--format=%(refname)").decode("utf-8", "replace").splitlines():
+        matches += [Match(f"branch or tag name {withhold(ref, terms)}", kind) for kind in _found(ref, terms)]
     if _has_commits(repo):
         seen = set()
         for record in _git(repo, "log", "-z", "--all", "--reflog", "--format=%H%n%B").split(b"\0"):
@@ -173,15 +291,34 @@ def scan_repository(repo: Path, terms: tuple[str, ...]) -> list[Match]:
             seen.add(sha)
             text = message.decode("utf-8", "replace")
             matches += [Match(f"commit message {sha.decode()[:12]}", kind) for kind in _found(text, terms)]
+    reachable = _reachable(repo)
+    hash_size = 32 if _git(repo, "rev-parse", "--show-object-format").strip() == b"sha256" else 20
     for sha, kind, content in iter_objects(repo):
-        text = content.decode("utf-8", "replace")
-        matches += [Match(f"object {sha[:12]} ({kind})", found) for found in _found(text, terms)]
+        found = _found(readable_text(kind, content, hash_size), terms)
+        if found:
+            state = "" if sha in reachable else ", unreachable: left from an earlier commit or `git add`"
+            matches += [Match(f"object {sha[:12]} ({kind}{state})", item) for item in found]
     return sorted(set(matches), key=lambda m: (m.where, m.kind))
 
 
 def format_report(matches: list[Match]) -> str:
-    """One line per match: where, and what kind of thing. The matching text is never shown."""
-    return "\n".join(f"- {m.where}: {m.kind}" for m in matches)
+    """One line per match: where, and what kind of thing. The matching text is never shown.
+
+    When a match is only in an unreachable object, the report says how to remove it: such an object is no
+    longer in any commit, but git keeps it until it is pruned, and a push could still send it."""
+    lines = [f"- {m.where}: {m.kind}" for m in matches]
+    if any("unreachable" in m.where for m in matches):
+        lines.append(f"  To remove unreachable objects once the files themselves are clean, run: {CLEANUP}")
+    return "\n".join(lines)
+
+
+def _commit_identity(repo: Path, terms: tuple[str, ...]) -> list[Match]:
+    """The author and committer of the commit about to be made: not an object yet, so read from git directly."""
+    matches = []
+    for var in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"):  # uses the caller's environment: `--author` sets it
+        ident = _git(repo, "var", var, env=dict(os.environ)).decode("utf-8", "replace")
+        matches += [Match(f"the commit's {var.split('_')[1].lower()} name or email", k) for k in _found(ident, terms)]
+    return matches
 
 
 def _hook(argv: list[str]) -> int:
@@ -195,22 +332,23 @@ def _hook(argv: list[str]) -> int:
         print(f"confidentiality check: refused — {NO_TERMS}", file=sys.stderr)
         return 1
     if argv[0] == "commit-msg":
-        text = Path(argv[1]).read_text(encoding="utf-8", errors="replace")
-        message = "\n".join(line for line in text.splitlines() if not line.startswith("#"))  # git's own comments
-        matches = [Match("commit message (this commit)", kind) for kind in _found(message, terms)]
-    else:
-        matches = scan_repository(repo, terms)  # staged content is already in the object store, so it is covered
+        text = Path(argv[1]).read_text(encoding="utf-8", errors="replace").split(SCISSORS)[0]  # all of it, comments too
+        matches = [Match("commit message (this commit)", kind) for kind in _found(text, terms)]
+    else:  # staged content is already in the object store, so the repository scan covers it
+        matches = _commit_identity(repo, terms) + scan_repository(repo, terms)
     if matches:
         print("confidentiality check: refused — found:\n" + format_report(matches), file=sys.stderr)
         return 1
+    print(f"confidentiality check ({argv[0]}): clean against {len(terms)} private term(s)", file=sys.stderr)
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     try:
         return _hook(sys.argv[1:] if argv is None else argv)
-    except (ConfidentialityError, OSError) as error:
-        print(f"confidentiality check: failed — {error}", file=sys.stderr)
+    except Exception as error:  # noqa: BLE001 — any fault must stop the commit, never let it through
+        print(f"confidentiality check: failed, so the commit is stopped — {type(error).__name__}: {error}",
+              file=sys.stderr)
         return 1
 
 

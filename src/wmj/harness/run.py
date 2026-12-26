@@ -19,6 +19,7 @@ CPU family and library build (backlog A29).
 from __future__ import annotations
 
 import json
+import os
 import platform
 import shutil
 import sys
@@ -68,7 +69,7 @@ def platform_name() -> str:
 
 
 HOOKS_PATH = ".githooks"
-HOOKS = ("pre-commit", "commit-msg")
+HOOKS = ("pre-commit", "commit-msg", "pre-merge-commit")
 
 
 def startup_gates(repo: Path) -> tuple[str, ...]:
@@ -100,9 +101,10 @@ def startup_gates(repo: Path) -> tuple[str, ...]:
                 f"the commit hooks are not switched on (core.hooksPath is {configured or 'unset'}): run "
                 f"`git config core.hooksPath {HOOKS_PATH}` once in this clone"
             )
-    missing = [hook for hook in HOOKS if not (repo / HOOKS_PATH / hook).is_file()]
+    missing = [hook for hook in HOOKS if not (repo / HOOKS_PATH / hook).is_file()
+               or not os.access(repo / HOOKS_PATH / hook, os.X_OK)]  # git silently skips a hook it cannot run
     if configured == HOOKS_PATH and missing:
-        problems.append(f"the commit hooks {missing} are missing from {HOOKS_PATH}/")
+        problems.append(f"the commit hooks {missing} are missing from {HOOKS_PATH}/ or cannot be run")
     if problems:
         raise RunCommandError("startup checks failed:\n" + "\n".join(f"* {p}" for p in problems))
     return terms

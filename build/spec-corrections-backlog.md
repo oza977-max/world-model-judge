@@ -1626,4 +1626,22 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
    - Until then, the session commits with `--no-verify`, but only after running the full scan itself (generic patterns, every file, message and object, and the commit message) and finding it clean. Each such commit says so in its message.
    - This is the spec's own disclosed residual (`--no-verify` reaches the remote unscanned by the hook), made explicit and narrowed by the manual scan.
 
+6. **Changes from review pass 1:**
+   - **How terms are entered.** Terms may be separated by semicolons, line breaks or a typed `\n`. Surrounding quotes and a byte-order mark are ignored. Every check prints how many terms it loaded. The owner's instruction (D23) now says one line, semicolons: the settings field may not keep line breaks, and the documentation does not say it does.
+   - **Nothing found is printed.** Any term inside a file, branch or tag name is withheld from the report.
+   - **How terms are matched:** case, NFC accents, and runs of whitespace (a name wrapped across lines) are treated alike. A term of 3–4 characters must be a whole word.
+   - **What is read:**
+     - signatures on commits and tags are skipped, because random letters would otherwise block every commit by chance;
+     - trees are read for their names only;
+     - branch and tag names are scanned;
+     - the pre-commit hook scans the author and committer identity;
+     - the commit-msg hook scans the whole message, comment lines included;
+     - a third hook, `pre-merge-commit`, covers merges.
+   - **Remedy and fail-closed.** A match only in an unreachable object is marked as such, with the command that removes it. Any fault in a hook stops the commit. The startup gates also refuse a hook that git cannot run.
+7. **Disclosed, not closed:**
+   - text inside compressed files (zip, docx, PNG data) and in encodings other than UTF-8;
+   - Turkish dotless-i case folding;
+   - rebases and cherry-picks, which run no commit hook (caught at the next `wmj run`);
+   - a repository path that itself contains a term may appear in an error message from git.
+
 *Where recorded:* `build/prompts/P6-C02a.md`, `build/handovers/P6-C02a.md`, `REMEMBER.md` (§2 and §4).
