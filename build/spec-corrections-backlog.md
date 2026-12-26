@@ -1645,10 +1645,20 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
      - The committer is checked on its own.
      - Signatures inside `mergetag` headers are skipped.
      - Stashes and staged files are no longer called leftovers. A match kept only by a reflog gets its own cleanup command, with a warning that it deletes every stash.
+   - **Pass 3:**
+     - Git hashes, short hex ids and colour codes (runs of 6 or more hex digits with a digit in them, and `#` codes) are not words, and commit and tag hash headers are dropped.
+       - Before this, 90 in 100 random three-letter terms made only of the letters a–f would have refused this repository permanently. Now 23 in 200 do, and those are real words in the text (`add`, `def`, `cdf`).
+     - Terms that overlap (`zorba` and `zorbaquix`) are masked by merged spans, so no part of the longer one shows. A name the patterns cannot mask (ß against ss) is withheld whole.
+     - Hostnames in names are masked, the whole dotted name.
+     - The gate's hooks-path message and every error message pass through the same masking. If the terms cannot be read, only a summary is shown.
+     - A term written with `-`, `_` or `.` is loosened like one written with spaces.
+     - Tree names are joined so that two neighbouring names never make one term.
 7. **Disclosed, not closed:**
    - text inside compressed files (zip, docx, PNG data) and in encodings other than UTF-8;
    - Turkish dotless-i case folding;
-   - rebases and cherry-picks, which run no commit hook (caught at the next `wmj run`);
+   - rebases, cherry-picks, `git revert` and `git am`, which run no pre-commit hook (caught at the next `wmj run`);
+   - a short term (3–4 letters) that is also an ordinary word in this repository's text or code (`add`, `def`) refuses, correctly, wherever that word appears; choose such a term only in a longer form;
+   - the two-word gap also crosses a sentence end ("risk. Models" matches `risk models`) and joins split words ("over sight"), so a two-word term made of common words can refuse; the report shows where;
    - a repository path that itself contains a term may appear in an error message from git.
    - a name split by quote or comment markers across lines (`# Zorba` / `# Quix`), or joined by an HTML entity;
    - a `-m` message that itself contains git's scissors line is read only up to it (the next `wmj run` reads it all).

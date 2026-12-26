@@ -105,8 +105,9 @@ def startup_gates(repo: Path) -> tuple[str, ...]:
                or not os.access(repo / HOOKS_PATH / hook, os.X_OK)]  # git silently skips a hook it cannot run
     if configured == HOOKS_PATH and missing:
         problems.append(f"the commit hooks {missing} are missing from {HOOKS_PATH}/ or cannot be run")
-    if problems:
-        raise RunCommandError("startup checks failed:\n" + "\n".join(f"* {p}" for p in problems))
+    if problems:  # a git error or a hooks path can hold a configured term: withhold before showing
+        shown = [confidentiality.withhold(p, terms) if terms else confidentiality.safe_message(p, repo) for p in problems]
+        raise RunCommandError("startup checks failed:\n" + "\n".join(f"* {p}" for p in shown))
     return terms
 
 

@@ -521,3 +521,75 @@ def test_the_startup_gates_require_the_merge_hook_too(tmp_path, monkeypatch):
     (repo / ".githooks" / "pre-merge-commit").unlink()
     with pytest.raises(run.RunCommandError, match="pre-merge-commit"):
         run.startup_gates(repo)
+
+
+# ---- review of P6-C02a, pass 3 ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("text", ["parent 5d5cdfa7fad01b2c3d4e5f60718293a4b5c6d7e8f", "see commit 3dfa9e1",
+                                  'colour = "#cdfa00"', "ids: 24dfa2"])
+def test_a_short_term_of_hex_letters_never_matches_inside_a_hash_or_colour_code(tmp_path, text):
+    repo = _repo(tmp_path, {"a.txt": text + "\n"})
+    assert not [p for p in _where(conf.scan_repository(repo, ("dfa",))) if p.startswith("file ")]
+
+
+def test_commit_and_tag_hash_headers_are_not_read_as_words():
+    commit = (b"tree 5d5cdfa7fad01b2c3d4e5f60718293a4b5c6d7e8\nparent abcdfa7fad01b2c3d4e5f60718293a4b5c6d7e80\n"
+              b"author A <a@x> 1 +0000\n\nfix the dfa parser\n")
+    text = conf.readable_text("commit", commit)
+    assert "5d5cdfa" not in text and "parent" not in text and "fix the dfa parser" in text
+
+
+def test_a_short_term_still_counts_beside_a_short_number_or_underscore(tmp_path):
+    repo = _repo(tmp_path, {"a.txt": "DFA_TEAM = 1\n", "b.txt": "dfa2 notes\n"})
+    places = _where(conf.scan_repository(repo, ("dfa",)))
+    assert "file a.txt, line 1" in places and "file b.txt, line 1" in places
+
+
+@pytest.mark.parametrize("terms, name, shown", [
+    (("zorba", "zorbaquix"), "zorbaquix.md", "<withheld>.md"),
+    (("zorba", "zorba quix"), "zorba-quix-notes.md", "<withheld>-notes.md"),
+    (("quix", "zorba quix"), "a-zorba_quix.md", "a-<withheld>.md"),
+])
+def test_overlapping_terms_never_leave_part_of_the_longer_one_showing(terms, name, shown):
+    assert conf.withhold(name, terms) == shown
+
+
+def test_a_name_the_patterns_cannot_mask_is_withheld_whole():
+    assert conf.withhold("docs/Zorba\u00df.md", ("zorbass",)) == conf.WITHHELD  # ß folds to ss; the regex does not
+
+
+def test_an_internal_hostname_in_a_name_is_withheld_too():
+    assert conf.withhold("notes-wiki.example." + "corp.md", ()) == "<withheld>.md"  # the whole dotted host name
+
+
+def test_a_hooks_path_holding_a_term_is_withheld_from_the_gate_message(tmp_path, monkeypatch):
+    from wmj.harness import run
+
+    monkeypatch.setenv(conf.TERMS_ENV, TERM)
+    repo = _repo(tmp_path)
+    _git(repo, "config", "core.hooksPath", f"/opt/{TERM}/hooks")
+    with pytest.raises(run.RunCommandError) as caught:
+        run.startup_gates(repo)
+    assert "core.hooksPath is /opt/<withheld>/hooks" in str(caught.value) and TERM not in str(caught.value).lower()
+
+
+def test_an_error_message_holding_a_term_is_withheld(tmp_path, monkeypatch):
+    monkeypatch.setenv(conf.TERMS_ENV, TERM)
+    message = conf.safe_message(f"fatal: bad object refs/heads/{TERM}", tmp_path)
+    assert message == "fatal: bad object refs/heads/<withheld>"
+
+
+def test_an_error_message_is_withheld_whole_when_the_terms_cannot_be_read(tmp_path, monkeypatch):
+    monkeypatch.setenv(conf.TERMS_ENV, "ok;ab")  # unusable: too short
+    assert "withheld" in conf.safe_message(f"fatal: {TERM}", tmp_path) and TERM not in conf.safe_message(f"x {TERM}", tmp_path)
+
+
+def test_a_term_written_with_a_hyphen_also_finds_it_with_a_space(tmp_path):
+    repo = _repo(tmp_path, {"a.txt": "the Zorba Quix group\n"})
+    assert "file a.txt, line 1" in _where(conf.scan_repository(repo, ("zorba-quix",)))
+
+
+def test_two_neighbouring_file_names_in_a_tree_never_make_one_term():
+    tree = b"100644 zorba\0" + b"\x01" * 20 + b"100644 quix\0" + b"\x02" * 20
+    assert conf._found(conf.readable_text("tree", tree), ("zorba quix",)) == []

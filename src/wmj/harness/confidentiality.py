@@ -64,10 +64,16 @@ TERM = "a configured term"
 HOSTNAME = "an internal-network hostname"
 WITHHELD = "<withheld>"
 # Generic shapes, safe to commit. `*.internal` is left out: it matches ordinary Python module paths.
-STRUCTURAL = re.compile(r"\b[a-z0-9-]+\.(?:corp|intranet|lan)\b", re.IGNORECASE)
+STRUCTURAL = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:corp|intranet|lan)\b", re.IGNORECASE)
 LINES = re.compile(r"\r?\n|\\n")  # line breaks, or a literal backslash-n typed into a settings field
 GAP = r"[\s\-_.]*"  # what may stand between the words of a term: spaces, line breaks, - _ . or nothing
 LETTER = r"[^\W\d_]"  # a letter: a short term must not have one right before or after it
+WORD_JOINS = re.compile(r"[\s\-_.]+")  # how the words of a term may be written apart: "zorba quix", "zorba-quix"
+# A git hash, or any long run of hex digits with a digit in it, is not words: a short term made of the letters
+# a-f would otherwise match inside one by chance, and every new commit brings new hashes (review of P6-C02a).
+# Colour codes (#cfe8cf) are random hex too. Runs of 6 or more count, the length of a colour code or a short id.
+HEX_RUN = re.compile(r"#[0-9a-f]{3,8}(?![0-9a-z])|(?<![0-9a-z])(?=[0-9a-f]*[0-9])[0-9a-f]{6,}(?![0-9a-z])")
+HASH_HEADERS = re.compile(rb"^ ?(?:tree|parent|object) [0-9a-f]{40,64}$", re.MULTILINE)
 SCISSORS = "------------------------ >8 ------------------------"  # git's own "nothing below is the message" line
 SIGNATURE_START = re.compile(rb"-----BEGIN (?:PGP|SSH) SIGNATURE-----")
 CLEANUP = "git gc --prune=now"  # removes only objects nothing points to: refs, reflogs, stashes and the index are kept
@@ -133,8 +139,13 @@ def load_terms(local_file: Path) -> tuple[str, ...]:
     return tuple(sorted(set(terms)))
 
 
+def _loose(term: str) -> str:
+    """The term as a pattern whose words may be joined by spaces, line breaks, - _ . or nothing."""
+    return GAP.join(re.escape(word) for word in WORD_JOINS.split(term) if word)
+
+
 def _pattern(term: str) -> re.Pattern:
-    body = GAP.join(re.escape(word) for word in term.split(" "))  # "zorba quix" also finds zorba-quix, zorba_quix
+    body = _loose(term)  # "zorba quix" (or "zorba-quix") also finds zorba-quix, zorba_quix, zorbaquix
     if len(term) <= WHOLE_WORD_UP_TO:
         body = rf"(?<!{LETTER}){body}(?!{LETTER})"  # not inside a word, but ZQX_TEAM and zqx2 still count
     return re.compile(body)
@@ -142,7 +153,7 @@ def _pattern(term: str) -> re.Pattern:
 
 def _found(text: str, terms: tuple[str, ...]) -> list[str]:
     """What kinds of thing `text` holds: TERM and/or HOSTNAME."""
-    folded = _fold(text)
+    folded = HEX_RUN.sub(" ", _fold(text))
     kinds = [TERM] if any(_pattern(term).search(folded) for term in terms) else []
     if STRUCTURAL.search(text):
         kinds.append(HOSTNAME)
@@ -150,12 +161,26 @@ def _found(text: str, terms: tuple[str, ...]) -> list[str]:
 
 
 def withhold(text: str, terms: tuple[str, ...]) -> str:
-    """`text` with every configured term replaced, so a file name or message can be shown safely."""
-    masked = unicodedata.normalize("NFC", text)
-    for term in terms:
-        loose = GAP.join(re.escape(word) for word in term.split(" "))
-        masked = re.sub(loose, WITHHELD, masked, flags=re.IGNORECASE)
-    if TERM in _found(masked.replace(WITHHELD, " "), terms):  # a case-folding the pattern missed: hide all of it
+    """`text` with every configured term and internal hostname replaced, so a name or message can be shown.
+
+    All matches are found first and overlapping ones merged, so a short term inside a longer one cannot leave
+    the rest of the longer one showing. If anything is still recognisable afterwards (a case-folding the
+    pattern missed, such as ß against ss), nothing of the text is shown."""
+    shown = unicodedata.normalize("NFC", text)
+    spans = [m.span() for term in terms for m in re.finditer(_loose(term), shown, flags=re.IGNORECASE)]
+    spans += [m.span() for m in STRUCTURAL.finditer(shown)]
+    merged: list[list[int]] = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    out, position = [], 0
+    for start, end in merged:
+        out += [shown[position:start], WITHHELD]
+        position = end
+    masked = "".join(out) + shown[position:]
+    if _found(masked.replace(WITHHELD, " "), terms):
         return WITHHELD
     return masked
 
@@ -226,8 +251,9 @@ def tree_names(content: bytes, hash_size: int = 20) -> list[str]:
 
 def readable_text(kind: str, content: bytes, hash_size: int = 20) -> str:
     """The parts of an object that are words people wrote: names for trees, the rest without signatures."""
-    if kind == "tree":
-        return "\n".join(tree_names(content, hash_size))
+    if kind == "tree":  # joined by a character a term's gap cannot cross, so two names never make one term
+        return "\0".join(tree_names(content, hash_size))
+    content = HASH_HEADERS.sub(b"", content) if kind in ("commit", "tag") else content
     if kind == "commit":  # drop the `gpgsig` header, and any signature block (a merged tag's, in `mergetag`)
         lines, skipping, in_block = [], False, False
         for line in content.split(b"\n"):
@@ -279,7 +305,7 @@ def _file_matches(name: str, text: str, terms: tuple[str, ...]) -> list[Match]:
     joined, starts = "", []
     for line in lines:  # the whole file, folded line by line, so a term wrapped across a line break still matches
         starts.append(len(joined))
-        joined += _fold(line) + "\n"
+        joined += HEX_RUN.sub(" ", _fold(line)) + "\n"
     for term in terms:
         found = _pattern(term).search(joined)
         if found:
@@ -371,12 +397,21 @@ def _hook(argv: list[str]) -> int:
     return 0
 
 
+def safe_message(message: str, repo: Path | None = None) -> str:
+    """An error message fit to print: configured terms withheld; if the terms cannot be read, only the summary."""
+    try:
+        terms = load_terms((repo or Path.cwd()) / LOCAL_TERMS)
+    except Exception:  # noqa: BLE001 — without the terms, nothing of the message is safe to show
+        return "(details withheld: the confidentiality terms could not be read)"
+    return withhold(message, terms) if terms else message
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         return _hook(sys.argv[1:] if argv is None else argv)
     except Exception as error:  # noqa: BLE001 — any fault must stop the commit, never let it through
-        print(f"confidentiality check: failed, so the commit is stopped — {type(error).__name__}: {error}",
-              file=sys.stderr)
+        print(f"confidentiality check: failed, so the commit is stopped — {type(error).__name__}: "
+              f"{safe_message(str(error))}", file=sys.stderr)
         return 1
 
 
