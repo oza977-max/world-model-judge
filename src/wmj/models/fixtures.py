@@ -208,9 +208,10 @@ class FxBrittle(_Fixture):
     flag's wording ("depends only on (state, action)") does not describe. It keeps the flag so
     it can still be rolled out with all trials in one batch: measured on 2026-12-26 on stand-in
     cores (200 trials of `out-large-action`, the full horizon, through the harness's `roll_out`),
-    trial-by-trial rollout (option (a), `stateless = False`) took 142 to 174 times as long as the
-    batch (predator-prey 56.8 s against 0.33 s on the honest stand-in core; the pendulum 30.4 s
-    against 0.21 s on a cheap one), with the same bits. The rewording of ADR-M1's flag this needs
+    trial-by-trial rollout (option (a), `stateless = False`) took about 150 to 175 times as long as
+    the batch, with the same bits (predator-prey 60.5 s against 0.34 s on the honest stand-in core).
+    The figures, method and reproduce script: `build/measurements/p6-c02c-latch-cost.md` and
+    `build/measurements/p6-c02c-latch-cost.py`. The rewording of ADR-M1's flag this needs
     goes to the next design review. The batched and the one-at-a-time paths give the same bits after the same
     warm-up call (TC-MU1-04), and `reset()` clears the latch (TC-MU1-03)."""
 

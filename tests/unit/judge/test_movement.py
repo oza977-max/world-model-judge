@@ -147,6 +147,19 @@ def test_a_trial_whose_true_path_does_not_move_over_the_window_is_refused_naming
         compute_climatology(_input(truth, _walk(np.ones((6, H)))))
 
 
+def test_a_truth_still_at_one_window_step_but_moving_at_another_is_judged_not_refused():
+    # In plain words: the refusal is for a true path that does not move at ALL over the window. A path that pauses
+    # for one step and moves at the next is ordinary (a pendulum at the top of its swing), so it is judged, and its
+    # activity is the forecast's mean movement over the truth's mean movement, the still step counted as a zero.
+    per_step = np.ones((6, H))
+    per_step[:3] = [1.0, 1.0, 1.0, 0.0, 4.0]  # training trials: still into step 4, move 4 into step 5 (mean 2 over 4..5)
+    per_step[3:] = [1.0, 1.0, 1.0, 2.0, 0.0]  # out-of-range trials: move 2 into step 4, still into step 5 (mean 1)
+    block = compute_climatology(_input(_walk(per_step), _walk(np.ones((6, H)))))  # the forecast moves 1 every step
+    assert _entry(block, "lv-planning")["agreement_activity"] == pytest.approx(0.5, rel=1e-12)
+    assert _entry(block, "lv-planning", "out-of-range")["agreement_activity"] == pytest.approx(1.0, rel=1e-12)
+    assert _entry(block, "lv-control")["agreement_activity"] == pytest.approx(1.0, rel=1e-12)  # window 3..3 moves 1
+
+
 def test_a_truth_that_moves_only_outside_the_window_is_still_refused():
     truth = _walk(np.tile([1.0, 1.0, 1.0, 0.0, 0.0], (6, 1)))  # moves into steps 1-3 only: planning's window 4..5 is still
     with pytest.raises(JudgeInputError, match="does not move"):

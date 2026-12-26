@@ -36,8 +36,10 @@ run seed, 200 trials per region, built by `build_world_trials` (warm start, step
 
 These reproduce the figures the A49 fix-check recorded before any judging: predator–prey training 0.0055;
 pendulum training 0.00068, `out-near-inverted` 0.0012, `out-large-action` ≈ 0.12; 18th percentile 0.00036 at the
-smallest. The smallest single movement, 0.000107 (pendulum training), is still about the size of the stated
-spread itself. Even there, "nothing changes" is caught in all 200 away trials (section 2).
+smallest. The smallest single movement in any away region, 0.000155 (pendulum `out-near-inverted`), is still
+about 1.5 times the stated spread. Even there, "nothing changes" is caught in all 200 away trials (section 2).
+(The smallest movement anywhere, 0.000107, is in the pendulum's training region, where `fx-brittle` is the honest
+core and is not meant to be caught.)
 
 ## 2. The fixtures, judged at step 1
 
@@ -148,7 +150,8 @@ value lies beyond the judge's joint 90% edge: `rms_limit(2, 0.9)` = 1.5174 for p
 
 **In plain words — what this shows:**
 - In every away region of both worlds, the true world's one-step movement is far outside the error bar `direct`
-  states at home. So if `direct` states a similar bar away from home, "nothing changes" is caught in every trial.
+  states on its training data (its held-out training pairs; for the pendulum most training states lie outside
+  the home box). So if `direct` states a similar bar away from home, "nothing changes" is caught in every trial.
 - The closest region is the pendulum's `out-near-inverted`. There the typical trial sits 7.4 times past the
   edge, and the slowest-moving trial only 1.5 times past it.
 - The one thing this cannot know, by the pre-registration rule, is the bar `direct` actually states away from

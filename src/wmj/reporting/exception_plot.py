@@ -1,7 +1,7 @@
 """wmj.reporting.exception_plot — Chart 1, the backtesting exception plot (reporting ADR-R2, RP-1).
 
-In plain words: the project's primary chart. For one model, one region, one task and one of the two
-judged steps, every test run is a dot: how far its outcome landed from the model's guess, measured
+In plain words: the project's primary chart. For one model, one region and one task, at step 1 (the
+only step a model's stated range is graded at, owner decision D22), every test run is a dot: how far its outcome landed from the model's guess, measured
 in the model's own stated error sizes and combined over everything the model predicts. A line marks
 the edge of the range the model called 90% likely; the runs the verdict counts as misses are
 circled in red. A strip above the chart states the expected number of misses beside the actual

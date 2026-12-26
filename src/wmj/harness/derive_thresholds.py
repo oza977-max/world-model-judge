@@ -128,11 +128,20 @@ def binomial_bands(n: int = _N, p: float = _P) -> dict:
 def sharpness_hedge_threshold(states: np.ndarray) -> np.ndarray:
     """Per-quantity 90%-range width above which a model is flagged as possibly hedging, in state units.
 
-    In plain words: the judge grades a model's stated range one step ahead (owner decision D22). A forecast
-    that says "nothing changes" would need a 90% range of about 2 x 1.6449 x (the typical one-step change) to
-    be honest one step ahead at home. A model stating a wider range than that claims to know less about the
-    next step than doing nothing, so if it also misses rarely (a count at or below the top of green), the judge
-    flags it as possibly padding its ranges (JU-5, judge ADR-J4).
+    In plain words: the judge grades a model's stated range one step ahead (owner decision D22). This width is
+    2 x 1.6449 x the typical one-step change over the world's training data: the 90% range a "nothing changes"
+    forecast would need to be honest one step ahead on the states the models learned from. A model stating a
+    wider range than that claims to know less about the next step than doing nothing would on that data, so if
+    it also misses rarely (a count at or below the top of green), the judge flags it as possibly padding its
+    ranges (JU-5, judge ADR-J4).
+
+    It is not the do-nothing range at the home test starts. Measured on the truth alone at the run seed (mean
+    over quantities of the width divided by the quantity's scale): for the pendulum this threshold is 0.00588,
+    while the do-nothing range at step 1 of the graded home-region evaluation trials is 0.00227, so it sits at
+    about 2.6x that range (per quantity, threshold / scale 0.0017, 0.0024, 0.0141, 0.0054 against home trials
+    0.0006, 0.0006, 0.0035, 0.0044). The reason: most pendulum training states lie outside the home box, and
+    the training trajectories move faster there than the home test starts do. For predator-prey the two agree
+    (0.0211 against 0.0206, about 1x).
 
     The rule (owner decision 2026-12-26, P6-C02c; backlog A49, "the hedge flag is re-derived for step 1"):
     `2 x 1.6449 x RMS of the one-step change of quantity q`, over every step of every trajectory in `states`

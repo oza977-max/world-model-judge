@@ -333,6 +333,11 @@ reason. Earlier versions stay readable in git history.
   rule: 2 × 1.6449 × the RMS one-step change of each quantity over every step of
   every training trajectory (the data the models learn from, at this file's run
   seed; no model involved), the 90% range a "nothing changes" forecast would need
-  to be honest one step ahead at home. Predator–prey (4.0, 2.5) → (0.0901, 0.0491);
+  to be honest one step ahead on the training data. This is not the do-nothing
+  range at the home test starts: measured on the truth (mean over quantities of
+  width ÷ scale), the pendulum threshold 0.00588 is about 2.6× the home trials'
+  step-1 do-nothing range 0.00227, because most pendulum training states lie
+  outside the home box and move faster; predator–prey 0.0211 against 0.0206,
+  about 1×. Predator–prey (4.0, 2.5) → (0.0901, 0.0491);
   pendulum (π, π, 2π, 2π) → (0.00526, 0.00752, 0.0884, 0.0339). Unchanged: the
   bands, `agreement_threshold`, and every recipe key.

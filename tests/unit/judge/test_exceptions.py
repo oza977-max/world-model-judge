@@ -281,13 +281,13 @@ def test_a_whole_verdict_can_be_assembled_from_the_computed_blocks_for_the_same_
     verdict = assemble_verdict(
         world=inp.world, skill=skill, calibration=calibration, sharpness=sharpness, exceptions=exceptions, trials=trials,
         error_vs_horizon={"dt": inp.dt, "per_region": [
-            {"region": c.region_name, "steps": list(range(len(c.curve))), "median_error": [0.0] * len(c.curve),
+            {"region": c.region_name, "steps": list(range(len(c.curve))), "median_error": [0.0] + [1.0] * (len(c.curve) - 1),
              "divergence_reference": [float(v) for v in c.curve]} for c in inp.divergence_curves]},
         climatology={"per_task": [{"task": t, "region": r, "switch_step": None, "agreement_mean_abs_z": None, "agreement_activity": None, "agrees": None}
                                   for t, r in pairs]},
         trust_horizons={"per_task": [{"task": t, "region": r, "tolerance": 0.1, "steps": 0, "world_time": 0.0,
                                       "natural_units": None, "capped": False} for t, r in pairs]},
-    )
+    )  # the placeholder error (1.0 from step 1) leaves the 0.1 tolerance at step 1: a measured zero, as the horizons say
     record = verdict.to_dict()
     assert len(record["exceptions"]["per_task"]) == 4 and len(record["skill"]["per_task_region"]) == 4
 

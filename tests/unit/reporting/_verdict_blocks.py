@@ -7,7 +7,7 @@ dicts that agree with the chart's own assumptions. This builds envelopes from th
 
 from __future__ import annotations
 
-from tests.unit.judge._builders import forecasts, judge_input_kwargs, make_input
+from tests.unit.judge._builders import fit_error_curves, forecasts, judge_input_kwargs, make_input
 from wmj.judge.calibration import compute_calibration
 from wmj.judge.climatology import compute_climatology
 from wmj.judge.horizon import compute_error_vs_horizon
@@ -93,7 +93,8 @@ def set_horizon(env, steps, task="lv-control", region="training", cycle=3.5, cap
     """Give one trust-horizon entry a chosen length, with its world time and cycle fraction to match.
 
     `capped` (the horizon is only a floor, judge ADR-J5) follows the entry's switch step unless given: a horizon that
-    reaches the switch step is capped there, any shorter one is measured."""
+    reaches the switch step is capped there, any shorter one is measured. The region's error curve is then refitted
+    so it says the same as every trust horizon read from it (the verdict door checks this, `fit_error_curves`)."""
     dt = env["verdict"]["error_vs_horizon"]["dt"]
     switch = next((c["switch_step"] for c in env["verdict"].get("climatology", {}).get("per_task", [])
                    if (c["task"], c["region"]) == (task, region)), None)
@@ -102,6 +103,7 @@ def set_horizon(env, steps, task="lv-control", region="training", cycle=3.5, cap
             if capped is None:
                 capped = (steps == switch) if switch is not None else (bool(entry.get("capped")) and steps >= 1)
             entry.update(steps=steps, world_time=steps * dt, natural_units=f"{steps * dt / cycle:.2f} cycles", capped=capped)
+    fit_error_curves(env["verdict"], strict=False)  # where no curve fits, the door (if the test reaches it) refuses
     return env
 
 

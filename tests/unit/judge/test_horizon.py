@@ -385,3 +385,56 @@ def test_with_no_switch_step_a_horizon_that_never_leaves_tolerance_is_capped_at_
     assert (_trust(block, "short", "training")["steps"], _trust(block, "short", "training")["capped"]) == (3, True)
     assert (_trust(block, "long", "training")["steps"], _trust(block, "long", "training")["capped"]) == (3, False)
     assert (_trust(block, "long", "out-of-range")["steps"], _trust(block, "long", "out-of-range")["capped"]) == (5, True)
+
+
+# --- the verdict door reads each trust horizon against its error curve (P6-C02c review pass 1) ---------------
+
+
+def _assembled(inp):
+    exceptions, trials = compute_exceptions_and_trials(inp)
+    return assemble_verdict(
+        world=inp.world, skill=compute_skill(inp), error_vs_horizon=compute_error_vs_horizon(inp),
+        calibration=compute_calibration(inp), sharpness=compute_sharpness(inp), exceptions=exceptions, trials=trials,
+        climatology=compute_climatology(inp), trust_horizons=compute_trust_horizons(inp),
+    ).to_dict()
+
+
+@pytest.mark.parametrize(
+    ("training_gaps", "quiet", "expected"),
+    [
+        # never leaves tolerance, no switch step: each task capped at its own horizon (control 3, planning 5)
+        ([0.01, 0.02, 0.03, 0.04, 0.05], True, {"lv-control": (3, True), "lv-planning": (5, True)}),
+        # never leaves tolerance up to the switch steps (control 3, planning 4): capped there
+        ([0.05, 0.06, 0.07, 0.08, 0.09], False, {"lv-control": (3, True), "lv-planning": (4, True)}),
+        # fails at step 1: an explicit, measured zero for both tasks
+        ([0.5, 0.51, 0.52, 0.53, 0.54], False, {"lv-control": (0, False), "lv-planning": (0, False)}),
+        # leaves control's 0.1 at step 3 (mid-way, at its switch step); planning (0.3) leaves at its switch step 4
+        ([0.05, 0.08, 0.2, 0.31, 0.32], False, {"lv-control": (2, False), "lv-planning": (3, False)}),
+        # mid-way with no switch step: control leaves at step 2, planning at step 4 of 5
+        ([0.05, 0.2, 0.25, 0.4, 0.45], True, {"lv-control": (1, False), "lv-planning": (3, False)}),
+        # exactly on the tolerance at the cap is within it
+        ([0.05, 0.08, 0.1, 0.3, 0.9], False, {"lv-control": (3, True), "lv-planning": (4, True)}),
+    ],
+)
+def test_the_real_judges_trust_horizons_always_pass_the_doors_curve_check(training_gaps, quiet, expected):
+    curves = (RegionCurve("training", np.zeros(H + 1)), RegionCurve("out-of-range", np.zeros(H + 1))) if quiet else CURVES
+    inp = _with_distances({"training": training_gaps, "out-of-range": [0.01, 0.02, 0.03, 0.04, 0.05]}, curves=curves)
+    record = _assembled(inp)  # the door accepts: neither stricter nor looser than the producer
+    assert record["trust_horizons"] == compute_trust_horizons(inp)
+    for task, (steps, capped) in expected.items():
+        t = _trust(record["trust_horizons"], task, "training")
+        assert (t["steps"], t["capped"]) == (steps, capped), task
+
+
+def test_a_capped_horizon_edited_onto_a_curve_above_tolerance_is_refused_by_the_door():
+    from wmj.judge.errors import VerdictIncompleteError
+
+    inp = _with_distances({"training": [0.05, 0.08, 0.2, 0.31, 0.32], "out-of-range": [0.01, 0.02, 0.03, 0.04, 0.05]})
+    record = _assembled(inp)
+    blocks = {k: record[k] for k in ("skill", "error_vs_horizon", "calibration", "sharpness", "exceptions", "trials",
+                                     "climatology", "trust_horizons")}
+    entry = _trust(blocks["trust_horizons"], "lv-control", "training")
+    assert (entry["steps"], entry["capped"]) == (2, False)
+    entry.update(steps=3, world_time=3 * inp.dt, natural_units=f"{3 * inp.dt / 3.5:.2f} cycles", capped=True)  # the switch step
+    with pytest.raises(VerdictIncompleteError, match=r"'lv-control'.*'training'.*step 3"):
+        assemble_verdict(world=inp.world, **blocks)

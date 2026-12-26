@@ -194,8 +194,6 @@ def main() -> None:
                 v = np.array(values)
                 print(f"  {label:12s} min {v.min():.6f}  median {np.median(v):.6f}  max {v.max():.6f}")
         smallest[name] = min(smallest.get(name, math.inf), float(h.min()))
-        np.save(f"/tmp/d21_activity_{name}_{region}_{task.name}.npy",
-                np.stack([h, np.array(frozen_scores), np.array(inflated_scores) if inflated_scores else np.full(h.size, np.nan)]))
     for name in WORLDS:
         if name in smallest:
             mark = math.floor(HEADROOM * smallest[name] * 100.0) / 100.0

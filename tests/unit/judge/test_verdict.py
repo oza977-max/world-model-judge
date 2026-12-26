@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 from tests.unit.judge._builders import GOOD_BANDS as BUILDER_BANDS
-from tests.unit.judge._builders import band_for, blocks_copy
+from tests.unit.judge._builders import band_for, blocks_copy, fit_error_curves
 from wmj.judge.errors import VerdictIncompleteError
 from wmj.judge.limitations import JU10_DISCLOSURES, NOT_TESTED
 from wmj.judge.verdict import BLOCK_KEYS, VERDICT_SCHEMA, Verdict, assemble_verdict
@@ -230,7 +230,7 @@ def test_error_vs_horizon_series_must_exist_agree_in_length_and_start_at_zero():
         with pytest.raises(VerdictIncompleteError, match="length"):
             build(blocks)
     blocks = blocks_copy()
-    blocks["error_vs_horizon"]["per_region"][0]["steps"] = [1, 2, 3]
+    blocks["error_vs_horizon"]["per_region"][0]["steps"] = list(range(1, 121))  # the same length, but from step 1
     with pytest.raises(VerdictIncompleteError, match="start at 0"):
         build(blocks)
 
@@ -695,7 +695,7 @@ def test_zero_valued_edges_are_legitimate():
     blocks["trials"]["per_task"][0]["band_hi"] = [0.0, 0.2, 0.2, 0.2]  # lo == hi is allowed
     blocks["calibration"]["per_task"][0]["coverage"] = [0.0, 0.0, 0.5, 1.0]
     blocks["trust_horizons"]["per_task"][0].update(steps=0, world_time=0.0)  # fails even at step one: 0 by convention
-    build(blocks)
+    build(fit_error_curves(blocks))
 
 
 def test_a_numpy_boolean_scalar_is_converted_and_other_numpy_scalars_are_not_silently_taken():
@@ -956,10 +956,11 @@ def test_world_time_must_equal_steps_times_dt_to_a_billionth_and_exact_products_
     for dt, steps in ((0.002, 5000), (0.02, 118), (0.01, 3), (1 / 3, 7), (0.05, 0)):
         blocks = blocks_copy()
         blocks["error_vs_horizon"]["dt"] = dt
-        blocks["trust_horizons"]["per_task"][0].update(steps=steps, world_time=steps * dt)
-        blocks["trust_horizons"]["per_task"][1].update(steps=0, world_time=0.0)
-        blocks["climatology"]["per_task"][0].update(switch_step=None, agreement_mean_abs_z=None, agreement_activity=None, agrees=None)
-        build(blocks)
+        for entry in blocks["trust_horizons"]["per_task"]:  # both tasks measured at `steps`, with no switch step
+            entry.update(steps=steps, world_time=steps * dt, capped=False)
+        for entry in blocks["climatology"]["per_task"]:
+            entry.update(switch_step=None, agreement_mean_abs_z=None, agreement_activity=None, agrees=None)
+        build(fit_error_curves(blocks))
 
 
 def test_horizon_steps_are_one_based_and_trust_horizons_are_capped_at_the_switch_step():
@@ -969,11 +970,11 @@ def test_horizon_steps_are_one_based_and_trust_horizons_are_capped_at_the_switch
         with pytest.raises(VerdictIncompleteError, match="horizon_step"):
             build(blocks)
     blocks = blocks_copy()
-    blocks["climatology"]["per_task"][1]["switch_step"] = 40  # the trust horizon is 41
+    blocks["climatology"]["per_task"][1]["switch_step"] = 49  # the trust horizon is 50
     with pytest.raises(VerdictIncompleteError, match="switch step"):
         build(blocks)
-    blocks["climatology"]["per_task"][1]["switch_step"] = 41  # equal is allowed (closed) ...
-    blocks["trust_horizons"]["per_task"][1]["capped"] = True  # ... and is then the cap: a floor (ADR-J5)
+    blocks["climatology"]["per_task"][1]["switch_step"] = 50  # equal is allowed (closed) and is then the cap: a floor (ADR-J5)
+    assert blocks["trust_horizons"]["per_task"][1]["capped"] is True
     build(blocks)
 
 
@@ -1224,13 +1225,13 @@ def test_capped_must_be_a_real_boolean_on_every_trust_horizon(bad):
 
 
 def test_a_capped_horizon_must_equal_its_switch_step_and_an_uncapped_one_must_stop_before_it():
-    blocks = blocks_copy()  # lv-planning: switch step 50, trust horizon 41
-    blocks["trust_horizons"]["per_task"][1]["capped"] = True  # 41 is below the cap, so it is a measured limit
+    blocks = blocks_copy()  # lv-planning: switch step 50, trust horizon 50, capped there
+    blocks["trust_horizons"]["per_task"][1].update(steps=41, world_time=0.82)  # 41 is below the cap, so it is a measured limit
     with pytest.raises(VerdictIncompleteError, match="capped"):
         build(blocks)
     blocks = blocks_copy()
-    blocks["trust_horizons"]["per_task"][1].update(steps=50, world_time=1.0)  # reached the cap ...
-    with pytest.raises(VerdictIncompleteError, match="capped"):  # ... but claims to be a measured limit
+    blocks["trust_horizons"]["per_task"][1]["capped"] = False  # reached the cap, but claims to be a measured limit
+    with pytest.raises(VerdictIncompleteError, match="capped"):
         build(blocks)
     blocks["trust_horizons"]["per_task"][1]["capped"] = True
     build(blocks)
@@ -1242,4 +1243,56 @@ def test_a_capped_horizon_with_no_switch_step_cannot_be_zero_steps():
     with pytest.raises(VerdictIncompleteError, match="capped"):
         build(blocks)
     blocks["trust_horizons"]["per_task"][0]["capped"] = False
+    build(fit_error_curves(blocks))  # a measured zero: the error curve leaves the tolerance at step 1
+
+
+# --- the trust horizon must say what its region's error curve says (P6-C02c review pass 1, ADR-J5) ---------
+
+
+def test_a_capped_horizon_on_an_error_curve_above_its_tolerance_is_refused_naming_the_task_and_region():
+    # lv-control: no switch step, 118 steps. Claiming it never left tolerance (a floor) while the curve beside it
+    # is above the tolerance at step 60 is two stories in one verdict.
+    blocks = blocks_copy()
+    blocks["trust_horizons"]["per_task"][0]["capped"] = True
+    blocks["error_vs_horizon"]["per_region"][0]["median_error"][60] = 0.5
+    with pytest.raises(VerdictIncompleteError, match=r"'lv-control'.*'training'.*step 60"):
+        build(blocks)
+    # the same with the curve within tolerance through step 118 is a floor the curve agrees with
+    blocks["error_vs_horizon"]["per_region"][0]["median_error"][60] = 0.05
     build(blocks)
+
+
+def test_a_horizon_of_any_kind_needs_the_curve_within_tolerance_up_to_its_steps():
+    blocks = blocks_copy()  # lv-control: 118 steps, tolerance 0.1 (lv-planning's 0.3 binds nowhere the test looks)
+    blocks["error_vs_horizon"]["per_region"][0]["median_error"][118] = float(np.nextafter(0.1, 1.0))  # one ulp over
+    with pytest.raises(VerdictIncompleteError, match=r"'lv-control'.*step 118"):
+        build(blocks)
+    blocks["error_vs_horizon"]["per_region"][0]["median_error"][118] = 0.1  # exactly on the tolerance is within it
+    build(blocks)
+    blocks = blocks_copy()  # lv-planning: capped at its switch step 50; the same holds for a floor
+    blocks["trust_horizons"]["per_task"][0].update(steps=0, world_time=0.0)  # lv-control fails at step 1 (curve 0.2)
+    blocks["error_vs_horizon"]["per_region"][0]["median_error"][1:51] = [0.2] * 49 + [float(np.nextafter(0.3, 1.0))]
+    with pytest.raises(VerdictIncompleteError, match=r"'lv-planning'.*step 50"):
+        build(blocks)
+    blocks["error_vs_horizon"]["per_region"][0]["median_error"][50] = 0.3
+    build(blocks)
+
+
+def test_a_measured_horizon_needs_the_curve_to_leave_tolerance_at_the_next_step():
+    blocks = blocks_copy()  # lv-control: 118 steps, not capped, so the error must exceed 0.1 at step 119
+    blocks["error_vs_horizon"]["per_region"][0]["median_error"][119] = 0.1  # exactly on it: still within
+    with pytest.raises(VerdictIncompleteError, match=r"'lv-control'.*capped=False.*step 119"):
+        build(blocks)
+    blocks = blocks_copy()
+    for field in ("steps", "median_error", "divergence_reference"):  # the curve stops at step 118
+        blocks["error_vs_horizon"]["per_region"][0][field] = blocks["error_vs_horizon"]["per_region"][0][field][:119]
+    with pytest.raises(VerdictIncompleteError, match=r"'lv-control'.*does not reach step 119"):
+        build(blocks)
+
+
+def test_a_horizon_longer_than_its_error_curve_is_refused():
+    blocks = blocks_copy()
+    blocks["trust_horizons"]["per_task"][0].update(steps=200, world_time=4.0, capped=True)  # the curve ends at 119
+    blocks["error_vs_horizon"]["per_region"][0]["median_error"][119] = 0.05  # within tolerance to its last step
+    with pytest.raises(VerdictIncompleteError, match=r"'lv-control'.*does not reach step 120"):
+        build(blocks)

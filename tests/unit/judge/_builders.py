@@ -103,9 +103,9 @@ def good_blocks() -> dict:
     return {
         "skill": {"per_task_region": [
             {"task": t, "region": r, "vs_persistence": 0.4, "vs_linear": 0.3, "crps": 0.03} for t, r in keys]},
-        "error_vs_horizon": {"dt": 0.02, "per_region": [{
-            "region": "training", "steps": [0, 1, 2], "median_error": [0.0, 0.1, 0.2],
-            "divergence_reference": [0.0, 0.2, 0.4]}]},
+        "error_vs_horizon": {"dt": 0.02, "per_region": [{  # the error curve the two trust horizons below are read from
+            "region": "training", "steps": list(range(120)), "median_error": [0.0] + [0.05] * 118 + [0.2],
+            "divergence_reference": [0.0] + [0.4] * 119}]},
         "calibration": {"per_task": [{
             "task": t, "region": r, "levels": [0.5, 0.8, 0.9, 0.95], "coverage": [0.5, 0.8, 0.9, 0.94],
             "n_trials": 4, "per_dimension": [[0.5, 0.5], [0.8, 0.8], [0.9, 0.9], [0.95, 0.94]],
@@ -127,9 +127,41 @@ def good_blocks() -> dict:
         "trust_horizons": {"per_task": [
             {"task": "lv-control", "region": "training", "tolerance": 0.1, "steps": 118, "world_time": 2.36,
              "natural_units": "0.34 cycles", "capped": False},
-            {"task": "lv-planning", "region": "training", "tolerance": 0.3, "steps": 41, "world_time": 0.82,
-             "natural_units": None, "capped": False}]},
+            {"task": "lv-planning", "region": "training", "tolerance": 0.3, "steps": 50, "world_time": 1.0,
+             "natural_units": None, "capped": True}]},
     }
+
+
+def fit_error_curves(blocks: dict, *, strict: bool = True) -> dict:
+    """Make each region's `median_error` tell the same story as its trust horizons, as the verdict door requires.
+
+    In plain words: a trust horizon of N steps says the typical error stayed within the task's tolerance at every
+    step up to N and, unless it is `capped`, left it at step N + 1 (judge ADR-J5). A test that changes a horizon's
+    steps calls this so the curve beside it says the same; each value that already agrees is kept, the curve is
+    lengthened (with the last value repeated) if an uncapped horizon needs a step past its end, and a test that
+    asks for two horizons no single curve can satisfy gets an AssertionError rather than a silently wrong curve.
+    With `strict=False` such a step is left as it is instead: for tests of code that never passes through the verdict
+    door (the comparison table), and harmless otherwise, because the door itself then refuses the verdict loudly.
+    Changes `blocks` in place and returns it."""
+    for curve in blocks["error_vs_horizon"]["per_region"]:
+        entries = [e for e in blocks["trust_horizons"]["per_task"] if e["region"] == curve["region"]]
+        last = max([e["steps"] + (0 if e["capped"] else 1) for e in entries] + [curve["steps"][-1]])
+        assert curve["steps"] == list(range(len(curve["steps"]))), "fit_error_curves needs a curve over steps 0, 1, 2, ..."
+        for field in ("median_error", "divergence_reference"):
+            curve[field] = list(curve[field]) + [curve[field][-1]] * (last + 1 - len(curve[field]))
+        curve["steps"] = list(range(last + 1))
+        values = curve["median_error"]
+        for s in range(1, last + 1):
+            upper = min((e["tolerance"] for e in entries if s <= e["steps"]), default=None)
+            lower = max((e["tolerance"] for e in entries if not e["capped"] and s == e["steps"] + 1), default=None)
+            if upper is not None and lower is not None and not lower < upper:
+                assert not strict, f"no error curve fits these horizons at step {s}"
+                continue
+            if upper is not None and values[s] > upper:
+                values[s] = upper  # exactly on the tolerance is within it (closed)
+            if lower is not None and values[s] <= lower:
+                values[s] = 2.0 * lower if upper is None or 2.0 * lower <= upper else (lower + upper) / 2.0
+    return blocks
 
 
 def blocks_copy() -> dict:

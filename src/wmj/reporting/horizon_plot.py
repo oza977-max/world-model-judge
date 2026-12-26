@@ -16,8 +16,10 @@ yet) and `log(0)` is undefined; the arrays themselves are untouched.
 An exact-zero median error at a later step (design-review-011, A41 item 8) also has no place on a log
 axis. It is not refused: it is drawn at a marked floor, a tenth of the smallest non-zero value drawn
 anywhere on the chart (so below every non-zero value of every panel, which share one axis), with a
-marker on each such point and a dotted line at the floor labelled "exact zero" at its right end
-(switch labels are placed clear of that label). A negative or
+marker on each such point and a dotted line at the floor labelled "exact zero" at its right end, or
+beside a switch line (or at the left end) if a switch line would run through the label there. On a
+panel with a floor, switch labels start above the floor, its markers and its label, so they overprint
+none of them (P6-C02c review pass 1). A negative or
 non-finite error, and a world reference that is not positive, are still refused: the world's own drift
 from a perturbed copy is never exactly zero after step 0, so a zero there is a broken input.
 
@@ -174,8 +176,13 @@ def _extent(text: Text) -> Bbox:
     return Bbox.union([box, patch.get_window_extent()]) if patch is not None else box
 
 
-def _label_switches(ax: Axes, marks: list[tuple[str, float]], taken: list[Text]) -> list[Text]:
+def _label_switches(
+    ax: Axes, marks: list[tuple[str, float]], taken: list[Text], *, bottom: float = 0.03, avoid: tuple = ()
+) -> list[Text]:
     """Write each switch line's label beside it, upright along the line, where it overprints nothing.
+
+    Each label starts `bottom` up the panel (a fraction of its height); `avoid` holds more boxes (in pixels) a
+    label must not touch, such as the exact-zero floor's markers.
 
     Two tasks often switch at the same step, or a few steps apart (review of P5-C03: the labels printed on top
     of each other). Each label names its step, so it still reads as its own line's when it cannot sit right
@@ -186,7 +193,7 @@ def _label_switches(ax: Axes, marks: list[tuple[str, float]], taken: list[Text])
     touch a label already placed, the fixture sentence, or another task's switch line (review of P5-C03, pass 2:
     on the pendulum two tasks switch a few hundred steps apart, and one line ran through the other's label).
     If no spot is free the chart is refused rather than drawn unreadable (reporting §7)."""
-    occupied = [_extent(t) for t in taken]
+    occupied = [_extent(t) for t in taken] + list(avoid)
     inside = ax.get_window_extent()
     line_xs = {float(ax.transData.transform((step, 1.0))[0]) for _task, step in marks}
     nudge = 0.5 * SWITCH_FONT_SIZE  # points: half a rotated line of text, so labels pack close to their lines
@@ -200,7 +207,7 @@ def _label_switches(ax: Axes, marks: list[tuple[str, float]], taken: list[Text])
         for words, shift, side in spots:
             dx = (1.5 + shift * nudge) * (1 if side == "left" else -1)
             where = offset_copy(ax.get_xaxis_transform(), fig=ax.figure, x=dx, y=0.0, units="points")
-            text = ax.text(step, 0.03, words, transform=where, rotation=90,
+            text = ax.text(step, bottom, words, transform=where, rotation=90,
                            ha=side, va="bottom", fontsize=SWITCH_FONT_SIZE, color=SWITCH_COLOUR)
             box = _extent(text)
             within = inside.x0 <= box.x0 and box.x1 <= inside.x1 and box.y1 <= inside.y1
@@ -215,6 +222,45 @@ def _label_switches(ax: Axes, marks: list[tuple[str, float]], taken: list[Text])
         occupied.append(box)
         placed.append(text)
     return placed
+
+
+def _zero_label(ax: Axes, floor: float, x: float, coords: str, dx: float, ha: str) -> Text:
+    """The "exact zero" text, just above the floor line at `x` (an axes fraction or a step, per `coords`)."""
+    return ax.annotate(ZERO_LABEL, xy=(x, floor), xycoords=(coords, "data"), xytext=(dx, 2), textcoords="offset points",
+                       fontsize=7, color=SWITCH_COLOUR, va="bottom", ha=ha)
+
+
+def _place_zero_label(ax: Axes, label: Text, floor: float, steps: list[float]) -> Text:
+    """Move the "exact zero" text, if it must, so that no switch line runs through it.
+
+    In plain words: the text sits at the right end of the floor. A task switching near the last step draws its
+    line through it there, so the text tries, in turn: the right end, then just left or just right of each switch
+    line (latest line first, so it stays near the right end, away from where an early zero stretch climbs off the
+    floor), then the left end. It must stay inside its panel. If no place is clear, the chart is refused rather than
+    drawn with a line through the text (reporting §7)."""
+    inside = ax.get_window_extent()
+    xs = [float(ax.transData.transform((step, 1.0))[0]) for step in steps]
+    spots = [(1.0, "axes fraction", -3.0, "right")]
+    spots += [spot for step in sorted(steps, reverse=True) for spot in ((step, "data", -4.0, "right"), (step, "data", 4.0, "left"))]
+    spots += [(0.0, "axes fraction", 3.0, "left")]
+    label.remove()
+    for x, coords, dx, ha in spots:
+        text = _zero_label(ax, floor, x, coords, dx, ha)
+        box = text.get_window_extent()
+        if inside.x0 <= box.x0 and box.x1 <= inside.x1 and not any(box.x0 - 1.0 < lx < box.x1 + 1.0 for lx in xs):
+            return text
+        text.remove()
+    raise HorizonBlockError(
+        "ADR-R2 Chart 2: the 'exact zero' label cannot be placed without a switch line running through it; "
+        "refusing to draw an unreadable chart (reporting §7)"
+    )
+
+
+def _above(ax: Axes, boxes: list[Bbox]) -> float:
+    """The height (a fraction of the panel) just above every box in `boxes`, two points clear, and never below 0.03."""
+    inside = ax.get_window_extent()
+    top = max(box.y1 for box in boxes) + 2.0 * ax.figure.dpi / 72.0
+    return max(0.03, (top - inside.y0) / inside.height)
 
 
 def _zero_floor(entries: list[dict], baseline_entries: list[list[dict]]) -> float | None:
@@ -292,9 +338,8 @@ def build_horizon_figure(
         reference_lines.append(reference_line)
         if any(i == index for i, _, _ in zero_marks):  # the floor itself, labelled, on each panel that uses it
             ax.axhline(floor, color=SWITCH_COLOUR, linestyle=":", linewidth=0.8)
-            zero_labels[index] = ax.annotate(  # at the right end of the floor; switch labels are placed clear of it
-                ZERO_LABEL, xy=(1.0, floor), xycoords=("axes fraction", "data"), xytext=(-3, 2),
-                textcoords="offset points", fontsize=7, color=SWITCH_COLOUR, va="bottom", ha="right")
+            # at the right end of the floor; moved clear of any switch line once the layout is final (below)
+            zero_labels[index] = _zero_label(ax, floor, 1.0, "axes fraction", -3.0, "right")
         if last:
             def drawn(v: float) -> float:
                 return floor if v == 0.0 else v
@@ -325,10 +370,17 @@ def build_horizon_figure(
     if switch_lines:
         fig.draw_without_rendering()  # places the fixture sentence's box, so its true extent can be read
     for index, ax in enumerate(axes):
+        marks = [(task, line.get_xdata()[0]) for i, task, line in switch_lines if i == index]
+        if not marks:
+            continue
         taken = [fixture_marks[index]] if fixture_marks else []
-        if index in zero_labels:
+        bottom, avoid = 0.03, ()
+        if index in zero_labels:  # a floor on this panel: its text clear of the lines, the labels above it all
+            zero_labels[index] = _place_zero_label(ax, zero_labels[index], floor, [step for _task, step in marks])
             taken.append(zero_labels[index])
-        _label_switches(ax, [(task, line.get_xdata()[0]) for i, task, line in switch_lines if i == index], taken)
+            avoid = tuple(line.get_window_extent() for i, _name, line in zero_marks if i == index)
+            bottom = _above(ax, [_extent(zero_labels[index]), *avoid])
+        _label_switches(ax, marks, taken, bottom=bottom, avoid=avoid)
     return HorizonFigure(
         figure=fig,
         panels=tuple(axes),

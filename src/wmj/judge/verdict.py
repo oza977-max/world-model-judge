@@ -12,7 +12,8 @@ with the per-trial points they are made of. The four groups built from the model
 (calibration, sharpness, exceptions and the per-trial points) are graded at step 1 only, so each of
 their entries must say `horizon_step: 1` and each (task, region) has exactly one (owner decision D22,
 TC-JU9-04). A trust horizon says whether it is only a floor (`capped`), and that must agree with its
-switch step. Once built, a verdict is read-only: its groups
+switch step and with its region's error curve (within tolerance up to the horizon and, for a measured
+limit, outside it at the next step). Once built, a verdict is read-only: its groups
 are frozen (mappings that refuse writes, tuples instead of lists), so an inconsistent verdict
 cannot be produced by editing a good one by accident. Facts that identify a model or a fixture belong to
 the harness envelope that wraps a verdict (judge spec §5). The fixed text (limitations,
@@ -370,6 +371,54 @@ def _check_cross_block(blocks: dict) -> None:
     covered = {e["region"] for e in blocks["error_vs_horizon"]["per_region"]}
     if covered != regions:
         raise _fail(f"error_vs_horizon covers regions {sorted(covered)} but the other groups cover {sorted(regions)}")
+    _check_horizons_against_the_error_curve(blocks["trust_horizons"], blocks["error_vs_horizon"])
+
+
+def _check_horizons_against_the_error_curve(trust: dict, error_vs_horizon: dict) -> None:
+    """Every trust horizon must say what its own region's error curve says (ADR-J5, `horizon.py`).
+
+    In plain words: a trust horizon of N steps is a claim about the curve of typical error printed beside it: the
+    error stayed within the task's tolerance at every step up to N. If the horizon is a measured limit (not
+    `capped`), the error must also have left the tolerance at step N + 1, the step that ended the trust. A verdict
+    whose horizon and curve tell different stories is refused.
+
+    The rule is exactly the producer's (`compute_trust_horizons`), no stricter and no looser. There the cap is the
+    switch step, or the task's own horizon if there is none; `capped` is true when the median error is within the
+    tolerance (closed: equal is within) at every step 1..cap, and then `steps` = cap; otherwise `steps` is the
+    first failing step minus one, so it lies below the cap. Hence, with E the median error at a step:
+      - always: E[s] <= tolerance for every s in 1..steps (and the curve reaches step `steps`);
+      - not capped: the curve reaches step steps + 1 and E[steps + 1] > tolerance (steps + 1 <= cap <= the
+        curve's last step, so the producer always has that step);
+      - capped: steps equals the switch step when there is one, and is at least 1 (both checked in
+        `_check_cross_block`); with no switch step the cap is the task's horizon, which the verdict does not
+        carry, so the first rule (within tolerance through `steps`) is all the curve can confirm.
+    The tolerance and the medians reach the verdict as the same floats the producer compared, so the comparison
+    here is exact."""
+    curves = {e["region"]: dict(zip(e["steps"], e["median_error"])) for e in error_vs_horizon["per_region"]}
+    for e in trust["per_task"]:
+        task, region, steps, tolerance = e["task"], e["region"], e["steps"], e["tolerance"]
+        curve = curves[region]
+        where = f"trust_horizons for task {task!r} in region {region!r}"
+        for s in range(1, steps + 1):
+            if s not in curve:
+                raise _fail(f"{where}: steps={steps} but the region's error curve does not reach step {s} (ADR-J5)")
+            if not curve[s] <= tolerance:
+                raise _fail(
+                    f"{where}: steps={steps} says the typical error stayed within the tolerance {tolerance} through "
+                    f"step {steps}, but the error curve is {curve[s]} at step {s} (ADR-J5)"
+                )
+        if not e["capped"]:
+            after = steps + 1
+            if after not in curve:
+                raise _fail(
+                    f"{where}: capped=False says the trust ended at step {after}, but the region's error curve does "
+                    f"not reach step {after} (a horizon that never left tolerance is capped, ADR-J5)"
+                )
+            if not curve[after] > tolerance:
+                raise _fail(
+                    f"{where}: capped=False says the typical error left the tolerance {tolerance} at step {after}, "
+                    f"but the error curve is {curve[after]} there, within it (ADR-J5)"
+                )
 
 
 def _check_error_vs_horizon(block: dict) -> None:

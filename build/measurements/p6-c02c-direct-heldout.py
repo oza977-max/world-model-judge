@@ -17,7 +17,8 @@ could not fail there. This script measures the two sides of that comparison with
    lies beyond that edge, if `direct` states its held-out bar there.
 
 What it cannot know, by the pre-registration rule: the bar `direct` actually states away from home. It may be
-wider there (a network asked about unfamiliar inputs can say anything); this uses the bar it states at home.
+wider there (a network asked about unfamiliar inputs can say anything); this uses the bar it states on its training data
+(its held-out training pairs; for the pendulum most training states lie outside the home box).
 
 Run:  PYTHONPATH=src:. OMP_NUM_THREADS=1 python build/measurements/p6-c02c-direct-heldout.py
 """

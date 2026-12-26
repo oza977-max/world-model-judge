@@ -178,7 +178,7 @@ JU-10's limitation texts — the judge ADR-J7 list: ten built, thirteen after P6
 list; TC-JU12-04 (`ctypes`, pre-capture); NF-4 gaps (no pre-push layer until P6-C02d,
 web-UI merges, gc-pruned objects); byte-identity holds on the same CPU family and library build, not across different CPUs (different CPUs choose different maths routines — A29; every run records a fingerprint, `harness/fingerprint.py`); PNGs
 outside byte-identity; BLAS thread settings not verifiable at runtime; worlds
-hardcoded, not auto-discovered.
+hardcoded, not auto-discovered. The pendulum hedge alarm rings at about 2.6× the do-nothing range at the home test starts, not 1× (A50 item 2). fx-brittle on the real `direct` core in pendulum `out-near-inverted` is a close call: it stops failing if `direct` states a range there more than about 1.5× wider than its training-data average, not measurable before the freeze (A50 item 6). The D21 movement mark (pendulum 0.89) does not catch an energy-inflated forecast (judge ADR-J7 sentence 10).
 
 ## Closed
 
@@ -186,7 +186,7 @@ hardcoded, not auto-discovered.
 
 | Item | Closed | How |
 |---|---|---|
-| Hedge flag at step 1 (judge ADR-J4 open point) | 2026-12-26 | Owner: "Re-derive it". The threshold becomes the step-1 90% range an honest "nothing changes" forecast needs on the training data (truth only), written into `prereg/thresholds.json` by P6-C02c stage D as a dated pre-freeze revision (backlog, after A49). |
+| Hedge flag at step 1 (judge ADR-J4 open point) | 2026-12-26 | Owner: "Re-derive it". The threshold becomes the step-1 90% range an honest "nothing changes" forecast needs on the training data (truth only), written into `prereg/thresholds.json` by P6-C02c stage D as a dated pre-freeze revision (backlog, after A49). Built literally from all training steps: predator–prey about 1× the do-nothing range at the home test starts, the pendulum about 2.6×; the number kept and the wording corrected (owner: "fix all", 2026-12-26; backlog A50 item 2). |
 | D22 One-step error bar graded many steps out | 2026-12-26 | Design review Round 11: grade calibration, sharpness, the hedge flag and exceptions at step 1 only; the error curve, trust horizons and climatology keep the free run; a new JU-10 sentence. Trajectory sampling rejected on measurement (the honest fixture fails the other way; depends on a harness noise rule; runtime). The "step 100" in the old row was wrong: graded steps were 700 and 5,000. Backlog A49 item 1. |
 | D20 Which step is calibration measured at | 2026-12-26 | Closed by D22: always step 1, recorded as `horizon_step` on the calibration and sharpness entries (A49 item 2). |
 | D8 BC-4 purity decision | 2026-12-26 | Ratified by design review Round 11 (tripwire plus byte-identity, no sandbox); A37's residual list goes into the specs. |

@@ -560,3 +560,49 @@ def test_a_negative_or_non_finite_error_and_a_zero_or_negative_world_reference_a
     block["per_region"][0][key][4] = value
     with pytest.raises(HorizonBlockError, match=key):
         build_horizon_figure(block, model_label="persistence")
+
+
+# --- P6-C02c review pass 1: switch labels and lines against the exact-zero floor -------------------------------
+
+
+def _part_zero_with_switches(steps=(5, 195), zeros=tuple(range(1, 13)), is_fixture=False):
+    """A 200-step chart whose first region's error is exactly zero at `zeros`, with two tasks switching at `steps`."""
+    block = _block(2, horizon=200)
+    for s in zeros:
+        block["per_region"][0]["median_error"][s] = 0.0
+    switches = {r["region"]: [("lv-control", steps[0]), ("lv-planning", steps[1])] for r in block["per_region"]}
+    return build_horizon_figure(block, "fx-x" if is_fixture else "ensemble", is_fixture, switches=switches)
+
+
+def _zero_text(ax):
+    return next(t for t in ax.texts if t.get_text() == "exact zero")
+
+
+@pytest.mark.parametrize("is_fixture", [False, True])
+@pytest.mark.parametrize("steps", [(5, 195), (1, 200), (100, 101), (2, 199)])
+def test_switch_labels_sit_clear_of_the_exact_zero_floor_its_markers_and_its_text(steps, is_fixture):
+    chart = _part_zero_with_switches(steps, is_fixture=is_fixture)
+    ax = chart.panels[0]  # the panel with the floor
+    zero_text = _zero_text(ax).get_window_extent()
+    markers = [line.get_window_extent() for i, _name, line in chart.zero_marks if i == 0]
+    assert markers
+    labels = _switch_texts(ax)
+    assert len(labels) == 2
+    for label in labels:
+        box = label.get_window_extent()
+        assert not box.overlaps(zero_text), label.get_text()
+        assert not any(box.overlaps(m) for m in markers), label.get_text()
+        assert box.y0 > max(m.y1 for m in markers)  # starts above the floor's markers
+
+
+@pytest.mark.parametrize("steps", [(5, 195), (1, 200), (100, 101), (2, 199)])
+def test_no_switch_line_runs_through_the_exact_zero_text(steps):
+    chart = _part_zero_with_switches(steps)
+    ax = chart.panels[0]
+    text = _zero_text(ax).get_window_extent()
+    inside = ax.get_window_extent()
+    assert inside.x0 <= text.x0 and text.x1 <= inside.x1  # still inside its panel
+    for i, _task, line in chart.switch_lines:
+        if i == 0:
+            x = ax.transData.transform((line.get_xdata()[0], 1.0))[0]
+            assert not text.x0 - 1.0 < x < text.x1 + 1.0, line.get_xdata()[0]
