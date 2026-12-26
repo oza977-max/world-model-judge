@@ -114,7 +114,9 @@ def test_the_out_large_action_region_uses_out_band_kicks_under_its_own_seed_key(
     """The action-axis region's truth must use the bigger "out" kicks,
     keyed on its own region name — the same kind as its divergence
     reference (independent review, P3-C09 pass 2: a hardcoded "in" band
-    here passed every earlier test)."""
+    here passed every earlier test). Its evaluation kicks begin with the
+    forced out-of-range step-1 kick, as the judged trials' do
+    (design-review-011, worlds ADR-W2)."""
     from wmj.harness.benchmarks import sample_region_starts
     from wmj.worlds.actions import kick_sequence, step_probability
     from wmj.worlds.base import distance
@@ -129,8 +131,10 @@ def test_the_out_large_action_region_uses_out_band_kicks_under_its_own_seed_key(
         p_step=step_probability(lv.KICK_RATE_PER_S, lv.DT),
         band="out",
         umax=0.1,
+        force_first=True,
     )
-    assert np.any(np.abs(kicks) > 0.1), "choose a horizon that includes an out-band kick"
+    assert abs(kicks[0, 0]) > 0.1  # the step-1 kick
+    assert np.any(np.abs(kicks[1:]) > 0.1), "choose a horizon that includes an out-band kick after step 1"
     state, expected = start, [0.0]
     for t in range(horizon):
         state = lv.transition(state, kicks[t])

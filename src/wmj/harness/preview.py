@@ -10,7 +10,9 @@ change — only the producer is swapped out.
 
 What it does, per declared region of the LV world: draw seeded start
 states, roll the truth forward under each trial's seeded kicks (the same
-kind of kicks the divergence reference uses — design-review-010), hold the start
+kind of kicks the divergence reference uses — design-review-010; in
+`out-large-action` each trial begins with the forced out-of-range step-1
+kick the judged trials carry — design-review-011), hold the start
 constant as persistence's forecast ("nothing changes"), measure the
 normalised distance between them at every step (the shared metric,
 worlds ADR-W3), and take the median across trials. The world's own

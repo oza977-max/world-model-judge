@@ -73,7 +73,9 @@ def band_for_axis(axis: str | None) -> str:
     return "out" if axis in ("action", "both") else "in"
 
 
-def kick_sequence(rng: Any, horizon: int, p_step: float, band: str, umax: float) -> np.ndarray:
+def kick_sequence(
+    rng: Any, horizon: int, p_step: float, band: str, umax: float, force_first: bool = False
+) -> np.ndarray:
     """One rollout's actions, `float64[horizon, 1]` (worlds ADR-W2).
 
     Draws `r = rng.random((horizon, 3))` — three numbers per step, always,
@@ -86,6 +88,17 @@ def kick_sequence(rng: Any, horizon: int, p_step: float, band: str, umax: float)
 
     Every other step is the null action `0.0`. `umax` is the world's
     trained half-width (its `training_action_interval` upper edge).
+
+    **`force_first` — the step-1 kick (design-review-011, A49 item 3).**
+    When true, row 0 is kicked whatever `r[0, 0]` says, by the out-band
+    formula above from `r[0, 1]` and `r[0, 2]`, so `|u₁| ∈ (umax, 2·umax]`.
+    The same numbers are drawn either way, so rows `1..horizon−1` and the
+    generator's state afterwards are exactly what they would have been.
+    It is refused for the `"in"` band (the forced kick is an out-of-range
+    kick by definition) and for `horizon = 0` (there is no step 1 to
+    kick, and an empty answer would claim a guarantee that is not there).
+    In plain words: in the big-push test region every run begins with a
+    big push, made from the random numbers already drawn for that step.
     """
     if band not in _BANDS:
         raise KickSpecError(f"kick band {band!r} is not one of {list(_BANDS)} (worlds ADR-W2)")
@@ -97,9 +110,20 @@ def kick_sequence(rng: Any, horizon: int, p_step: float, band: str, umax: float)
         raise KickSpecError(f"per-step kick chance {p_step!r} is outside [0, 1] (worlds ADR-W2)")
     if not (math.isfinite(umax) and umax > 0.0):
         raise KickSpecError(f"kick half-width {umax!r} must be positive and finite (worlds ADR-W2)")
+    if type(force_first) is not bool:
+        raise KickSpecError(f"force_first must be True or False, got {force_first!r} (worlds ADR-W2)")
+    if force_first and band != "out":
+        raise KickSpecError(
+            f"a forced step-1 kick is an out-of-range kick; it cannot be asked for in the {band!r} band "
+            f"(worlds ADR-W2)"
+        )
+    if force_first and horizon == 0:
+        raise KickSpecError("a forced kick at step 1 needs at least one step; horizon is 0 (worlds ADR-W2)")
 
-    r = rng.random((horizon, 3))
+    r = rng.random((horizon, 3))  # drawn whatever force_first says: the stream never depends on it
     kicked = r[:, 0] < p_step
+    if force_first:
+        kicked[0] = True
     if band == "in":
         size = umax * (2.0 * r[:, 1] - 1.0)
     else:

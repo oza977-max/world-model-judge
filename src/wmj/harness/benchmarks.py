@@ -104,7 +104,12 @@ def benchmark_kicks(
     horizon: int,
 ) -> np.ndarray:
     """`float64[n_starts, horizon, 1]` — start `i`'s kicks, from
-    `seeds.rng_for(world, region, "benchmark-kicks", str(i))` (worlds ADR-W3)."""
+    `seeds.rng_for(world, region, "benchmark-kicks", str(i))` (worlds ADR-W3).
+
+    In an action-axis region (band `"out"`) each start's step 1 is a forced
+    out-of-range kick from its own draws, as for the graded trials
+    (design-review-011); the caller applies the same sequence to the start
+    and to its perturbed twin."""
     return seeded_kick_sequences(
         seeds, world_name, world, region_name, band, "benchmark-kicks", n_starts, horizon
     )

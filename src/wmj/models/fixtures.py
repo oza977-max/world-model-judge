@@ -6,7 +6,9 @@ way. (1) `fx-overconfident` is right but cocky: its guesses are Model A's, its e
 bars are a quarter the size. (2) `fx-honest-rough` is rougher but honest: its guesses
 are jittered, and its error bar is widened by exactly the amount that makes it honest
 again. (3) `fx-brittle` is excellent at home and catastrophic away: inside the region it
-was trained on it is Model A; outside it just says "nothing changes". (4) `fx-action-blind` ignores its action: it gives
+was trained on it is Model A; outside it just says "nothing changes". It decides whether a
+test run starts at home once, at the point the run was drawn from, and keeps that answer for
+the whole run (the push is still checked at every step). (4) `fx-action-blind` ignores its action: it gives
 Model A's answer for "no push" whatever push it is handed. Each is Model A
 itself — the very same trained network, bit for bit — plus that one change (models
 spec ADR-M4).
@@ -180,17 +182,73 @@ class FxHonestRough(_Fixture):
 
 
 class FxBrittle(_Fixture):
-    """FIXTURE — great at home, catastrophic away: Model A when both the state is inside the
-    training box and the action inside the trained interval (closed on both ends); otherwise
-    "nothing changes" (the mean is the state itself), error bar untouched (MU-3, TC-MU3-03)."""
+    """FIXTURE — great at home, catastrophic away: Model A when both the state is at home and
+    the action inside the trained interval (closed on both ends); otherwise "nothing changes"
+    (the mean is the state itself), error bar untouched (MU-3, TC-MU3-03).
+
+    **Home or away is decided once per trial (models ADR-M4, design-review-011; option (b)).**
+    The first call after `reset()` — in a judged run, the harness's warm-up call on the points
+    the trials were drawn from (models ADR-M1) — decides, row by row, whether each state lies
+    inside the training box (closed), and that answer is latched until the next `reset()`.
+    Every later call uses the latched answer for its row; only the action is checked afresh at
+    every call. So a familiar trial whose rollout — fed its own guesses — drifts out of the box
+    is still treated as familiar (TC-MU3-06), and the fixture's state answer is taken at the same
+    point as the harness's state-axis label (worlds §5).
+
+    In plain words: the brittle test model asks "am I on familiar ground?" once, at the start
+    of each test run, and remembers the answer for that run; it still notices an unusual push
+    on any step.
+
+    **Row i is the same trial in every call.** The latch is one answer per row, so a call with a
+    different number of rows than the one that set the latch is refused (`FixtureError`). A
+    fresh instance has no latch, as if just reset. `predict` is a one-row batch, so after its own
+    `reset()` it latches its own single row. A first call that is refused latches nothing.
+
+    **Why it is still `stateless`.** The latch is memory kept within one rollout, which the
+    flag's wording ("depends only on (state, action)") does not describe. It keeps the flag so
+    it can still be rolled out with all trials in one batch: measured on 2026-12-26 on stand-in
+    cores (200 trials of `out-large-action`, the full horizon, through the harness's `roll_out`),
+    trial-by-trial rollout (option (a), `stateless = False`) took 142 to 174 times as long as the
+    batch (predator-prey 56.8 s against 0.33 s on the honest stand-in core; the pendulum 30.4 s
+    against 0.21 s on a cheap one), with the same bits. The rewording of ADR-M1's flag this needs
+    goes to the next design review. The batched and the one-at-a-time paths give the same bits after the same
+    warm-up call (TC-MU1-04), and `reset()` clears the latch (TC-MU1-03)."""
 
     name = "fx-brittle"
 
+    def __init__(self, ctx: WorldContext, inner) -> None:
+        super().__init__(ctx, inner)
+        self._latched_home: np.ndarray | None = None  # one answer per row, set by the first call after reset()
+
+    def reset(self) -> None:
+        """Clears the home-or-away latch: the next call decides afresh (TC-MU1-03)."""
+        self._latched_home = None
+
+    def predict_batch(
+        self, states: np.ndarray, actions: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        first = self._latched_home is None
+        try:
+            return super().predict_batch(states, actions)
+        except BaseException:
+            if first:
+                self._latched_home = None  # a refused first call latches nothing
+            raise
+
     def _corrupt(self, states, actions, mean, spread):
         box, interval = self._ctx.training_state_box, self._ctx.training_action_interval
+        if self._latched_home is None:
+            self._latched_home = (
+                np.all(states >= box[:, 0], axis=1) & np.all(states <= box[:, 1], axis=1)
+            ).copy()
+        elif self._latched_home.shape[0] != states.shape[0]:
+            raise FixtureError(
+                f"fx-brittle latched home-or-away for {self._latched_home.shape[0]} rows at the first call "
+                f"after reset(), but this call has {states.shape[0]} rows: row i must be the same trial in "
+                f"every call, so call reset() before a new set of trials (models ADR-M4)"
+            )
         at_home = (
-            np.all(states >= box[:, 0], axis=1)
-            & np.all(states <= box[:, 1], axis=1)
+            self._latched_home
             & np.all(actions >= interval[:, 0], axis=1)
             & np.all(actions <= interval[:, 1], axis=1)
         )
