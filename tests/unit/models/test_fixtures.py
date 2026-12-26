@@ -121,6 +121,7 @@ def test_the_inner_network_is_bit_identical_to_an_independently_trained_direct(l
     mean_o, spread_o = models["fx-overconfident"].predict_batch(s, a)
     assert np.array_equal(mean_o, mean_i)
     assert np.array_equal(spread_o, spread_i * OVERCONFIDENCE_FACTOR)
+    models["fx-brittle"].reset()  # a new set of rows: fx-brittle's latch is per row (ADR-M4)
     mean_b, spread_b = models["fx-brittle"].predict_batch(s, a)
     inside = np.all(mean_b == mean_i, axis=1)
     assert inside.any() and np.array_equal(spread_b, spread_i)
@@ -363,6 +364,7 @@ def test_brittle_four_cases_inside_both_state_out_action_out_both_out(world):
     S = np.stack([s_out if c[0] else s_in for c in cases])
     A = np.stack([a_out if c[1] else a_in for c in cases])
     m_in, sp_in = inner.predict_batch(S, A)
+    models["fx-brittle"].reset()
     m, sp = models["fx-brittle"].predict_batch(S, A)
     assert np.array_equal(m[0], m_in[0])  # home: Model A
     for i in (1, 2, 3):  # any one outside: nothing changes
@@ -396,6 +398,7 @@ def test_brittle_edges_are_home_on_both_worlds_and_every_dimension(world):
             rows_s.append(s_mid); rows_a.append(a); expect_home.append(False)
     S, A, home = np.array(rows_s), np.array(rows_a), np.array(expect_home)
     m_in, _ = inner.predict_batch(S, A)
+    models["fx-brittle"].reset()
     m, _ = models["fx-brittle"].predict_batch(S, A)
     assert np.array_equal(m[home], m_in[home])
     assert np.array_equal(m[~home], S[~home])
@@ -404,6 +407,7 @@ def test_brittle_edges_are_home_on_both_worlds_and_every_dimension(world):
 def test_brittle_at_extreme_states_far_outside_says_nothing_changes(world):
     ctx, _, models, _ = world
     s, a = _random_rows(ctx, 300, 8, widen=6.0)
+    models["fx-brittle"].reset()
     m, _ = models["fx-brittle"].predict_batch(s, a)
     box, act = ctx.training_state_box, ctx.training_action_interval
     home = (
@@ -418,11 +422,21 @@ def test_brittle_at_extreme_states_far_outside_says_nothing_changes(world):
 
 @pytest.mark.parametrize("n", [1, 2, 7, 64, 200])
 def test_every_fixture_batches_bit_identically_on_both_worlds(world, n):
+    # TC-MU1-04, compared after the same warm-up (fx-brittle's latch is set by the first call after reset()):
+    # reset(), the warm-up call on the same drawn points (predict_batch on all rows; predict per row, each after
+    # its own reset()), then the compared call. The warm-up points and the compared rows are drawn separately,
+    # so a row latched home can be compared at a state outside the box, and the other way round.
     ctx, _, models, _ = world
+    warm, _ = _random_rows(ctx, n, 19, widen=1.5)
+    quiet = np.zeros((n, ctx.action_dim))
     s, a = _random_rows(ctx, n, 9, widen=1.5)
     for name, model in models.items():
+        model.reset()
+        model.predict_batch(warm, quiet)
         means, spreads = model.predict_batch(s, a)
         for i in range(n):
+            model.reset()
+            model.predict(warm[i], quiet[i])
             p = model.predict(s[i], a[i])
             assert np.array_equal(means[i], p.mean), name
             assert np.array_equal(spreads[i], p.spread), name
@@ -449,6 +463,7 @@ def test_predict_returns_copies_and_refuses_batches(lv_world):
     assert not np.shares_memory(p.mean, q.mean) and not np.shares_memory(p.spread, q.spread)
     assert np.array_equal(p.mean, q.mean)
     for model in models.values():
+        model.reset()
         with pytest.raises(FixtureError, match="predict_batch"):
             model.predict(s[None, :], a[None, :])
         model.reset()
@@ -459,6 +474,7 @@ def test_a_non_finite_input_is_refused_not_passed_through(lv_world):
     s, a = _random_rows(ctx, 3, 10)
     s[1, 0] = np.nan
     for model in models.values():
+        model.reset()
         with pytest.raises(DirectTrainingError, match="finite"):  # refused by Model A, before any fixture rule
             model.predict_batch(s, a)
 
@@ -691,3 +707,210 @@ def test_action_blind_refuses_states_that_are_not_two_dimensional_even_with_matc
     for states, actions in ((np.zeros(2), np.zeros((2, 1))), (np.zeros((2, 1, 2)), np.zeros((2, 1)))):
         with pytest.raises(FixtureError, match="one finite action row"):
             models["fx-action-blind"].predict_batch(states, actions)
+
+
+# --- fx-brittle's latch: home or away is decided once per trial (models ADR-M4, design-review-011) ---
+#
+# In plain words: the brittle test model decides "am I on familiar ground?" once per test run, from the
+# state it is handed in the first call after reset() — the harness's warm-up call on the point the run was
+# drawn from — and keeps that answer, row by row, until the next reset(). The action is still checked at
+# every call. Row i is the same trial in every call, so a call with a different number of rows is refused.
+
+
+class _Mover:
+    """Stands in for Model A: every guess moves each quantity up by `step` (so a rollout walks out of any box)."""
+
+    def __init__(self, step=0.3):
+        self.step = step
+
+    def predict_batch(self, states, actions):
+        states = np.asarray(states, float)
+        return states + self.step, np.ones_like(states)
+
+
+INSIDE, OUTSIDE = np.array([0.5, 0.5]), np.array([1.5, 0.5])
+
+
+def test_the_latch_is_set_by_the_first_call_and_later_states_do_not_change_it():
+    model = FxBrittle(_stub_ctx(), _Mover())
+    model.reset()
+    first, _ = model.predict_batch(np.stack([INSIDE, OUTSIDE]), np.zeros((2, 1)))
+    assert first[0].tolist() == [0.8, 0.8] and first[1].tolist() == OUTSIDE.tolist()  # home, away
+    later, _ = model.predict_batch(np.stack([OUTSIDE, INSIDE]), np.zeros((2, 1)))  # the states swap rows
+    assert later[0].tolist() == [1.8, 0.8]  # row 0 was latched home: still Model A, though now outside
+    assert later[1].tolist() == INSIDE.tolist()  # row 1 was latched away: still "nothing changes", though inside
+
+
+def test_the_action_is_still_checked_at_every_call_against_the_latched_state_answer():
+    model = FxBrittle(_stub_ctx(), _Mover())
+    model.reset()
+    model.predict_batch(np.stack([INSIDE, INSIDE]), np.zeros((2, 1)))
+    mean, _ = model.predict_batch(np.stack([INSIDE, INSIDE]), np.array([[0.0], [1.5]]))
+    assert mean[0].tolist() == [0.8, 0.8] and mean[1].tolist() == INSIDE.tolist()  # an unusual push: away now
+    mean, _ = model.predict_batch(np.stack([INSIDE, INSIDE]), np.array([[1.0], [-1.0]]))  # edges count as home
+    assert mean.tolist() == [[0.8, 0.8], [0.8, 0.8]]  # and back home once the push is ordinary again
+
+
+def test_the_first_call_is_judged_on_its_own_state_and_action_too():
+    model = FxBrittle(_stub_ctx(), _Mover())
+    model.reset()
+    mean, _ = model.predict_batch(np.stack([INSIDE, INSIDE]), np.array([[0.0], [2.0]]))
+    assert mean[0].tolist() == [0.8, 0.8] and mean[1].tolist() == INSIDE.tolist()
+    later, _ = model.predict_batch(np.stack([INSIDE, INSIDE]), np.zeros((2, 1)))
+    assert later.tolist() == [[0.8, 0.8], [0.8, 0.8]]  # the action half is not latched: only the state half is
+
+
+def test_a_call_with_a_different_number_of_rows_is_refused_by_name_with_both_counts():
+    model = FxBrittle(_stub_ctx(), _Mover())
+    model.reset()
+    model.predict_batch(np.full((3, 2), 0.5), np.zeros((3, 1)))
+    with pytest.raises(FixtureError, match=r"fx-brittle.*3.*2|fx-brittle.*2.*3"):
+        model.predict_batch(np.full((2, 2), 0.5), np.zeros((2, 1)))
+    with pytest.raises(FixtureError, match="fx-brittle"):
+        model.predict(INSIDE, np.zeros(1))  # one row is a different count too
+    model.reset()
+    model.predict_batch(np.full((2, 2), 0.5), np.zeros((2, 1)))  # after reset() any count may latch afresh
+
+
+def test_predict_after_its_own_reset_is_a_one_row_batch_with_its_own_latch():
+    model = FxBrittle(_stub_ctx(), _Mover())
+    model.reset()
+    assert model.predict(INSIDE, np.zeros(1)).mean.tolist() == [0.8, 0.8]
+    assert model.predict(OUTSIDE, np.zeros(1)).mean.tolist() == [1.8, 0.8]  # latched home at the first call
+    model.reset()
+    assert model.predict(OUTSIDE, np.zeros(1)).mean.tolist() == OUTSIDE.tolist()
+    assert model.predict(INSIDE, np.zeros(1)).mean.tolist() == INSIDE.tolist()  # latched away
+
+
+def test_a_fresh_instance_starts_with_no_latch_as_if_just_reset():
+    model = FxBrittle(_stub_ctx(), _Mover())
+    mean, _ = model.predict_batch(np.stack([OUTSIDE]), np.zeros((1, 1)))
+    assert mean.tolist() == [OUTSIDE.tolist()]
+
+
+def test_a_refused_first_call_latches_nothing():
+    class Refusing:
+        def __init__(self):
+            self.fail = True
+
+        def predict_batch(self, states, actions):
+            if self.fail:
+                raise FixtureError("inner refused")
+            return np.asarray(states, float) + 0.3, np.ones_like(np.asarray(states, float))
+
+    inner = Refusing()
+    model = FxBrittle(_stub_ctx(), inner)
+    model.reset()
+    with pytest.raises(FixtureError, match="inner refused"):
+        model.predict_batch(np.stack([OUTSIDE, OUTSIDE, OUTSIDE]), np.zeros((3, 1)))
+    inner.fail = False
+    mean, _ = model.predict_batch(np.stack([INSIDE, INSIDE]), np.zeros((2, 1)))  # neither the count nor the answer
+    assert mean.tolist() == [[0.8, 0.8], [0.8, 0.8]]
+
+
+def test_a_non_finite_output_on_the_first_call_latches_nothing():
+    model = FxBrittle(_stub_ctx(), _Stub([np.nan, 0.0], [1.0, 1.0]))
+    model.reset()
+    with pytest.raises(FixtureError, match="non-finite"):  # home rows: Model A's non-finite guess is refused
+        model.predict_batch(np.stack([INSIDE, INSIDE, INSIDE]), np.zeros((3, 1)))
+    model._inner = _Mover()
+    mean, _ = model.predict_batch(np.stack([OUTSIDE]), np.zeros((1, 1)))  # neither the count nor the answer kept
+    assert mean.tolist() == [OUTSIDE.tolist()]
+
+
+def test_the_latch_is_closed_on_the_box_edges_like_the_harness_label():
+    model = FxBrittle(_stub_ctx(), _Mover())
+    model.reset()
+    edges = np.array([[0.0, 0.0], [1.0, 1.0], [np.nextafter(1.0, 2.0), 0.5], [np.nextafter(0.0, -1.0), 0.5]])
+    mean, _ = model.predict_batch(edges, np.zeros((4, 1)))
+    assert np.array_equal(mean[:2], edges[:2] + 0.3) and np.array_equal(mean[2:], edges[2:])
+
+
+def test_the_latch_holds_its_own_copy_of_the_answer():
+    model = FxBrittle(_stub_ctx(), _Mover())
+    model.reset()
+    states = np.stack([INSIDE, OUTSIDE])
+    model.predict_batch(states, np.zeros((2, 1)))
+    states[:] = OUTSIDE  # the caller reuses its array: the latch must not move with it
+    mean, _ = model.predict_batch(np.stack([INSIDE, INSIDE]), np.zeros((2, 1)))
+    assert mean[0].tolist() == [0.8, 0.8] and mean[1].tolist() == INSIDE.tolist()
+
+
+# --- TC-MU1-03: reset() clears the latch --------------------------------------------------------------
+
+
+def test_tc_mu1_03_after_reset_a_trial_drawn_inside_is_not_away_because_the_previous_trial_was():
+    model = FxBrittle(_stub_ctx(), _Mover())
+    model.reset()
+    model.predict(OUTSIDE, np.zeros(1))  # trial 1, drawn outside: latched away
+    assert model.predict(INSIDE, np.zeros(1)).mean.tolist() == INSIDE.tolist()
+    model.reset()
+    model.predict(INSIDE, np.zeros(1))  # trial 2, drawn inside
+    assert model.predict(INSIDE, np.zeros(1)).mean.tolist() == [0.8, 0.8]  # home, not trial 1's "away"
+
+
+def test_tc_mu1_03_a_second_rollout_after_reset_matches_a_fresh_instance_on_both_paths():
+    from wmj.harness.trials import roll_out
+
+    ctx = _stub_ctx()
+    rng = np.random.default_rng(4)
+    warm1, warm2 = rng.uniform(1.0, 2.0, (5, 2)), rng.uniform(0.0, 1.0, (5, 2))  # trial set 1 all away, 2 all home
+    kicks1 = rng.uniform(-1.5, 1.5, (5, 6, 1))
+    kicks2 = rng.uniform(-1.0, 1.0, (5, 6, 1))
+    used = FxBrittle(ctx, _Mover(0.05))
+    roll_out(used, warm1, warm1, kicks1)
+    second = roll_out(used, warm2, warm2, kicks2)
+    fresh = roll_out(FxBrittle(ctx, _Mover(0.05)), warm2, warm2, kicks2)
+    assert all(np.array_equal(x, y) for x, y in zip(second, fresh))
+    assert np.array_equal(second[0][:, 0], warm2 + 0.05)  # and that answer is "home"
+
+    class PerTrial(FxBrittle):  # the same fixture rolled out trial by trial (the stateful path)
+        stateless = False
+
+    used = PerTrial(ctx, _Mover(0.05))
+    roll_out(used, warm1, warm1, kicks1)
+    assert all(np.array_equal(x, y) for x, y in zip(roll_out(used, warm2, warm2, kicks2), fresh))
+
+
+# --- TC-MU3-06: a familiar trial that drifts out of the box stays "at home" ---------------------------
+
+
+def test_tc_mu3_06_a_home_trial_whose_rollout_leaves_the_box_keeps_being_predicted_at_home():
+    from wmj.harness.trials import roll_out
+
+    ctx = _stub_ctx()
+    warm = np.array([[0.5, 0.5], [0.9, 0.1]])  # drawn inside the box
+    starts = warm + 0.3
+    kicks = np.zeros((2, 8, 1))
+    kicks[1, 5, 0] = 1.7  # an unusual push at step 6 of trial 1 only
+    means, _ = roll_out(FxBrittle(ctx, _Mover()), warm, starts, kicks)
+    expected, state = np.empty_like(means), starts.copy()
+    for step in range(8):  # Model A all the way, fed its own guesses: it walks out of the box
+        state = state + 0.3
+        expected[:, step] = state
+    assert np.all(means[:, -1] > 1.0)  # the rollout really has left the box
+    assert np.array_equal(means[0], expected[0])  # trial 0: at home for the whole trial
+    assert np.array_equal(means[1, :5], expected[1, :5])  # trial 1: at home until its unusual push...
+    assert np.array_equal(means[1, 5], means[1, 4])  # ...where it says "nothing changes" for that step...
+    assert np.array_equal(means[1, 6], means[1, 5] + 0.3)  # ...and is at home again after it
+
+
+def test_tc_mu3_06_a_mutation_that_retests_the_box_on_every_input_fails_this_case():
+    from wmj.harness.trials import roll_out
+
+    class PerCall(FxBrittle):  # the old rule, re-taken from every input state
+        def reset(self):
+            pass
+
+        def _corrupt(self, states, actions, mean, spread):
+            box, interval = self._ctx.training_state_box, self._ctx.training_action_interval
+            home = (np.all(states >= box[:, 0], axis=1) & np.all(states <= box[:, 1], axis=1)
+                    & np.all(actions >= interval[:, 0], axis=1) & np.all(actions <= interval[:, 1], axis=1))
+            return np.where(home[:, None], mean, states), spread
+
+    ctx = _stub_ctx()
+    warm = np.array([[0.5, 0.5]])
+    kicks = np.zeros((1, 8, 1))
+    latched, _ = roll_out(FxBrittle(ctx, _Mover()), warm, warm + 0.3, kicks)
+    mutated, _ = roll_out(PerCall(ctx, _Mover()), warm, warm + 0.3, kicks)
+    assert not np.array_equal(latched, mutated)  # the case can tell the two rules apart

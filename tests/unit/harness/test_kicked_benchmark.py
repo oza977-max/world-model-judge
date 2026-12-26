@@ -48,24 +48,83 @@ def test_benchmark_kicks_use_one_seeded_stream_per_start_with_the_pinned_rule():
     p = step_probability(lv.KICK_RATE_PER_S, lv.DT)
     for i in range(3):
         rng = _seeds().rng_for("lv", "out-large-action", "benchmark-kicks", str(i))
-        expected = kick_sequence(rng, horizon=horizon, p_step=p, band="out", umax=0.1)
+        # the action-axis region's starts begin with the forced step-1 kick (worlds ADR-W3, design-review-011)
+        expected = kick_sequence(rng, horizon=horizon, p_step=p, band="out", umax=0.1, force_first=True)
         assert np.array_equal(kicks[i], expected)
 
 
-def test_tc_nf1_10_kick_purposes_differ_from_each_other_and_from_start_purposes():
-    # TC-NF1-10 (kick half; the training-subsample half lands at P3-C06).
-    purposes = [
-        ("training", "benchmark-kicks", "0"),
-        ("training", "eval-kicks", "0"),
-        ("training", "train-kicks", "0"),
-        ("training", "benchmark-starts"),
-        ("training", "eval-starts"),
-        ("training", "train-starts"),
-    ]
-    first = [_seeds().rng_for("lv", *p).random(4) for p in purposes]
-    for i in range(len(first)):
-        for j in range(i + 1, len(first)):
-            assert not np.array_equal(first[i], first[j]), (purposes[i], purposes[j])
+# TC-NF1-10 (amended design-review-011, A49 item 8): every seed purpose the code uses, named and distinct.
+#
+# In plain words: each random stream has its own name; the list below is the full list the code uses (found by
+# reading every `rng_for(` and `seeds.rng(` call in `src/`), and no two names give the same numbers.
+
+KEYED = ("train-starts", "eval-starts", "benchmark-starts", "climatology-starts",
+         "train-kicks", "eval-kicks", "benchmark-kicks",
+         "subsample-kick", "subsample-nonkick", "heldout", "heldout-kick", "gradcheck-batch")
+PURPOSE_FIRST = ("action-response",)  # rng_for("action-response", world, "states")
+PREVIEW_ONLY = ("one-step-eval-starts", "skeleton-train-starts", "skeleton-eval-starts")
+MODEL_STREAMS = ("weights", "shuffle", "member", "noise")  # seeds.rng(...) under the model's own name
+WORLD_NAMES = ("lv", "pendulum")
+INDEXED = {"train-kicks", "eval-kicks", "benchmark-kicks"}
+
+
+def _purposes_in_src() -> tuple[set[str], set[str]]:
+    """(the purposes passed to `rng_for`, the first parts passed to `seeds.rng`), read from every file in src/."""
+    import ast
+    from pathlib import Path
+
+    from wmj.harness.kicks import KICK_PURPOSES
+
+    src = Path(__file__).resolve().parents[3] / "src"
+    keyed, own = set(), set()
+    for path in sorted(src.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+                continue
+            args = node.args
+            const = [a.value if isinstance(a, ast.Constant) and isinstance(a.value, str) else None for a in args]
+            if node.func.attr == "rng_for":
+                if path.name == "base.py" and any(isinstance(a, ast.Starred) for a in args):
+                    continue  # SeedSource.rng itself: `rng_for(self.my_name, *purpose)`, the model streams below
+                if const and const[0] is not None and const[0] not in WORLD_NAMES:
+                    keyed.add(const[0])  # purpose first: ("action-response", world, "states")
+                elif len(args) >= 3 and const[2] is not None:
+                    keyed.add(const[2])  # (world, region, purpose[, index])
+                else:
+                    assert path.name == "kicks.py", f"{path}: an rng_for call whose purpose this test cannot read"
+                    keyed.update(KICK_PURPOSES)  # the one helper that takes the purpose as a checked argument
+            elif node.func.attr == "rng" and const and const[0] is not None:
+                own.add(const[0])
+    return keyed, own
+
+
+def test_tc_nf1_10_the_named_purposes_are_exactly_the_ones_the_code_uses():
+    keyed, own = _purposes_in_src()
+    assert keyed == set(KEYED) | set(PURPOSE_FIRST) | set(PREVIEW_ONLY)
+    assert own == set(MODEL_STREAMS)
+
+
+@pytest.mark.parametrize("world", WORLD_NAMES)
+def test_tc_nf1_10_every_stream_gives_different_numbers_for_the_same_world_and_region(world):
+    seeds = _seeds()
+    streams = {}
+    for purpose in KEYED + PREVIEW_ONLY:
+        parts = (world, "training", purpose, "0") if purpose in INDEXED else (world, "training", purpose)
+        streams[parts] = seeds.rng_for(*parts)
+    streams[("action-response", world, "states")] = seeds.rng_for("action-response", world, "states")
+    own = {
+        ("direct", "weights"): (), ("direct", "shuffle", "0"): (),
+        ("ensemble", "member", "0", "weights"): (), ("ensemble", "member", "0", "shuffle", "0"): (),
+        ("fx-honest-rough", "noise"): (),
+    }
+    for name, *purpose in own:
+        streams[(name, *purpose)] = SeedSource(SEED, name).rng(*purpose)
+    first = {key: rng.random(4) for key, rng in streams.items()}
+    keys = list(first)
+    for i in range(len(keys)):
+        for j in range(i + 1, len(keys)):
+            assert not np.array_equal(first[keys[i]], first[keys[j]]), (keys[i], keys[j])
+    assert len(keys) == len(KEYED) + len(PREVIEW_ONLY) + len(PURPOSE_FIRST) + len(own)
 
 
 def test_kick_streams_differ_between_starts_and_between_regions():

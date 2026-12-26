@@ -169,3 +169,63 @@ def test_numpy_integer_horizons_are_accepted_and_bool_is_refused():
     assert kick_sequence(_rng(), horizon=np.int64(4), p_step=0.5, band="in", umax=0.1).shape == (4, 1)
     with pytest.raises(KickSpecError, match="ADR-W2"):
         kick_sequence(_rng(), horizon=True, p_step=0.5, band="in", umax=0.1)
+
+
+# --- the forced step-1 kick (worlds ADR-W2, design-review-011 A49 item 3, TC-MU3-05) ---------
+#
+# In plain words: in the big-push test region every run must begin with a big push, because
+# step 1 is the one step whose error bar is graded. The push is made from the three numbers
+# already drawn for step 1, so no extra random number is used and every later step is exactly
+# what it would have been.
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_force_first_kicks_row_zero_by_the_out_band_formula_from_its_own_draws(seed):
+    umax, horizon = 0.1, 30
+    kicks = kick_sequence(_rng(seed), horizon=horizon, p_step=0.0, band="out", umax=umax, force_first=True)
+    r = _rng(seed).random((horizon, 3))
+    sign = 1.0 if r[0, 2] < 0.5 else -1.0
+    assert kicks[0, 0] == sign * umax * (2.0 - r[0, 1])  # exactly the out-band formula, bit for bit
+    assert umax < abs(kicks[0, 0]) <= 2.0 * umax
+    assert np.all(kicks[1:] == 0.0)  # p_step = 0: only the forced row is kicked
+
+
+@pytest.mark.parametrize("p_step", [0.0, 0.002, 0.01, 0.5, 1.0])
+def test_force_first_leaves_every_later_row_and_the_stream_exactly_as_they_were(p_step):
+    plain_rng, forced_rng = _rng(21), _rng(21)
+    plain = kick_sequence(plain_rng, horizon=500, p_step=p_step, band="out", umax=0.3)
+    forced = kick_sequence(forced_rng, horizon=500, p_step=p_step, band="out", umax=0.3, force_first=True)
+    assert np.array_equal(forced[1:], plain[1:])
+    assert forced.shape == plain.shape == (500, 1) and forced.dtype == np.float64
+    # no extra random numbers: the generator is left in exactly the same place
+    assert np.array_equal(forced_rng.random(8), plain_rng.random(8))
+
+
+def test_force_first_changes_nothing_when_row_zero_was_already_kicked():
+    plain = kick_sequence(_rng(3), horizon=20, p_step=1.0, band="out", umax=0.1)
+    forced = kick_sequence(_rng(3), horizon=20, p_step=1.0, band="out", umax=0.1, force_first=True)
+    assert np.array_equal(forced, plain)
+
+
+def test_force_first_is_off_by_default():
+    a = kick_sequence(_rng(5), horizon=50, p_step=0.0, band="out", umax=0.1)
+    assert np.all(a == 0.0)
+
+
+def test_force_first_refuses_the_in_band():
+    # the forced kick is an out-of-range kick; asking for it in the trained band is a caller bug
+    with pytest.raises(KickSpecError, match="ADR-W2"):
+        kick_sequence(_rng(), horizon=10, p_step=0.1, band="in", umax=0.1, force_first=True)
+
+
+def test_force_first_refuses_a_sequence_with_no_step_one():
+    # a forced step-1 kick on zero steps cannot be honoured; an empty answer would claim a
+    # guarantee that is not there
+    with pytest.raises(KickSpecError, match="step 1"):
+        kick_sequence(_rng(), horizon=0, p_step=0.1, band="out", umax=0.1, force_first=True)
+
+
+@pytest.mark.parametrize("bad", [1, 0, "yes", None, np.bool_(True)])
+def test_force_first_must_be_a_plain_true_or_false(bad):
+    with pytest.raises(KickSpecError, match="force_first"):
+        kick_sequence(_rng(), horizon=10, p_step=0.1, band="out", umax=0.1, force_first=bad)

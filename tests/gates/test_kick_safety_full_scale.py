@@ -9,7 +9,10 @@ seeded, the real workloads either always pass or always fail; this gate
 runs them at their real size with the project's seed and fails loudly if
 any step would cross the floor (or, for the pendulum, stop being finite).
 A failure is a spec bug to fix openly before the freeze — never a run to
-filter out (worlds §7, ADR-W2, design-review-010).
+filter out (worlds §7, ADR-W2, design-review-010). Since design-review-011 the
+evaluation trials and benchmark starts in the action-axis region begin with a forced
+out-of-range kick at step 1; these workloads include it, because they draw their
+kicks through the harness's own helpers.
 
 Workloads, per world, using the pinned seed purposes (cross-cutting
 ADR-002 rule 2): 2,000 full-horizon training trajectories
@@ -80,6 +83,23 @@ def test_tc_wd2_02_evaluation_trials_never_breach_the_floor_in_any_region(name, 
             seeds, name, module.WORLD, region, band, "eval-kicks", N_EVAL, module.HORIZON
         )
         _roll(module, starts, kicks)
+
+
+@pytest.mark.parametrize(("name", "module"), WORLDS)
+def test_tc_wd2_02_runs_with_the_step_1_kick_rule_in_place(name, module):
+    # TC-WD2-02 is re-run with the forced step-1 kick (design-review-011, worlds ADR-W2): the floor checks
+    # above use the harness's own kick helper, so they see the rule; this pins that they do — every
+    # action-axis evaluation trial and benchmark start begins with an out-of-range kick, and no other
+    # region's kicks have one forced on them.
+    seeds = SeedSource(SEED, None)
+    umax = float(module.regions().training_action_interval[0, 1])
+    for region, _box, band in declared_regions(module.WORLD):
+        evaluation = seeded_kick_sequences(seeds, name, module.WORLD, region, band, "eval-kicks", N_EVAL, 1)
+        bench = benchmark_kicks(name, module.WORLD, region, band, seeds, N_BENCH, 1)
+        if band == "out":
+            assert np.all(np.abs(evaluation[:, 0, 0]) > umax) and np.all(np.abs(bench[:, 0, 0]) > umax), region
+        else:
+            assert np.all(np.abs(evaluation) <= umax) and np.all(np.abs(bench) <= umax), region
 
 
 @pytest.mark.parametrize(("name", "module"), WORLDS)

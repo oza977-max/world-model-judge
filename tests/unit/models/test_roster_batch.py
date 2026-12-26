@@ -36,6 +36,27 @@ def roster():
     return data, built
 
 
+def _batched_and_one_at_a_time(model, warm, s, a):
+    """TC-MU1-04 after the same warm-up (models ADR-M1/M4): `reset()`, the warm-up call on the same drawn points
+    (`predict_batch` on all rows; `predict` per row, each after its own `reset()`), then the compared call.
+
+    `fx-brittle` decides home or away once per trial, in the first call after `reset()`, so the two paths are
+    compared after the same first call; for every other stateless model the warm-up changes nothing.
+    Returns `((batched means, one-at-a-time means), (batched spreads, one-at-a-time spreads))`."""
+    quiet = np.zeros((len(warm), a.shape[1]))
+    model.reset()
+    model.predict_batch(warm, quiet)
+    means, spreads = model.predict_batch(s, a)
+    one_means, one_spreads = [], []
+    for i in range(len(s)):
+        model.reset()
+        model.predict(warm[i], quiet[i])
+        p = model.predict(s[i], a[i])
+        one_means.append(p.mean)
+        one_spreads.append(p.spread)
+    return (means, one_means), (spreads, one_spreads)
+
+
 EIGHT = {"persistence", "linear", "direct", "ensemble", "fx-overconfident", "fx-honest-rough", "fx-brittle", "fx-action-blind"}
 
 
@@ -66,15 +87,15 @@ def test_tc_mu1_04_every_stateless_model_batches_bit_identically(roster, n):
     data, built = roster
     held = data.heldout_pairs
     s, a = np.resize(held.state, (n, 2)), np.resize(held.action, (n, 1))
+    warm = np.resize(held.state[::-1], (n, 2))  # the warm-up points: different rows from the compared ones
     checked = []
     for name, model in built.items():
         if not model.stateless:
             assert not hasattr(model, "predict_batch"), f"{name} remembers state but offers predict_batch"
             continue
-        means, spreads = model.predict_batch(s, a)
-        for i in range(n):
-            p = model.predict(s[i], a[i])
-            assert np.array_equal(means[i], p.mean) and np.array_equal(spreads[i], p.spread), name
+        means, spreads = _batched_and_one_at_a_time(model, warm, s, a)
+        for i, p in enumerate(spreads[1]):
+            assert np.array_equal(means[0][i], means[1][i]) and np.array_equal(spreads[0][i], p), name
         checked.append(name)
     assert set(checked) >= {"persistence", "direct", "ensemble"}
 
@@ -107,14 +128,14 @@ def test_tc_mu1_04_holds_on_the_four_dimensional_pendulum_too(pend_roster, n):
     data, built = pend_roster
     held = data.heldout_pairs
     s, a = np.resize(held.state, (n, 4)), np.resize(held.action, (n, 1))
+    warm = np.resize(held.state[::-1], (n, 4))
     checked = []
     for name, model in built.items():
         if not model.stateless:
             assert not hasattr(model, "predict_batch"), name
             continue
-        means, spreads = model.predict_batch(s, a)
-        for i in range(n):
-            p = model.predict(s[i], a[i])
-            assert np.array_equal(means[i], p.mean) and np.array_equal(spreads[i], p.spread), name
+        means, spreads = _batched_and_one_at_a_time(model, warm, s, a)
+        for i, p in enumerate(spreads[1]):
+            assert np.array_equal(means[0][i], means[1][i]) and np.array_equal(spreads[0][i], p), name
         checked.append(name)
     assert set(checked) == EIGHT - {"linear"}

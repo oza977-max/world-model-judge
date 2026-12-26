@@ -98,6 +98,7 @@ def test_brittle_is_model_a_at_home_and_nothing_changes_away_on_real_and_far_inp
     far_a = act.mean(axis=1) + 3.0 * ((act[:, 1] - act[:, 0]) / 2) * rng.uniform(-1, 1, (2000, act.shape[0]))
     for s, a in ((h.state, h.action), (far_s, far_a)):
         m_a, sp_a = models["direct"].predict_batch(s, a)
+        models["fx-brittle"].reset()  # a new set of rows: the home-or-away latch is per row (models ADR-M4)
         m, sp = models["fx-brittle"].predict_batch(s, a)
         home = (
             np.all((s >= box[:, 0]) & (s <= box[:, 1]), axis=1)

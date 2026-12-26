@@ -17,7 +17,7 @@ from wmj.harness import derive_thresholds
 from wmj.harness.training import TrainingRecipe
 from wmj.models.base import Prediction
 from wmj.models.baselines import linear_factory, persistence_factory
-from wmj.models.fixtures import FxActionBlind, FxBrittle, FxHonestRough, FxOverconfident
+from wmj.models.fixtures import FxActionBlind, FxBrittle, FxHonestRough, FxOverconfident, hashed_standard_normal
 
 N_SMALL = 36  # the smallest trial count whose pre-registered bands leave amber on both sides of green
 H_SMALL = 12
@@ -50,6 +50,38 @@ class StandInCore:
         mean = states + 0.05 * self._scale * actions[:, :1]
         spread = np.broadcast_to(0.02 * self._scale, states.shape).copy()
         return mean, spread
+
+
+HONEST_SPREAD_FACTOR = 1e-4  # models ADR-M5 checklist item 4: fixed in advance, 1e-4 x the world's scale
+
+
+class HonestStandInCore:
+    """An honest stand-in for Model A's core, for judging the fixtures before the freeze (models ADR-M4, ADR-M5
+    checklist item 4; freeze condition 3). Never the trained `direct` network.
+
+    In plain words: it knows the true world. Its guess is the true next state of the state and action it is
+    handed, plus seeded noise whose size is exactly the error bar it states, so its one-step error bar is
+    honest by construction. The stated bar is fixed in advance at 1e-4 x the world's `scale` in every quantity —
+    an order of magnitude below the true world's smallest one-step movement measured before any judging — so
+    `fx-brittle`'s "nothing changes" answer cannot pass as honest at step 1.
+
+    The noise is `hashed_standard_normal` (the fixtures' own row-hashed draw), keyed by `key`: a pure function of
+    the row, so a row gets the same numbers alone or inside a batch (TC-MU1-04). It has variance exactly 1 and is
+    the sum of twelve uniforms, a close approximation to a bell curve; measured over 2,000,000 rows, it falls
+    inside the judge's joint 90% region 90.07% of the time in 2 quantities and 90.27% in 4 (the bell curve:
+    90.00%)."""
+
+    def __init__(self, world, key: int = 20261226) -> None:
+        self._world = world
+        self._key = int(key)
+        self.spread = HONEST_SPREAD_FACTOR * np.asarray(world.scale, dtype=float)
+
+    def predict_batch(self, states, actions):
+        states = np.asarray(states, dtype=float)
+        actions = np.asarray(actions, dtype=float)
+        noise = hashed_standard_normal(np.hstack([states, actions]), self._key, states.shape[1])
+        mean = np.asarray(self._world.transition_batch(states, actions), dtype=float) + self.spread * noise
+        return mean, np.broadcast_to(self.spread, states.shape).copy()
 
 
 class StandInModel:
