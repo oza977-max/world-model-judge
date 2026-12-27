@@ -74,10 +74,21 @@ judged here are deliberately trivial, because the judging is the scarce thing.
 
 | Command | What it does |
 |---|---|
-| `python -m wmj run` | Judges every model on both worlds and writes `out/`: charts, verdict files, a run manifest and `results.html`. |
-| `python -m wmj verify` | The sceptic's command. Runs everything again in a temporary folder and compares the verdict files and the run manifest (its machine description aside), byte for byte, with the published copies in `published/`, naming every difference. |
+| `python -m wmj run` | The owner's command. Judges every model on both worlds and writes `out/`: charts, verdict files, a run manifest and `results.html`. It needs the owner's private confidentiality terms, and refuses without them. |
+| `python -m wmj verify` | The reader's command, the only one a reader needs, and it runs without the private terms. Runs everything again in a temporary folder and compares the result, byte for byte, with the published copies in `published/`: every verdict file, the run manifest, `results.html`, every chart caption and every SVG chart. It names every difference. Then it checks that the code in this checkout is the code that made the published run. |
 
 `python -m wmj list-models` prints the models the run would judge.
+
+**What `wmj verify` sets aside, and nothing else.** In the run manifest: the machine description
+(`runtime_fingerprint`), and the code record, which is the commit that ran (`code_commit`) and the code files
+changed since the freeze (`changed_since_freeze`). In `results.html`: the block that prints the code record,
+exactly between its two markers, `<!-- wmj:code-record:begin -->` and `<!-- wmj:code-record:end -->`. It prints
+each set-aside value instead of hiding it. The PNG charts are checked for presence only (see below).
+
+The code record is set aside because the results are published by a later commit than the one that ran. In its
+place, `wmj verify` compares the code under `src/`, `pyproject.toml` and `requirements.lock` in this checkout with
+the code at the published `code_commit`, and names every file that differs. It also checks the published
+`changed_since_freeze` against what git says changed.
 
 ### Why it refuses to run today
 
@@ -89,51 +100,77 @@ since, and that the freeze came before the run. Until then it refuses, so the tw
 measured early and the experiment cannot be tuned to its result. Even the random seed is fixed in the frozen
 recipe. `wmj verify` refuses too, until a real run has been published in `published/`.
 
+Once the freeze exists, `wmj run` still refuses, before any model is built and naming what failed, unless:
+
+- the owner's private confidentiality terms are loaded (a scan with nothing to look for would always say clean);
+- nothing under `src/`, `pyproject.toml` or `requirements.lock` is uncommitted or untracked (the code lock);
+- the freeze commit has been pushed, so it is public before the run (nothing is fetched to check this);
+- this machine is the recipe's `reference_environment` in all five fields of its description;
+- every setting in the recipe's "Measurement definitions" section, and every training constant, equals the value
+  the code really uses;
+- the models found that are neither a baseline nor a fixture are exactly the recipe's two unrigged models;
+- no maths-library override is set: any `NPY_*` or `OPENBLAS_*` variable, except the `OPENBLAS_NUM_THREADS=1`
+  that `python -m wmj` sets itself.
+
+`wmj verify` refuses the same maths-library overrides. It never refuses another machine: it says which of the
+five fields differ from the recipe's `reference_environment`.
+
 ### What you need
 
 - **A full clone of the repository.** `git clone` with its default settings is fine. A shallow or partial clone
   is refused, because checking the freeze needs the whole history.
 - **Python 3.11** (the version it is built and tested on), and the pinned libraries: `pip install -r requirements.lock`, then
   `pip install --no-deps -e .`
-- **The one-time hook setup** in each clone: `git config core.hooksPath .githooks`. `wmj run` and `wmj verify`
-  refuse until it is done.
+- **The one-time hook setup** in each clone: `git config core.hooksPath .githooks`, which turns on the commit,
+  merge and push hooks. `wmj run` and `wmj verify` refuse until it is done.
+- **For `wmj run` only: the owner's private confidentiality terms** (see "Confidentiality" below). A reader does
+  not need them: `wmj verify` runs without them.
 
 ## Reproducibility, exactly
 
 - **Byte for byte, by design.** Running the same commit twice on the same CPU family with the same library
-  build is meant to give byte-identical verdict files and run manifest. That is what `wmj verify` checks. The
-  ten-run check of this with the real models can only happen after the freeze; until then it has been checked
-  on the smaller pipelines the tests run.
+  build is meant to give byte-identical verdict files, run manifest, results page, captions and SVG charts.
+  That is what `wmj verify` checks. The ten-run check of this with the real models can only happen after the
+  freeze; until then it has been checked on the smaller pipelines the tests run.
 - **Charts.** The SVG charts are byte-identical across runs too.
 - **PNG images are excluded** from the byte-for-byte promise. They are the same pictures, but image encoders
   are not guaranteed to write the same bytes.
 - **Another machine.** On a different processor or library build the numbers can differ in the last digits.
   The run manifest records the machine (`runtime_fingerprint`), and `wmj verify` says when the machines
-  differ.
+  differ. The published run is the first one completed on the recipe's `reference_environment`, the only
+  machine set-up `wmj run` accepts.
 
 ## Confidentiality
 
 The repository is public from its first commit, so nothing from the author's professional context may ever
-appear in it. Two checks guard that:
+appear in it. Three checks guard that:
 
 - **The commit hooks** search each ordinary commit and merge before it is made: its files, file names, message
   and author. A rebase, cherry-pick, revert, `git am` or `--no-verify` skips them. They
   search for a private list of forbidden terms, and for internal-network host names. They refuse to run at all
   with no terms configured.
+- **The pre-push hook** (`.githooks/pre-push`, the third hook layer) searches everything a push would publish,
+  before it leaves the machine: every commit in each pushed range, with its message, its author and committer,
+  and every file and file name in its tree, and the name of each pushed branch or tag. So a commit that skipped
+  the commit hooks is still searched when it is pushed. It names where a match is, never the term, and it too
+  refuses to run with no terms configured. `git push --no-verify` skips it.
 - **`wmj run` and `wmj verify`** repeat the whole search, history included, every time, even if the hooks were
   never switched on. They say what they searched: "startup checks passed — the confidentiality scan used N
-  private term(s) and the generic patterns". With no terms configured they still run, so that anyone can verify
-  a published run, but then only the generic patterns are searched, and the line says so.
+  private term(s) and the generic patterns". `wmj verify` runs with no terms configured, so that anyone can
+  check a published run; then only the generic patterns are searched, and the line says so. `wmj run` refuses
+  with no private terms loaded.
 
 The private terms are never in the repository. Put them in the environment variable
 `WMJ_CONFIDENTIALITY_TERMS`, on one line separated by semicolons, in your private environment settings. Or put
 them in `src/wmj/harness/confidentiality_terms.local.txt`, which git ignores; see
 `confidentiality_terms.example.txt` beside it.
 
-**Habit: run `python -m wmj verify` (or `run`) before every push,** and read its first line. It is the only check
-that also covers commits made without the hooks, such as a web edit or `--no-verify`. Today both commands then
-refuse for the reasons above; what matters is the first line, "startup checks passed", with the number of
-private terms you expect. A problem found instead reads "refused — startup checks failed" and lists where.
+**Habit: after any change made outside this checkout, run `python -m wmj verify` (or `run`),** and read its
+first line. The hooks only see what passes through a checkout where they are switched on. `wmj verify` is the
+only check that also covers an edit made on GitHub's website (once you have pulled it) and a push made with
+`git push --no-verify`. Today both commands then refuse for the reasons above; what matters is the first line,
+"startup checks passed", with the number of private terms you expect. A problem found instead reads "refused —
+startup checks failed" and lists where.
 
 ## Repository
 

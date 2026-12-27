@@ -134,6 +134,8 @@ def test_the_stand_ins_forecast_like_models(shared, built):
     states = np.asarray(world.starts[region])
     actions = np.asarray(world.kicks[region][:, 0])
     for name, model in models.items():
+        if name in trials.BASELINES:
+            continue  # the real baselines, tested on their own; the linear one keeps memory (no predict_batch)
         model.reset()
         mean, spread = model.predict_batch(states, actions)
         assert mean.shape == spread.shape == states.shape and np.all(np.isfinite(mean)) and np.all(spread > 0), name

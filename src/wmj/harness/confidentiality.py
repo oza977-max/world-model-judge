@@ -29,13 +29,17 @@ is, never the matching text: any term inside a file name or a message is withhel
 **Where the scan runs** (cross-cutting, "Confidentiality Scan (NF-4)"):
 - the commit hooks in `.githooks/`, which refuse to run with no term configured, because a scan with nothing to
   look for would always say "clean";
+- the pre-push hook, `.githooks/pre-push` (P6-C02d, the third hook layer): before anything leaves this machine,
+  it searches what the push would publish (`scan_push`), so a commit that skipped the commit hooks
+  (`--no-verify`, a rebase, a cherry-pick) is still searched; it too refuses with no term configured;
 - the startup gates of `wmj run` and `wmj verify` (`harness.run`), which repeat it whether or not the hooks were
   ever switched on.
 
 **What it cannot do (disclosed in the spec and backlog A47):**
 - An object git has already pruned cannot be scanned.
-- A commit made outside a hook-running checkout (a web edit, `--no-verify`, a rebase, which runs no commit hook)
-  is caught only at the next `wmj run`.
+- A commit made outside a hook-running checkout (a web edit), or pushed with `git push --no-verify`, is caught
+  only at the next `wmj run`. A `--no-verify` commit or a rebase, which run no commit hook, is caught when it is
+  pushed from a checkout whose hooks are switched on.
 - Text inside compressed files (zip, docx, PNG data) and in encodings other than UTF-8 is not read as text.
 - A term that was pushed and then removed was published for that window; no local scan can take that back.
 """
@@ -227,9 +231,9 @@ def _env() -> dict[str, str]:
     return env
 
 
-def _git(repo: Path, *args: str, env: dict | None = None) -> bytes:
+def _git(repo: Path, *args: str, env: dict | None = None, stdin: bytes | None = None) -> bytes:
     try:
-        result = subprocess.run(["git", "-C", str(repo), "-c", "core.fsmonitor=false", *args],
+        result = subprocess.run(["git", "-C", str(repo), "-c", "core.fsmonitor=false", *args], input=stdin,
                                 capture_output=True, check=False, env=_env() if env is None else env)
     except OSError as error:
         raise ConfidentialityError(f"cannot run git: {error}") from error
@@ -254,7 +258,11 @@ def iter_objects(repo: Path) -> Iterator[tuple[str, str, bytes]]:
     """Every object in the repository as `(sha, kind, content)`, read by git's own size headers.
 
     The content is taken by length, never by splitting on newlines, so binary data cannot shift the parser."""
-    data = _git(repo, *OBJECTS_COMMAND)
+    return _batch_objects(_git(repo, *OBJECTS_COMMAND))
+
+
+def _batch_objects(data: bytes) -> Iterator[tuple[str, str, bytes]]:
+    """The objects in the output of `git cat-file --batch`, as `(sha, kind, content)`, each taken by its length."""
     position = 0
     while position < len(data):
         end = data.index(b"\n", position)
@@ -332,8 +340,18 @@ def _kept(repo: Path) -> tuple[set[str], set[str]]:
 
 def _file_matches(name: str, text: str, terms: tuple[str, ...]) -> list[Match]:
     """Matches in one tracked file's name and content, each located on the line where it starts."""
+    return _name_matches(name, terms) + _content_matches(name, text, terms)
+
+
+def _name_matches(name: str, terms: tuple[str, ...]) -> list[Match]:
+    """Matches in a file's name (its path): the name is shown with every match withheld."""
+    return [Match(f"file name {withhold(name, terms)}", kind) for kind in _found(name, terms)]
+
+
+def _content_matches(name: str, text: str, terms: tuple[str, ...]) -> list[Match]:
+    """Matches in a file's content, each located on the line where it starts; `name` is shown withheld."""
     shown = withhold(name, terms)
-    matches = [Match(f"file name {shown}", kind) for kind in _found(name, terms)]
+    matches: list[Match] = []
     lines = text.splitlines()
     joined, starts = "", []
     for line in lines:  # the whole file, folded line by line, so a term wrapped across a line break still matches
@@ -409,16 +427,143 @@ def _commit_identity(repo: Path, terms: tuple[str, ...]) -> list[Match]:
     return matches
 
 
+ZERO_SHA = re.compile(r"0+")  # how git writes "no object": the local side of a deletion, the remote side of a new ref
+_SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+
+
+def pushed_updates(text: str) -> list[tuple[str, str, str, str]]:
+    """git's pre-push input: one `<local ref> <local sha> <remote ref> <remote sha>` line per ref being pushed.
+
+    A line of any other shape is refused (`ConfidentialityError`): the hook cannot know what is being pushed."""
+    updates = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        fields = line.split()
+        if len(fields) != 4 or not (_SHA.fullmatch(fields[1]) and _SHA.fullmatch(fields[3])):
+            raise ConfidentialityError(
+                "the pre-push hook was given a line that is not `<local ref> <local sha> <remote ref> <remote sha>`, "
+                "so what is being pushed is not known"
+            )
+        updates.append((fields[0], fields[1], fields[2], fields[3]))
+    return updates
+
+
+def _exists(repo: Path, sha: str) -> bool:
+    return subprocess.run(["git", "-C", str(repo), "cat-file", "-e", sha], capture_output=True, check=False,
+                          env=_env()).returncode == 0
+
+
+def _remote_tips(repo: Path, remote: str) -> list[str]:
+    """Where this clone last saw the branches of `remote`, if `remote` is the name of a configured remote (its
+    remote-tracking refs); none when the push goes to an address, or to a remote with no tracking refs."""
+    if remote not in _git(repo, "remote").decode("utf-8", "replace").split():
+        return []
+    out = _git(repo, "for-each-ref", "--format=%(objectname)", f"refs/remotes/{remote}/")
+    return sorted(set(out.decode("ascii", "replace").split()))
+
+
+def pushed_commits(repo: Path, remote: str, local_sha: str, remote_sha: str) -> list[str]:
+    """The commits one pushed ref sends, newest first: none for a deletion.
+
+    For a ref the remote already has (and this clone holds its tip), the commits after that tip. For a new ref,
+    or a tip this clone does not hold, the commits that no remote-tracking ref of the remote being pushed to
+    already contains; pushing to an address, or to a remote this clone has never fetched, that is the whole
+    history of what is pushed (the tracking refs of another remote say nothing about what this one holds)."""
+    if ZERO_SHA.fullmatch(local_sha):
+        return []
+    known = not ZERO_SHA.fullmatch(remote_sha) and _exists(repo, remote_sha)
+    exclude = [remote_sha] if known else _remote_tips(repo, remote)
+    out = _git(repo, "rev-list", local_sha, "--not", *exclude, "--")
+    return out.decode("ascii", "replace").split()
+
+
+def _read(repo: Path, shas: list[str]) -> dict[str, tuple[str, bytes]]:
+    """Each object named, as `{sha: (kind, content)}`, read in one `git cat-file --batch`."""
+    if not shas:
+        return {}
+    data = _git(repo, "cat-file", "--batch", stdin="".join(f"{sha}\n" for sha in shas).encode("ascii"))
+    return {sha: (kind, content) for sha, kind, content in _batch_objects(data)}
+
+
+def _header_and_message(kind: str, content: bytes, hash_size: int) -> tuple[str, str]:
+    """A commit's or tag's header lines (author, committer, tagger, tag name) and its message, as words."""
+    header, _, message = content.partition(b"\n\n")
+    return readable_text(kind, header, hash_size), readable_text(kind, message, hash_size)
+
+
+def scan_push(repo: Path, remote: str, updates: list[tuple[str, str, str, str]],
+              terms: tuple[str, ...]) -> tuple[list[Match], int]:
+    """Every match in what a push would publish, and how many commits were searched (the pre-push hook).
+
+    In plain words: for each ref being pushed (`pushed_updates`), its name on the remote; any annotated tag on the
+    way to the commit (its name, tagger and message); and every commit the ref sends (`pushed_commits`), each
+    searched whole: its message, its author and committer, and every file name and file in its tree. A file the
+    remote already has is searched again while a pushed commit's tree still holds it. A deletion sends nothing.
+    Each match names the commit or tag and the place, never the text."""
+    repo = Path(repo)
+    hash_size = 32 if _git(repo, "rev-parse", "--show-object-format").strip() == b"sha256" else 20
+    matches: list[Match] = []
+    commits: list[str] = []  # in the order found, each once: several refs can send the same commits
+    for _local_ref, local_sha, remote_ref, remote_sha in updates:
+        if ZERO_SHA.fullmatch(local_sha):
+            continue  # a deletion publishes nothing new
+        matches += [Match(f"the pushed ref name {withhold(remote_ref, terms)}", k) for k in _found(remote_ref, terms)]
+        sha = local_sha
+        while _git(repo, "cat-file", "-t", sha).strip() == b"tag":  # an annotated tag: words of its own
+            content = _git(repo, "cat-file", "tag", sha)
+            header, message = _header_and_message("tag", content, hash_size)
+            matches += [Match(f"name or tagger of tag {sha[:12]}", k) for k in _found(header, terms)]
+            matches += [Match(f"message of tag {sha[:12]}", k) for k in _found(message, terms)]
+            sha = content.split(b"\n", 1)[0].split(b" ", 1)[1].decode("ascii").strip()  # "object <sha>"
+        listed = set(commits)
+        commits += [c for c in pushed_commits(repo, remote, local_sha, remote_sha) if c not in listed]
+    names_seen: set[str] = set()
+    blobs: dict[str, tuple[str, str]] = {}  # blob -> (the first path it was seen at, the newest commit holding it)
+    for commit, (kind, content) in _read(repo, commits).items():
+        header, message = _header_and_message(kind, content, hash_size)
+        matches += [Match(f"author or committer of commit {commit[:12]}", k) for k in _found(header, terms)]
+        matches += [Match(f"message of commit {commit[:12]}", k) for k in _found(message, terms)]
+        for entry in _git(repo, "ls-tree", "-r", "-t", "-z", "--full-tree", commit).split(b"\0"):
+            if not entry:
+                continue
+            info, _, raw_path = entry.partition(b"\t")
+            _mode, entry_kind, entry_sha = info.decode("ascii", "replace").split()
+            path = raw_path.decode("utf-8", "replace")
+            if path not in names_seen:
+                names_seen.add(path)
+                matches += [Match(f"commit {commit[:12]}, {m.where}", m.kind) for m in _name_matches(path, terms)]
+            if entry_kind == "blob" and entry_sha not in blobs:
+                blobs[entry_sha] = (path, commit)
+    for blob, (_kind, content) in _read(repo, list(blobs)).items():
+        path, commit = blobs[blob]
+        found = _content_matches(path, content.decode("utf-8", "replace"), terms)
+        matches += [Match(f"commit {commit[:12]}, {m.where}", m.kind) for m in found]
+    return sorted(set(matches), key=lambda m: (m.where, m.kind)), len(commits)
+
+
 def _hook(argv: list[str]) -> int:
-    """`python -m wmj.harness.confidentiality pre-commit` or `... commit-msg <message file>` (the git hooks)."""
-    if not argv or argv[0] not in ("pre-commit", "commit-msg") or (argv[0] == "commit-msg") != (len(argv) == 2):
-        print("usage: python -m wmj.harness.confidentiality pre-commit | commit-msg <message-file>", file=sys.stderr)
+    """`python -m wmj.harness.confidentiality pre-commit`, `... commit-msg <message file>` or
+    `... pre-push <remote> <address>` with git's pre-push lines on standard input (the git hooks)."""
+    arity = {"pre-commit": 1, "commit-msg": 2, "pre-push": 3}
+    if not argv or arity.get(argv[0]) != len(argv):
+        print("usage: python -m wmj.harness.confidentiality pre-commit | commit-msg <message-file> | "
+              "pre-push <remote> <address>  (pre-push reads git's lines on standard input)", file=sys.stderr)
         return 2
     repo = Path(_git(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
+    updates = pushed_updates(sys.stdin.read()) if argv[0] == "pre-push" else []  # read all of git's input first
     terms = load_terms(repo / LOCAL_TERMS)
     if not terms:
         print(f"confidentiality check: refused — {NO_TERMS}", file=sys.stderr)
         return 1
+    if argv[0] == "pre-push":
+        matches, searched = scan_push(repo, argv[1], updates, terms)
+        if matches:
+            print("confidentiality check: refused — the push would publish:\n" + format_report(matches), file=sys.stderr)
+            return 1
+        print(f"confidentiality check (pre-push): clean against {len(terms)} private term(s); {searched} commit(s) "
+              "searched", file=sys.stderr)
+        return 0
     if argv[0] == "commit-msg":
         text = Path(argv[1]).read_text(encoding="utf-8", errors="replace").split(SCISSORS)[0]  # all of it, comments too
         matches = [Match("commit message (this commit)", kind) for kind in _found(text, terms)]
@@ -443,10 +588,12 @@ def safe_message(message: str, repo: Path | None = None) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
     try:
-        return _hook(sys.argv[1:] if argv is None else argv)
-    except Exception as error:  # noqa: BLE001 — any fault must stop the commit, never let it through
-        print(f"confidentiality check: failed, so the commit is stopped — {type(error).__name__}: "
+        return _hook(argv)
+    except Exception as error:  # noqa: BLE001 — any fault must stop the commit or push, never let it through
+        stopped = "push" if argv[:1] == ["pre-push"] else "commit"
+        print(f"confidentiality check: failed, so the {stopped} is stopped — {type(error).__name__}: "
               f"{safe_message(str(error))}", file=sys.stderr)
         return 1
 

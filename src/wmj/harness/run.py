@@ -94,14 +94,15 @@ def platform_name() -> str:
 
 
 HOOKS_PATH = ".githooks"
-HOOKS = ("pre-commit", "commit-msg", "pre-merge-commit")
+HOOKS = ("pre-commit", "commit-msg", "pre-merge-commit", "pre-push")  # the three hook layers (NF-4)
 
 
 def startup_gates(repo: Path) -> tuple[str, ...]:
     """The checks `wmj run` and `wmj verify` make before anything else (NF-4; cross-cutting, the second layer).
 
     They repeat the whole confidentiality scan, whether or not the commit hooks ever ran, and check that the
-    hooks are switched on (`git config core.hooksPath .githooks`). Every problem is collected and reported
+    hooks are switched on (`git config core.hooksPath .githooks`) and that each of them (`HOOKS`: the commit,
+    merge and push hooks) is there and can be run. Every problem is collected and reported
     together. With no terms configured the scan still runs its generic patterns, so a sceptic without the
     owner's private list can run `verify`; the configured terms are what the owner's own runs add. Returns the
     terms used."""
