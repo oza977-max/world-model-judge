@@ -9,12 +9,14 @@ the internet. From the top it shows:
 3. a short note on how the judge was kept honest, and what that check cannot catch (TC-JU12-04);
    then the code record: the commit that ran and every file under `src/`, `pyproject.toml` and
    `requirements.lock` changed since the freeze, or a sentence saying none was (TC-MU6-10). It sits between two
-   marker comments so `wmj verify` can set exactly that block aside (a later checkout re-runs from a later commit);
+   marker comments so `wmj verify` can set exactly that block aside against its own fresh run (a later checkout
+   re-runs from a later commit); against the published manifest it is checked instead: the published block must
+   be exactly what `code_record_block` prints for that manifest's two fields;
 4. the accuracy match (MU-5; P6-C02d): for every world, task, region and baseline, the two real models' one-step
    skill, the difference, and "matched" or the mark "not accuracy-matched; the headline comparison is not
    claimed here", then one plain sentence saying whether every cell is matched. It sits before any world's
    results so nobody reads a comparison table without knowing where the comparison is not claimed, and between
-   its own two marker comments so `wmj verify` can find it (reporting §3). Every number is printed in full,
+   its own two marker comments. Every number is printed in full,
    exactly as the run manifest records it; the page computes none of it;
 5. for each world, the comparison table, then each model's charts. Every chart carries its caption
    underneath as text. A model's error bars are graded one step ahead (owner decision D22), so its
@@ -61,7 +63,8 @@ METHODS_NOTE = (
     "differently."
 )
 # The code record (ADR-003 "Freeze integrity" 1, TC-MU6-10; P6-C02d): one block between these two markers, so
-# `wmj verify` can set it aside exactly (reporting §3). Nothing else on the page names the code commit.
+# `wmj verify` can set it aside exactly against its fresh run and check it against the published manifest
+# (reporting §3). Nothing else on the page names the code commit.
 CODE_RECORD_BEGIN = "<!-- wmj:code-record:begin -->"
 CODE_RECORD_END = "<!-- wmj:code-record:end -->"
 CODE_RECORD_HEADING = "The code that ran"
@@ -224,6 +227,16 @@ def _code_record(code: object) -> list[str]:
             f"<p>{escape(CODE_COMMIT_NOTE.format(commit=code.commit))}</p>", listed, "</section>", CODE_RECORD_END]
 
 
+def code_record_block(code: CodeRecord) -> str:
+    """The code record exactly as the page prints it between its two markers, the markers left out.
+
+    In plain words: `render_page` puts this very text on the page. `wmj verify` renders it again from the published
+    manifest's `code_commit` and `changed_since_freeze` and requires the published page's block to be these bytes,
+    so the one part of the page it sets aside against the fresh run is still never taken on trust."""
+    record = _code_record(code)
+    return "\n" + "\n".join(record[1:-1]) + "\n"
+
+
 def action_sentence(action_blind: bool, n_probes: int, n_responding: int, *, is_fixture: bool, is_baseline: bool) -> str:
     """The one sentence the page prints about a model's action-response check."""
     if not action_blind:
@@ -273,7 +286,7 @@ def render_page(
 ) -> str:
     """The whole page as text. The model card's lists come from the verdicts, verbatim and in order; the code record
     and the accuracy-match record come from what `wmj run` handed the writer."""
-    record = _code_record(code)
+    record = [CODE_RECORD_BEGIN + code_record_block(code) + CODE_RECORD_END]  # the same bytes `wmj verify` checks
     matches = _accuracy_block(accuracy)
     if not limitations or not not_tested:
         raise PageError("the model card needs the verdict's limitations and not-tested list (ADR-R5, JU-10)")

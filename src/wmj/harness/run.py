@@ -27,8 +27,10 @@ does the same run into a fresh temporary folder, and compares what it made with 
 named. Three manifest fields are set aside and reported with both values: the machine description (identical bytes
 are promised only on the same CPU family and library build, backlog A29), and `code_commit` and
 `changed_since_freeze` (a reader verifies from the later commit that publishes the results, so this run's commit is
-not the published one); so is the page's code-record block, which prints those two, exactly between its markers.
-Instead of comparing the commit, verify checks the code: what is on disk under `src/`, `pyproject.toml` and
+not the published one); so is the page's code-record block, which prints those two, exactly between its markers,
+when it is compared with the fresh run's page. Against the published manifest the block is checked: it must be,
+byte for byte, what the page prints for that manifest's `code_commit` and `changed_since_freeze`. Instead of
+comparing the commit, verify checks the code: what is on disk under `src/`, `pyproject.toml` and
 `requirements.lock` must be the code at the published `code_commit`, and the published `changed_since_freeze` must
 be what git says changed since the freeze. Any difference there is reported, never ignored. Verify runs on any
 machine and reports how it differs from the recipe's `reference_environment`.
@@ -59,7 +61,7 @@ from wmj.harness.prereg import (
 from wmj.harness.serialize import canonical_serialize
 from wmj.harness.training import parse_training_recipe
 from wmj.harness.trials import RunConfig
-from wmj.reporting.page import CODE_RECORD_BEGIN, CODE_RECORD_END
+from wmj.reporting.page import CODE_RECORD_BEGIN, CODE_RECORD_END, CodeRecord, code_record_block
 from wmj.reporting.writer import check_out_dir, write_run
 
 OUT_DIR = "out"
@@ -466,8 +468,10 @@ def _split_page(data: bytes) -> tuple[bytes, bytes] | str:
     return data[:start] + data[stop:], data[start:stop]
 
 
-def _compare_page(fresh: Path, published: Path, lines: list, notes: list) -> None:
-    """`results.html`, byte for byte, with only its code-record block set aside, exactly by its markers."""
+def _compare_page(fresh: Path, published: Path, lines: list, notes: list, recorded: dict) -> None:
+    """`results.html`, byte for byte, with only its code-record block set aside against this run's page, exactly
+    by its markers; the published block itself is checked against the published manifest (`_check_code_block`).
+    `recorded` is the published manifest's set-aside fields, as `_manifest_parts` returns them."""
     parts = {}
     for label, folder in (("the published", published), ("this run's", fresh)):
         split = _split_page(_bytes(folder / PAGE))
@@ -476,14 +480,41 @@ def _compare_page(fresh: Path, published: Path, lines: list, notes: list) -> Non
                          f"({CODE_RECORD_BEGIN} ... {CODE_RECORD_END})")
         parts[label] = split
     published_parts, fresh_parts = parts["the published"], parts["this run's"]
+    if not isinstance(published_parts, str):
+        _check_code_block(published_parts[1], recorded, lines, notes)
     if isinstance(published_parts, str) or isinstance(fresh_parts, str):
         return
     if published_parts[0] != fresh_parts[0]:
         lines.append(f"differ: {PAGE} is not byte-identical to the published copy outside its code-record block")
     notes.append(f"set aside: the code-record block of {PAGE}, between {CODE_RECORD_BEGIN} and {CODE_RECORD_END} "
-                 "(it prints code_commit and changed_since_freeze): "
+                 "(it prints code_commit and changed_since_freeze), against this run's page only: "
                  + ("the same in both" if published_parts[1] == fresh_parts[1] else
                     "not the same in both, as expected when verifying from a later commit"))
+
+
+def _check_code_block(block: bytes, recorded: dict, lines: list, notes: list) -> None:
+    """The published page's code-record block must be, byte for byte, what the page prints for the published
+    manifest's `code_commit` and `changed_since_freeze` (`page.code_record_block`, the function the page itself
+    uses). Set aside against the fresh run, the block is otherwise never taken on trust: an edit there, false text
+    or markup that hides or rewrites the page (a `<style>`, a `<script>`), is a difference."""
+    commit, changed = recorded.get("code_commit"), recorded.get("changed_since_freeze")
+    try:
+        if type(changed) is not list:
+            raise RunCommandError("changed_since_freeze is not a list of paths")
+        expected = code_record_block(CodeRecord(commit, tuple(changed))).encode("utf-8")
+    except WmjError as error:
+        lines.append(f"differ: the code-record block of {PAGE} cannot be checked against the published manifest: its "
+                     f"code_commit {commit!r} and changed_since_freeze {changed!r} are not a code record the page "
+                     f"could print ({error})")
+        return
+    if block != expected:
+        lines.append(f"differ: the code-record block of {PAGE} is not what the published manifest's code_commit and "
+                     "changed_since_freeze print, byte for byte: it was changed by hand (its text, or markup such as "
+                     "a style or a script); the block is set aside only against this run's page, never against its "
+                     "own manifest")
+    else:
+        notes.append(f"checked: the code-record block of {PAGE} is, byte for byte, what the published manifest's "
+                     "code_commit and changed_since_freeze print")
 
 
 def _check_code(repo: Path, published: dict, lines: list, notes: list) -> None:
@@ -520,7 +551,8 @@ def compare_runs(fresh: Path, published: Path, repo: Path, *, notes: tuple[str, 
     file; every SVG chart (and any other file in `charts/`). PNG charts are not compared byte for byte, only
     whether each is there. A file in one set and not the other is named. Set aside, and reported with both values:
     the machine description, `code_commit`, `changed_since_freeze` and the page's code-record block. Instead of
-    those, the code at `repo` is checked against the published `code_commit` (`_check_code`). `notes` are added as
+    those, the code at `repo` is checked against the published `code_commit` (`_check_code`), and the published
+    code-record block against the published manifest (`_check_code_block`). `notes` are added as
     they are (`wmj verify` passes how this machine differs from the recipe's `reference_environment`)."""
     lines: list[str] = []
     reported: list[str] = []
@@ -535,7 +567,7 @@ def compare_runs(fresh: Path, published: Path, repo: Path, *, notes: tuple[str, 
         lines.append(f"differ: {MANIFEST} in {', '.join(keys)} (everything but the set-aside fields is compared: "
                      "seed, platform, freeze commit, thresholds file, library versions, the overrides refused and "
                      "accuracy_match)")
-    _compare_page(fresh, published, lines, reported)
+    _compare_page(fresh, published, lines, reported, published_aside)
     n_captions, _ = _compare_folder(CAPTIONS, fresh, published, lines)
     n_charts, n_png = _compare_folder(CHARTS, fresh, published, lines)
     for key in ("code_commit", "changed_since_freeze"):
@@ -559,7 +591,8 @@ def compare_runs(fresh: Path, published: Path, repo: Path, *, notes: tuple[str, 
                         f"files and all {n_charts} SVG charts match the published copies byte for byte, and the code at "
                         "this checkout is the code that made the published run. Set aside, each reported below: the "
                         "manifest's machine description, code_commit and changed_since_freeze, and the code-record "
-                        f"block of {PAGE}. Not compared: the PNG charts")
+                        f"block of {PAGE} against this run (it is checked against the published manifest instead). "
+                        "Not compared: the PNG charts")
     return VerifyReport(same, tuple(lines + reported + list(notes)))
 
 

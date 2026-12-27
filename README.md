@@ -82,8 +82,10 @@ judged here are deliberately trivial, because the judging is the scarce thing.
 **What `wmj verify` sets aside, and nothing else.** In the run manifest: the machine description
 (`runtime_fingerprint`), and the code record, which is the commit that ran (`code_commit`) and the code files
 changed since the freeze (`changed_since_freeze`). In `results.html`: the block that prints the code record,
-exactly between its two markers, `<!-- wmj:code-record:begin -->` and `<!-- wmj:code-record:end -->`. It prints
-each set-aside value instead of hiding it. The PNG charts are checked for presence only (see below).
+exactly between its two markers, `<!-- wmj:code-record:begin -->` and `<!-- wmj:code-record:end -->`, and only
+when it is compared with this run's page. Against the published manifest it is checked: the published
+block must be, byte for byte, what the page prints for that manifest's `code_commit` and `changed_since_freeze`.
+It prints each set-aside value instead of hiding it. The PNG charts are checked for presence only (see below).
 
 The code record is set aside because the results are published by a later commit than the one that ran. In its
 place, `wmj verify` compares the code under `src/`, `pyproject.toml` and `requirements.lock` in this checkout with

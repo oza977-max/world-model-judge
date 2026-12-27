@@ -424,7 +424,9 @@ def _edit_code_block(path, change):
 
 
 def _names_the_code_block(lines):
-    return any("code-record block" in line and "published manifest" in line for line in _differ(lines))
+    """A difference line (printed by the CLI, or in a report from `compare_runs`) naming the published block."""
+    return any(line.startswith(("wmj verify: differ:", "differ:")) and "code-record block" in line
+               and "published manifest" in line for line in lines)
 
 
 NOTHING = page.escape(page.NOTHING_CHANGED).encode()
