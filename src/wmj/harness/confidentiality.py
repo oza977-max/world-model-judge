@@ -7,7 +7,9 @@ internal team's name) must never reach it. This module searches every place git 
 3. every object git still holds, read with `git cat-file --batch-all-objects --batch`. That reaches history that
    was amended away or left on a deleted branch, because git keeps those objects until it prunes them. File
    names inside old trees are read as names; signatures on commits and tags are skipped (random letters, not
-   words: a short term would match them by chance and block every commit);
+   words: a short term would match them by chance and block every commit), but only real ones: a commit's
+   `gpgsig` header, and the block that ends a tag's message. Message text is never skipped, a quoted signature
+   marker and the words after it included;
 4. every branch and tag name;
 5. at commit time, the author and committer names and emails of the commit about to be made, and its message.
 
@@ -87,7 +89,7 @@ TYPOGRAPHY = str.maketrans({"\u2018": "'", "\u2019": "'", "\u02bc": "'", "\u2032
                             "\u2212": "-", "\u00a0": " "})  # curly quotes and Unicode dashes, as pasted from Word
 HASH_HEADERS = re.compile(rb"^ ?(?:tree|parent|object) [0-9a-f]{40,64}$", re.MULTILINE)
 SCISSORS = "------------------------ >8 ------------------------"  # git's own "nothing below is the message" line
-SIGNATURE_START = re.compile(rb"-----BEGIN (?:PGP|SSH) SIGNATURE-----")
+SIGNATURE_END = re.compile(rb"-----END (PGP|SSH) SIGNATURE-----")  # a whole line: the end of a signature block
 CLEANUP = "git gc --prune=now"  # removes only objects nothing points to: refs, reflogs, stashes and the index are kept
 CLEANUP_REFLOG = "git reflog expire --expire=now --all && git gc --prune=now"  # deletes every stash too
 UNREACHABLE = "unreachable: left from an earlier `git add`"
@@ -290,31 +292,64 @@ def tree_names(content: bytes, hash_size: int = 20) -> list[str]:
     return names
 
 
+def _commit_header(header: bytes) -> bytes:
+    """A commit's header lines without signatures: its own `gpgsig` (or `gpgsig-sha256`) header and that header's
+    continuation lines, and the signature ending a merged tag (`mergetag`, a whole tag, its lines indented by one
+    space; `_without_tag_signature`). Only the header is read here: a commit's message holds no signature."""
+    lines, kept, position = header.split(b"\n"), [], 0
+    while position < len(lines):
+        line = lines[position]
+        position += 1
+        continuation = []
+        while position < len(lines) and lines[position].startswith(b" "):
+            continuation.append(lines[position][1:])
+            position += 1
+        if line.startswith((b"gpgsig ", b"gpgsig-sha256 ")):
+            continue  # the commit's signature, all of it
+        if line.startswith(b"mergetag "):
+            kept.append(_without_tag_signature(b"\n".join([line, *continuation])))
+        else:
+            kept += [line, *(b" " + c for c in continuation)]
+    return b"\n".join(kept)
+
+
+def _without_tag_signature(message: bytes) -> bytes:
+    """A tag's message without the signature git appends to it: from a `-----BEGIN PGP SIGNATURE-----` (or SSH)
+    line through its matching END line, when that END line ends the message (blank lines aside). Anything else is
+    message text and is kept, a quoted marker and the words after it included (review of P6-C02d, pass 2, B2-4)."""
+    lines = message.split(b"\n")
+    last = len(lines)
+    while last and not lines[last - 1].strip():
+        last -= 1
+    ending = SIGNATURE_END.fullmatch(lines[last - 1]) if last else None
+    if not ending:
+        return message
+    begin = b"-----BEGIN " + ending.group(1) + b" SIGNATURE-----"
+    for start in range(last - 2, -1, -1):  # the nearest BEGIN before the END: a quoted one further up is text
+        if lines[start] == begin:
+            return b"\n".join(lines[:start])
+    return message
+
+
+def _split_object(kind: str, content: bytes) -> tuple[bytes, bytes, bytes]:
+    """A commit or tag as (header, the blank line between, message), signatures and hash lines taken out.
+
+    In plain words: a commit's signature lives in its header (`gpgsig`), so only the header loses lines and the
+    whole message is searched as written; a tag's signature is a block that ends its message, so only that block
+    goes. A message line starting `gpgsig `, or quoting a signature marker, is still searched."""
+    header, blank, message = content.partition(b"\n\n")
+    header = HASH_HEADERS.sub(b"", header)
+    if kind == "commit":
+        return _commit_header(header), blank, message
+    return header, blank, _without_tag_signature(message)
+
+
 def readable_text(kind: str, content: bytes, hash_size: int = 20) -> str:
     """The parts of an object that are words people wrote: names for trees, the rest without signatures."""
     if kind == "tree":  # joined by a character a term's gap cannot cross, so two names never make one term
         return "\0".join(tree_names(content, hash_size))
-    content = HASH_HEADERS.sub(b"", content) if kind in ("commit", "tag") else content
-    if kind == "commit":  # drop the `gpgsig` header, and any signature block (a merged tag's, in `mergetag`)
-        lines, skipping, in_block = [], False, False
-        for line in content.split(b"\n"):
-            if line.startswith((b"gpgsig ", b"gpgsig-sha256 ")):
-                skipping = True
-                continue
-            if skipping and line.startswith(b" "):
-                continue
-            skipping = False
-            if SIGNATURE_START.search(line):
-                in_block = True
-            if not in_block:
-                lines.append(line)
-            if in_block and b"-----END " in line:
-                in_block = False
-        content = b"\n".join(lines)
-    elif kind == "tag":
-        found = SIGNATURE_START.search(content)
-        if found:
-            content = content[:found.start()]
+    if kind in ("commit", "tag"):
+        content = b"".join(_split_object(kind, content))
     return content.decode("utf-8", "replace")
 
 
@@ -490,10 +525,11 @@ def _read(repo: Path, shas: list[str]) -> dict[str, tuple[str, bytes]]:
     return {sha: (kind, content) for sha, kind, content in _batch_objects(data)}
 
 
-def _header_and_message(kind: str, content: bytes, hash_size: int) -> tuple[str, str]:
-    """A commit's or tag's header lines (author, committer, tagger, tag name) and its message, as words."""
-    header, _, message = content.partition(b"\n\n")
-    return readable_text(kind, header, hash_size), readable_text(kind, message, hash_size)
+def _header_and_message(kind: str, content: bytes) -> tuple[str, str]:
+    """A commit's or tag's header lines (author, committer, tagger, tag name) and its message, as words, each
+    without signatures (`_split_object`)."""
+    header, _blank, message = _split_object(kind, content)
+    return header.decode("utf-8", "replace"), message.decode("utf-8", "replace")
 
 
 def scan_push(repo: Path, remote: str, updates: list[tuple[str, str, str, str]],
@@ -508,7 +544,6 @@ def scan_push(repo: Path, remote: str, updates: list[tuple[str, str, str, str]],
     commit is refused (`NOT_A_COMMIT`): its content is in no commit, so nothing above would search it.
     Each match names the commit or tag and the place, never the text."""
     repo = Path(repo)
-    hash_size = 32 if _git(repo, "rev-parse", "--show-object-format").strip() == b"sha256" else 20
     matches: list[Match] = []
     commits: list[str] = []  # in the order found, each once: several refs can send the same commits
     for _local_ref, local_sha, remote_ref, remote_sha in updates:
@@ -518,7 +553,7 @@ def scan_push(repo: Path, remote: str, updates: list[tuple[str, str, str, str]],
         sha = local_sha
         while _git(repo, "cat-file", "-t", sha).strip() == b"tag":  # an annotated tag: words of its own
             content = _git(repo, "cat-file", "tag", sha)
-            header, message = _header_and_message("tag", content, hash_size)
+            header, message = _header_and_message("tag", content)
             matches += [Match(f"name or tagger of tag {sha[:12]}", k) for k in _found(header, terms)]
             matches += [Match(f"message of tag {sha[:12]}", k) for k in _found(message, terms)]
             sha = content.split(b"\n", 1)[0].split(b" ", 1)[1].decode("ascii").strip()  # "object <sha>"
@@ -530,7 +565,7 @@ def scan_push(repo: Path, remote: str, updates: list[tuple[str, str, str, str]],
     names_seen: set[str] = set()
     blobs: dict[str, tuple[str, str]] = {}  # blob -> (the first path it was seen at, the newest commit holding it)
     for commit, (kind, content) in _read(repo, commits).items():
-        header, message = _header_and_message(kind, content, hash_size)
+        header, message = _header_and_message(kind, content)
         matches += [Match(f"author or committer of commit {commit[:12]}", k) for k in _found(header, terms)]
         matches += [Match(f"message of commit {commit[:12]}", k) for k in _found(message, terms)]
         for entry in _git(repo, "ls-tree", "-r", "-t", "-z", "--full-tree", commit).split(b"\0"):

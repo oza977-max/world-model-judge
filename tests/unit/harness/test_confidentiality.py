@@ -314,7 +314,7 @@ def test_a_quoted_signature_marker_in_a_message_hides_nothing_after_it(kind, con
     """A commit's signature is its `gpgsig` header, so nothing in its message is skipped; a tag's is a block that
     ends its message, so only that block is skipped. Text a person wrote after a quoted marker is searched."""
     assert TERM in conf.readable_text(kind, content)
-    _header, message = conf._header_and_message(kind, content, 20)
+    _header, message = conf._header_and_message(kind, content)
     assert TERM in message
 
 
@@ -328,7 +328,7 @@ def test_a_quoted_signature_marker_in_a_message_hides_nothing_after_it(kind, con
 def test_a_real_signature_is_still_not_read_as_words(kind, content):
     text = conf.readable_text(kind, content)
     assert "signed and clean" in text and TERM not in text
-    header, message = conf._header_and_message(kind, content, 20)
+    header, message = conf._header_and_message(kind, content)
     assert TERM not in header and TERM not in message and "signed and clean" in message
 
 
