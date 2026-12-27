@@ -1,14 +1,19 @@
 """wmj.harness.run — `wmj run` and `wmj verify` (reporting §3 and ADR-R5; P6-C01b).
 
 In plain words: `wmj run` is the real run, in four steps:
-1. It checks the pre-registration before anything else: the freeze exists, the frozen files are unchanged,
-   and the freeze came before this run. If any check fails it stops, and nothing has been trained or
-   measured (backlog A42).
+1. It checks, before anything else, everything the result depends on (`CHECK_ORDER`, below): the
+   confidentiality scan; no override of the maths library; the pre-registration (the freeze exists, the frozen
+   files are unchanged, the freeze came before this run); the machine is the recipe's reference set-up; the
+   private confidentiality terms are loaded; no uncommitted code; the freeze has been pushed to `origin`; every
+   setting the recipe pins equals the code (`harness.freeze_integrity`). If any check fails it stops, naming
+   what failed, and nothing has been trained or measured (backlog A42).
 2. It takes the recipe, the thresholds, the matching margin and the run seed from the exact bytes that were
    just checked. Nothing in `prereg/` is read twice.
 3. It runs every model on every world (`harness.trials`). Each model's own pre-registration entry is checked
-   after it is built and before it is run.
-4. It hands the envelopes to the writer, which writes `out/`.
+   after it is built and before it is run, and once every model of a world is built the unrigged ones must be
+   exactly the recipe's `unrigged_models`.
+4. It hands the envelopes to the writer, which writes `out/`, with the commit that ran and every code file
+   changed since the freeze recorded in the manifest and printed on the results page.
 
 `wmj verify` is the sceptic's command. It does the same run into a fresh temporary folder and compares the
 verdict files and the run manifest with the published copies in `published/`. The machine description in the
@@ -29,7 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from wmj.errors import WmjError
-from wmj.harness import confidentiality, trials
+from wmj.harness import confidentiality, freeze_integrity, trials
 from wmj.harness.fingerprint import runtime_fingerprint
 from wmj.harness.prereg import (
     certify_prereg,
@@ -122,18 +127,69 @@ def scan_coverage(repo: Path) -> str:
     return f"the confidentiality scan used {len(terms)} private term(s) and the generic patterns"
 
 
-def judged_run(repo: Path, out_dir: Path, *, now: int | None = None, gated: bool = False) -> Path:
-    """The whole run: the startup gates, certify, run every model, write `out_dir`. Returns `out_dir`.
+# The order of the checks `judged_run` makes before any model is built (P6-C02d pinned decision 1). Each is a
+# refusal that names what failed. "run" marks the checks only `wmj run` makes; `wmj verify` makes the others.
+CHECK_ORDER = (
+    ("startup gates: the full confidentiality scan and the hooks switched on (NF-4)", "both"),
+    ("no maths-library override in the environment (ADR-002 rule 1)", "both"),
+    ("the pre-registration certified: the freeze, the four files byte-equal, the order (models ADR-M5)", "both"),
+    ("this machine is the recipe's reference_environment (ADR-002 rule 1)", "run"),
+    ("at least one private confidentiality term loaded (NF-4)", "run"),
+    ("the code lock: nothing uncommitted or untracked under src/, pyproject.toml, requirements.lock", "run"),
+    ("the freeze commit witnessed on origin", "run"),
+    ("the output folder usable", "both"),
+    ("prereg/thresholds.json: one JSON object, no key repeated, usable for every world", "both"),
+    ("every measurement definition and training constant equals the code (ADR-003 'Freeze integrity')", "both"),
+    ("every model the recipe names as unrigged is in the roster", "both"),
+)
+# ... and once every model of a world is built, before any rollout: the unrigged models are exactly the recipe's.
 
-    `gated=True` says the caller has just run `startup_gates` (as `verify` does), so they are not repeated."""
+
+class RepeatedKeyError(ValueError):
+    """A JSON object names the same key twice: a later copy would silently replace the one that was checked."""
+
+    def __init__(self, keys: list[str]) -> None:
+        super().__init__(f"a key appears twice: {keys}")
+        self.keys = keys
+
+
+def judged_run(repo: Path, out_dir: Path, *, now: int | None = None, gated: bool = False,
+               command: str = "run") -> Path:
+    """The whole run: the checks in `CHECK_ORDER`, then every model, then `out_dir` written. Returns `out_dir`.
+
+    `gated=True` says the caller has just run `startup_gates` (as `verify` does), so they are not repeated.
+    `command="verify"` is `wmj verify`'s fresh run: it skips the checks marked "run" in `CHECK_ORDER` (a reader
+    has no private terms and may be on another machine; verify compares the code itself, reporting §3)."""
+    if command not in ("run", "verify"):
+        raise RunCommandError(f"judged_run is for `wmj run` or `wmj verify`, not {command!r}")
     repo = Path(repo)
     if not gated:
         startup_gates(repo)
-    certified = certify_prereg(repo, [], run_timestamp=int(time.time()) if now is None else now)
-    check_out_dir(out_dir)  # a folder in the way is refused now, not after the whole run
-    recipe, prediction = certified.text("recipe.md"), certified.text("prediction.md")
     try:
-        thresholds = json.loads(certified.text("thresholds.json"))
+        freeze_integrity.check_environment_overrides()
+    except freeze_integrity.FreezeIntegrityError as error:
+        raise RunCommandError(str(error)) from error
+    certified = certify_prereg(repo, [], run_timestamp=int(time.time()) if now is None else now)
+    recipe, prediction = certified.text("recipe.md"), certified.text("prediction.md")
+    fingerprint = runtime_fingerprint()
+    try:
+        if command == "run":
+            freeze_integrity.check_reference_environment(recipe, fingerprint)
+            freeze_integrity.check_private_terms(confidentiality.load_terms(repo / confidentiality.LOCAL_TERMS))
+            freeze_integrity.check_code_lock(repo)
+            freeze_integrity.check_freeze_witnessed(repo, certified.freeze_sha)
+        commit = freeze_integrity.code_commit(repo)
+        changed = freeze_integrity.changed_since_freeze(repo, certified.freeze_sha, commit)
+    except (freeze_integrity.FreezeIntegrityError, confidentiality.ConfidentialityError) as error:
+        raise RunCommandError(confidentiality.safe_message(str(error), repo)) from error
+    check_out_dir(out_dir)  # a folder in the way is refused now, not after the whole run
+    try:
+        thresholds = json.loads(certified.text("thresholds.json"), object_pairs_hook=_no_repeats)
+    except RepeatedKeyError as error:
+        raise RunCommandError(
+            f"{THRESHOLDS_FILE} repeats the key(s) {', '.join(repr(k) for k in error.keys)}: JSON keeps only the last "
+            "copy, so a later line would silently replace the value that was checked"
+        ) from error
     except (ValueError, RecursionError) as error:
         raise RunCommandError(f"{THRESHOLDS_FILE} is not valid JSON: {error}") from error
     if type(thresholds) is not dict:
@@ -146,14 +202,30 @@ def judged_run(repo: Path, out_dir: Path, *, now: int | None = None, gated: bool
     seed = parse_run_seed(recipe)
     margin = parse_matching_margin(recipe)
     config = RunConfig(run_seed=seed, recipe=parse_training_recipe(recipe), thresholds=thresholds)
+    try:
+        freeze_integrity.check_measurement_definitions(recipe, config)
+        unrigged = freeze_integrity.parse_unrigged_models(recipe)
+        freeze_integrity.check_roster_names(unrigged, trials.roster())
+    except freeze_integrity.FreezeIntegrityError as error:
+        raise RunCommandError(str(error)) from error
     meta = {"seed": seed, "platform": platform_name(), "prereg_commit": certified.freeze_sha,
             "thresholds_file": THRESHOLDS_FILE}
 
-    def admit(name: str, flags: dict) -> None:  # stage 2: before this model is run, never after
-        check_model_entry(recipe, prediction, _Entry(name, flags["is_baseline"], flags["is_fixture"]))
+    entries = freeze_integrity.without_section(recipe)  # the unrigged_models line is not itself an entry
 
-    result = trials.run_trials(config, meta, admit=admit)
-    write_run(result.envelopes, result.baseline_names, Path(out_dir), margin, runtime_fingerprint())
+    def admit(name: str, flags: dict) -> None:  # stage 2: before this model is run, never after
+        check_model_entry(entries, prediction, _Entry(name, flags["is_baseline"], flags["is_fixture"]))
+
+    def admit_roster(flags: dict) -> None:  # every model built, nothing rolled out yet
+        try:
+            freeze_integrity.check_built_roster(unrigged, flags)
+        except freeze_integrity.FreezeIntegrityError as error:
+            raise RunCommandError(str(error)) from error
+
+    result = trials.run_trials(config, meta, admit=admit, admit_roster=admit_roster)
+    provenance = {"code_commit": commit, "changed_since_freeze": changed,
+                  "environment_overrides_refused": list(freeze_integrity.OVERRIDES_REFUSED)}
+    write_run(result.envelopes, result.baseline_names, Path(out_dir), margin, fingerprint, provenance=provenance)
     return Path(out_dir)
 
 
@@ -179,9 +251,10 @@ def _published(repo: Path) -> Path:
 
 
 def _no_repeats(pairs: list) -> dict:
+    """A JSON object hook that refuses a key named twice (`RepeatedKeyError`, a `ValueError`), at any depth."""
     keys = [key for key, _value in pairs]
     if len(set(keys)) != len(keys):
-        raise ValueError(f"a key appears twice: {sorted({k for k in keys if keys.count(k) > 1})}")
+        raise RepeatedKeyError(sorted({k for k in keys if keys.count(k) > 1}))
     return dict(pairs)
 
 
@@ -273,7 +346,7 @@ def verify(repo: Path, *, now: int | None = None, gated: bool = False) -> Verify
     published = _published(repo)
     scratch = Path(tempfile.mkdtemp(prefix="wmj-verify-"))
     try:
-        fresh = judged_run(repo, scratch / OUT_DIR, now=now, gated=True)
+        fresh = judged_run(repo, scratch / OUT_DIR, now=now, gated=True, command="verify")
         return compare_runs(fresh, published)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

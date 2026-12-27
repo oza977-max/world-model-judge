@@ -26,6 +26,7 @@ harness hands over (backlog A29, A41 item 2).
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -46,6 +47,10 @@ from wmj.reporting.horizon_plot import render_horizon_charts
 ENVELOPE_KEYS = frozenset({"model_ref", "model_name", "is_fixture", "verdict", "meta", "action_response"})
 ACTION_KEYS = frozenset({"action_blind", "n_probes", "n_responding", "largest_change", "tolerance"})
 META_KEYS = frozenset({"seed", "platform", "prereg_commit", "thresholds_file"})  # judge §5: exactly four
+# what `wmj run` records besides meta and the machine (P6-C02d): the commit that ran, the paths under the code lock
+# changed since the freeze (ADR-003 "Freeze integrity" 1), and the environment overrides it refused (ADR-002 rule 1)
+PROVENANCE_KEYS = frozenset({"code_commit", "changed_since_freeze", "environment_overrides_refused"})
+_COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 VERDICT_FIELDS = ("world", "skill", "error_vs_horizon", "calibration", "sharpness", "exceptions", "trials",
                   "climatology", "trust_horizons", "not_tested", "limitations")
 
@@ -170,12 +175,28 @@ def check_run(envelopes: object, baseline_names: object) -> dict[str, list[dict]
     return worlds
 
 
-def manifest(envelopes: list[dict], fingerprint: dict) -> dict:
-    """The run manifest: `meta`'s four fields, the exact numpy and matplotlib versions (reporting §6), and the
-    machine's runtime fingerprint (backlog A29; owner decision 2026-10-26: here, not in each envelope's meta).
+def manifest(envelopes: list[dict], fingerprint: dict, provenance: dict) -> dict:
+    """The run manifest: `meta`'s four fields, the exact numpy and matplotlib versions (reporting §6), the
+    machine's runtime fingerprint (backlog A29; owner decision 2026-10-26: here, not in each envelope's meta), and
+    the provenance record (`code_commit`, `changed_since_freeze`, `environment_overrides_refused`; P6-C02d).
     On another CPU family or library build the fingerprint differs, which is what explains different bytes."""
     versions = {"numpy": version("numpy"), "matplotlib": version("matplotlib")}
-    return {**envelopes[0]["meta"], "package_versions": versions, "runtime_fingerprint": fingerprint}
+    return {**envelopes[0]["meta"], "package_versions": versions, "runtime_fingerprint": fingerprint, **provenance}
+
+
+def check_provenance(provenance: object) -> dict:
+    """The provenance record, refused unless it is exactly its three fields in their exact forms."""
+    if type(provenance) is not dict or set(provenance) != PROVENANCE_KEYS:
+        raise VerdictSchemaError(f"the provenance record must be exactly {sorted(PROVENANCE_KEYS)} (P6-C02d)")
+    commit, changed, refused = (provenance[k] for k in ("code_commit", "changed_since_freeze",
+                                                         "environment_overrides_refused"))
+    if type(commit) is not str or not _COMMIT.fullmatch(commit):
+        raise VerdictSchemaError(f"code_commit must be a full commit id, got {commit!r}")
+    if type(changed) is not list or not all(type(p) is str and p for p in changed) or changed != sorted(set(changed)):
+        raise VerdictSchemaError(f"changed_since_freeze must be a sorted list of distinct paths, got {changed!r}")
+    if type(refused) is not list or not refused or not all(type(r) is str and r for r in refused):
+        raise VerdictSchemaError(f"environment_overrides_refused must name the overrides checked, got {refused!r}")
+    return provenance
 
 
 def _write_bytes(path: Path, data: bytes) -> Path:
@@ -196,7 +217,7 @@ def _shown(stage: Path, paths: ChartPaths) -> page.Shown:
 
 
 def _write_all(stage: Path, worlds: dict[str, list[dict]], baseline_names, envelopes, margin: float,
-               fingerprint: dict) -> tuple[list, list]:
+               fingerprint: dict, provenance: dict) -> tuple[list, list]:
     charts_dir, captions_dir = stage / "charts", stage / "captions"
     charts, verdict_files, sections = [], [], []
     written: set[str] = set()  # case-folded, for case-insensitive file systems
@@ -238,9 +259,10 @@ def _write_all(stage: Path, worlds: dict[str, list[dict]], baseline_names, envel
                                             tuple(exceptions), action))
         sections.append(page.WorldSection(world, _shown(stage, comparison), tuple(models)))
     verdict = envelopes[0]["verdict"]
-    html = page.render_page(tuple(verdict["limitations"]), tuple(verdict["not_tested"]), tuple(sections))
+    code = page.CodeRecord(provenance["code_commit"], tuple(provenance["changed_since_freeze"]))
+    html = page.render_page(code, tuple(verdict["limitations"]), tuple(verdict["not_tested"]), tuple(sections))
     _write_bytes(stage / "results.html", html.encode("utf-8"))
-    _write_bytes(stage / "run-manifest.json", canonical_serialize(manifest(envelopes, fingerprint)))
+    _write_bytes(stage / "run-manifest.json", canonical_serialize(manifest(envelopes, fingerprint, provenance)))
     return charts, verdict_files
 
 
@@ -269,14 +291,17 @@ def check_out_dir(out_dir: Path) -> Path:
 
 
 def write_run(
-    envelopes: list[dict], baseline_names: frozenset[str], out_dir: Path, matching_margin: float, fingerprint: dict
+    envelopes: list[dict], baseline_names: frozenset[str], out_dir: Path, matching_margin: float, fingerprint: dict,
+    *, provenance: dict,
 ) -> RunPaths:
     """Check every envelope, write the whole `out/` folder into a staging folder, then move it into place.
 
     `matching_margin` is the pre-registered MU-5 margin (`prereg/recipe.md`): Chart 4's caption may call two
     models "equals" only within it. `fingerprint` is `harness.fingerprint.runtime_fingerprint()`, recorded in
-    the manifest."""
+    the manifest. `provenance` is the code record and the overrides checked (`check_provenance`), recorded in the
+    manifest; the code record is printed on the page too."""
     worlds = check_run(envelopes, baseline_names)
+    check_provenance(provenance)
     if type(fingerprint) is not dict or not fingerprint:
         raise VerdictSchemaError("the runtime fingerprint must be a non-empty record of the machine (backlog A29)")
     _plain_data(fingerprint, "the runtime fingerprint")
@@ -286,7 +311,8 @@ def write_run(
     stage = out_dir.with_name(out_dir.name + ".partial")
     stage.mkdir()
     try:
-        charts, verdict_files = _write_all(stage, worlds, baseline_names, envelopes, matching_margin, fingerprint)
+        charts, verdict_files = _write_all(stage, worlds, baseline_names, envelopes, matching_margin, fingerprint,
+                                            provenance)
         stage.replace(out_dir)  # one rename: `out/` appears complete or not at all
     except BaseException:
         if stage.exists():  # an interrupt just after the rename leaves nothing to clean, and must not be hidden

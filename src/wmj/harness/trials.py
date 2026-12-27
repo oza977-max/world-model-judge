@@ -85,6 +85,12 @@ WORLDS = {"lv": lv.WORLD, "pendulum": pendulum.WORLD}  # fixed, not discovered (
 BASELINES = ("persistence", "linear")  # the two pinned reference baselines (MU-2, models ADR-M1)
 N_TRIALS = 200  # per (world, region), paired across models (judge ADR-J4)
 MODEL_REF = "opaque-index-{}"  # judge §5: the envelope's reference is the model's place in the sorted roster
+# Three rules this module carries out, named so the recipe's "Measurement definitions" can pin them (P6-C02d,
+# ADR-003 "Freeze integrity"). A rule is not a number, so each label is held to the code it names by a unit test
+# (tests/unit/harness/test_trials.py), and `wmj run` compares the label with the recipe's line.
+WARM_START = "one-quiet-true-step"  # build_world_trials + roll_out: one quiet true step, shown to every model, unscored
+ROLLOUT_RULE = "own-guesses"  # roll_out: the true start once, then each model's own previous guess
+CLIMATOLOGY_TABLES = "one-per-region"  # build_world_trials: one climatology table built for each region
 
 
 class TrialsError(WmjError):
@@ -364,10 +370,8 @@ def _flags(name: str, model: Any) -> dict[str, bool]:
     return flags
 
 
-def _run_model(
-    factory: Any, name: str, shared: WorldTrials, run_seed: int, admit: Any
-) -> tuple[Any, dict, dict]:
-    """A fresh instance of one model for this world, its flags, and its rollout from every region's shared starts.
+def _build_model(factory: Any, name: str, shared: WorldTrials, run_seed: int, admit: Any) -> tuple[Any, dict]:
+    """A fresh instance of one model for this world, and its flags.
 
     `admit(name, flags)` is called after the model is built and before it is run: `wmj run` checks the model's
     pre-registration entry there (stage 2 of the certification), so nothing is measured before it passes."""
@@ -375,13 +379,22 @@ def _run_model(
     flags = _flags(name, model)  # checked before the long rollout, not after it
     if admit is not None:
         admit(name, flags)
-    return model, flags, {
-        r: roll_out(model, shared.warmups[r], shared.starts[r], shared.kicks[r], name) for r in shared.region_names
-    }
+    return model, flags
 
 
-def run_trials(config: RunConfig, meta: dict, *, models: dict | None = None, admit: Any = None) -> RunResult:
+def _roll_all(model: Any, name: str, shared: WorldTrials) -> dict:
+    """One model's rollout from every region's shared starts."""
+    return {r: roll_out(model, shared.warmups[r], shared.starts[r], shared.kicks[r], name) for r in shared.region_names}
+
+
+def run_trials(
+    config: RunConfig, meta: dict, *, models: dict | None = None, admit: Any = None, admit_roster: Any = None
+) -> RunResult:
     """Run every model on every world and return the envelopes. `models` replaces the discovered roster (tests).
+
+    For each world every model is built first (each through `admit`), then `admit_roster(flags)` is called with
+    every model's flags, by name, and only then is anything rolled out, the baselines first (ADR-004; `wmj run`
+    checks there that the unrigged models are exactly the recipe's, P6-C02d).
 
     **This does not check the pre-registration itself.** With the discovered roster it would train and evaluate
     the two unrigged models, which must never happen before the freeze (models ADR-M5; backlog A42 item 2).
@@ -394,6 +407,8 @@ def run_trials(config: RunConfig, meta: dict, *, models: dict | None = None, adm
         )
     if admit is not None and not callable(admit):
         raise TrialsError("admit must be a function of (model name, flags)")
+    if admit_roster is not None and not callable(admit_roster):
+        raise TrialsError("admit_roster must be a function of every model's flags, by name")
     table = roster() if models is None else dict(sorted(models.items()))
     missing = [b for b in BASELINES if b not in table]
     if missing:
@@ -420,11 +435,15 @@ def run_trials(config: RunConfig, meta: dict, *, models: dict | None = None, adm
     for world_name in sorted(WORLDS):
         world = WORLDS[world_name]
         shared = build_world_trials(world_name, world, config)
+        # every model is built (and admitted) before anything is rolled out, so the roster check sees them all
+        built = {name: _build_model(table[name], name, shared, config.run_seed, admit) for name in names}
+        if admit_roster is not None:
+            admit_roster({name: dict(flags) for name, (_model, flags) in built.items()})
         # the pre-pass: every input needs both baselines' forecasts, so they run first (ADR-004)
-        runs = {name: _run_model(table[name], name, shared, config.run_seed, admit) for name in BASELINES}
-        baselines = {name: runs[name][2] for name in BASELINES}
+        baselines = {name: _roll_all(built[name][0], name, shared) for name in BASELINES}
         for ref, name in enumerate(names):
-            model, flags, forecast = runs[name] if name in runs else _run_model(table[name], name, shared, config.run_seed, admit)
+            model, flags = built.pop(name)  # let go of each model once judged, as before
+            forecast = baselines[name] if name in baselines else _roll_all(model, name, shared)
             if flags["is_baseline"]:
                 baseline_names.add(name)
             action = asdict(check_action_response(model, shared.ctx, config.run_seed, n_states=config.probe_states))

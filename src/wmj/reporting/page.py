@@ -7,6 +7,9 @@ the internet. From the top it shows:
    what was never tested. These are copied word for word from the verdicts (judge ADR-J7), never
    reworded here, and come before any chart, so nobody reads a result without its limits;
 3. a short note on how the judge was kept honest, and what that check cannot catch (TC-JU12-04);
+   then the code record: the commit that ran and every file under `src/`, `pyproject.toml` and
+   `requirements.lock` changed since the freeze, or a sentence saying none was (TC-MU6-10). It sits between two
+   marker comments so `wmj verify` can set exactly that block aside (a later checkout re-runs from a later commit);
 4. for each world, the comparison table, then each model's charts. Every chart carries its caption
    underneath as text. A model's error bars are graded one step ahead (owner decision D22), so its
    calibration chart and its miss charts are the same for both of a world's tasks; a fixed sentence
@@ -48,6 +51,14 @@ METHODS_NOTE = (
     "guarantee holds on the same CPU family and the same library build; a different processor may round "
     "differently."
 )
+# The code record (ADR-003 "Freeze integrity" 1, TC-MU6-10; P6-C02d): one block between these two markers, so
+# `wmj verify` can set it aside exactly (reporting §3). Nothing else on the page names the code commit.
+CODE_RECORD_BEGIN = "<!-- wmj:code-record:begin -->"
+CODE_RECORD_END = "<!-- wmj:code-record:end -->"
+CODE_RECORD_HEADING = "The code that ran"
+CODE_COMMIT_NOTE = ("This run was made from commit {commit}. Files under src/, pyproject.toml and requirements.lock "
+                    "that differ from the freeze commit (a logged fix after the freeze is allowed, and listed here):")
+NOTHING_CHANGED = ("None: no file under src/, pyproject.toml or requirements.lock differs from the freeze commit.")
 # Reporting ADR-R2 (design-review-011): the step-1 charts are identical across a world's two tasks, "and the
 # page says so beside them". The spec gives the rule, not the words; these are the build's (P6-C02c).
 STEP_ONE_NOTE = (
@@ -110,6 +121,25 @@ ACTION_FLAGGED = ("Flagged (MU-3): this model's guess and error bar did not chan
                   "{n} probe pairs, at the three tested action levels, so it shows no use of the action it is given.")
 
 
+@dataclass(frozen=True)
+class CodeRecord:
+    """The commit that ran and the sorted paths changed since the freeze (the manifest's two fields)."""
+
+    commit: str
+    changed: tuple[str, ...]
+
+
+def _code_record(code: object) -> list[str]:
+    if type(code) is not CodeRecord or type(code.commit) is not str or not code.commit.strip() \
+            or type(code.changed) is not tuple or not all(type(p) is str for p in code.changed):
+        raise PageError("the page needs the code record: the commit that ran and the paths changed since the freeze "
+                        "(TC-MU6-10)")
+    listed = ("<ul>" + "".join(f"<li><code>{escape(path)}</code></li>" for path in code.changed) + "</ul>"
+              if code.changed else f"<p>{escape(NOTHING_CHANGED)}</p>")
+    return [CODE_RECORD_BEGIN, '<section class="code-record">', f"<h2>{escape(CODE_RECORD_HEADING)}</h2>",
+            f"<p>{escape(CODE_COMMIT_NOTE.format(commit=code.commit))}</p>", listed, "</section>", CODE_RECORD_END]
+
+
 def action_sentence(action_blind: bool, n_probes: int, n_responding: int, *, is_fixture: bool, is_baseline: bool) -> str:
     """The one sentence the page prints about a model's action-response check."""
     if not action_blind:
@@ -153,8 +183,11 @@ def _model(section: ModelSection) -> list[str]:
     return parts
 
 
-def render_page(limitations: tuple[str, ...], not_tested: tuple[str, ...], worlds: tuple[WorldSection, ...]) -> str:
+def render_page(
+    code: CodeRecord, limitations: tuple[str, ...], not_tested: tuple[str, ...], worlds: tuple[WorldSection, ...]
+) -> str:
     """The whole page as text. The model card's lists come from the verdicts, verbatim and in order."""
+    record = _code_record(code)
     if not limitations or not not_tested:
         raise PageError("the model card needs the verdict's limitations and not-tested list (ADR-R5, JU-10)")
     if not worlds:
@@ -174,6 +207,7 @@ def render_page(limitations: tuple[str, ...], not_tested: tuple[str, ...], world
         "</section>",
         f"<h2>{escape(METHODS_HEADING)}</h2>",
         f"<p>{escape(METHODS_NOTE)}</p>",
+        *record,
     ]
     for world in worlds:
         parts.append(f"<h2>World: {escape(world.world)}</h2>")
