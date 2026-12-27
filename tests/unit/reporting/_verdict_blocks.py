@@ -56,6 +56,9 @@ def action_response(blind=False):
     return {"action_blind": False, "n_probes": 48, "n_responding": 48, "largest_change": 0.031, "tolerance": 1e-9}
 
 
+# the code record and the overrides checked (P6-C02d): what `wmj run` hands the writer besides the fingerprint
+PROVENANCE = {"code_commit": "1" * 40, "changed_since_freeze": ["src/wmj/a.py"],
+              "environment_overrides_refused": ["NPY_*", "OPENBLAS_* (except OPENBLAS_NUM_THREADS=1)"]}
 FINGERPRINT = {"python": "3.11.0", "numpy": "2.0.0", "blas": "openblas 0.3", "platform": "linux-x86_64",
                "cpu_features": ["AVX2"], "openblas_coretype_override": ""}
 

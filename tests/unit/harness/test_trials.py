@@ -73,7 +73,9 @@ def test_a_stand_in_run_produces_envelopes_the_writer_accepts_and_writes(recorde
     # the stand-in exercise every kind of section the page has.
     some = [e for e in result.envelopes
             if e["verdict"]["world"] == "lv" and e["model_name"] in ("linear", "persistence", "fx-brittle", "standin")]
-    writer.write_run(some, result.baseline_names, tmp_path / "out", 0.05, {"machine": "test"})
+    writer.write_run(some, result.baseline_names, tmp_path / "out", 0.05, {"machine": "test"},
+                     provenance={"code_commit": "0" * 40, "changed_since_freeze": [],
+                                 "environment_overrides_refused": ["NPY_*"]})
     page = (tmp_path / "out" / "results.html").read_text(encoding="utf-8")
     assert "FIXTURE: fx-brittle" in page and "World: lv" in page
 
@@ -178,6 +180,9 @@ def test_a_model_is_shown_the_warm_up_step_then_gets_the_true_start_then_its_own
         assert np.array_equal(model.seen_actions[step + 1], kicks[:, step])  # the trial's own kick for that step
         assert np.array_equal(spread[:, step], model.stated[step + 1])  # the error bar it stated for that step
     assert len(model.seen) == 1 + 7  # one warm-up, then exactly once per truth step (WD-3, dt-alignment)
+    # the labels the recipe's "Measurement definitions" compare with are the behaviour pinned just above (P6-C02d):
+    # change the behaviour and this test, the label and the recipe line must all change together
+    assert (trials.WARM_START, trials.ROLLOUT_RULE) == ("one-quiet-true-step", "own-guesses")
 
 
 def test_one_trial_at_a_time_a_model_gets_each_trials_own_kicks():
@@ -576,6 +581,7 @@ def test_each_regions_climatology_table_and_bins_come_from_that_region_in_raw_un
         moved += int(np.sum(expected[:, 1:] != expected[:, :-1]))
     assert moved > 0  # some trial changes bin along the way, so "every step" is actually exercised
     assert len({str(shared.tables[r]["bins"]) for r in shared.region_names}) == len(shared.region_names)
+    assert trials.CLIMATOLOGY_TABLES == "one-per-region"  # the recipe's label for what this test pins (P6-C02d)
 
 
 @pytest.mark.parametrize("world", WORLDS)
@@ -790,3 +796,44 @@ def test_a_model_is_reset_before_its_rollout_on_both_paths(stateless):
     model.reset = lambda: resets.append(len(model.seen))
     trials.roll_out(model, warmups, starts, kicks)
     assert resets[0] == 0  # before the warm-up, so nothing remembered from a previous region or world leaks in
+
+
+class _Stop(Exception):
+    pass
+
+
+def test_every_model_is_built_before_any_rollout_and_the_roster_check_sees_every_models_flags(monkeypatch):
+    """ADR-004 (P6-C02d): every model of a world is built, then the roster check, then the baselines' pre-pass."""
+    events, seen = [], []
+
+    def counted(name, factory):
+        return lambda ctx, seeds, training: events.append(("build", name)) or factory(ctx, seeds, training)
+
+    roster = {name: counted(name, factory) for name, factory in standin_roster().items()}
+    monkeypatch.setattr(trials, "roll_out", lambda *a, **k: events.append(("roll",)) or pytest.fail("rolled out"))
+
+    def check(flags):
+        seen.append(flags)
+        events.append(("check",))
+        raise _Stop
+
+    with pytest.raises(_Stop):
+        trials.run_trials(small_config(), dict(META), models=roster, admit_roster=check)
+    assert events == [("build", name) for name in sorted(roster)] + [("check",)]
+    assert seen[0]["standin"] == {"stateless": True, "is_baseline": False, "is_fixture": False}
+    assert seen[0]["fx-brittle"]["is_fixture"] and seen[0]["linear"]["is_baseline"] and set(seen[0]) == set(roster)
+
+
+def test_the_roster_check_runs_for_every_world_and_must_be_a_function():
+    calls = []
+
+    def check(flags):
+        calls.append(1)
+        if len(calls) == 2:  # the second world's check: stop there, the first world ran in full
+            raise _Stop
+
+    with pytest.raises(_Stop):
+        trials.run_trials(small_config(), dict(META), models=standin_roster(), admit_roster=check)
+    assert calls == [1, 1]
+    with pytest.raises(trials.TrialsError, match="admit_roster"):
+        trials.run_trials(small_config(), dict(META), models=standin_roster(), admit_roster=True)

@@ -13,10 +13,13 @@ freeze (backlog A42). The tests check that:
 from __future__ import annotations
 
 import json
+import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -33,34 +36,103 @@ from wmj.harness.serialize import canonical_serialize
 
 SEED = 424242  # not the project's usual seed, so a run that ignored the recipe's line would be caught
 REAL_SEED = 20260825
-RECIPE = (
+ROOT = Path(__file__).resolve().parents[3]
+TERM = "zorbaquix"  # an invented private term (NF-4 tests never use a real one)
+REFERENCE_FIELDS = ("platform", "cpu_features", "python", "numpy", "blas")
+
+
+def real_definitions_section() -> str:
+    """The real recipe's "Measurement definitions" section, word for word (P6-C02d)."""
+    text = (ROOT / "prereg" / "recipe.md").read_text(encoding="utf-8")
+    start = text.index("\n## Measurement definitions\n") + 1
+    return text[start:text.index("\n## ", start) + 1]
+
+
+def this_machine() -> str:
+    """This machine's five reference fields, written as the recipe writes `reference_environment`."""
+    from wmj.harness.fingerprint import runtime_fingerprint
+
+    fingerprint = runtime_fingerprint()
+    return json.dumps({field: fingerprint[field] for field in REFERENCE_FIELDS}, sort_keys=True)
+
+
+def definitions(**values) -> str:
+    """The real section with some values replaced (each key must be in it exactly once)."""
+    section = real_definitions_section()
+    for key, value in values.items():
+        section, count = re.subn(rf"^{re.escape(key)}:.*$", f"{key}: {value}", section, flags=re.MULTILINE)
+        assert count == 1, key
+    return section
+
+
+# the run sizes the command tests use (SMALL, below), written into the recipe as the code will use them
+SMALL_DEFINITIONS = {
+    "trials_per_region": _standin.N_SMALL, "rollout_horizon": _standin.H_SMALL, "training_horizon": 60,
+    "divergence_starts": 4, "climatology_starts": 4, "climatology_steps_per_start": 400, "climatology_bins": 4,
+    "climatology_min_samples_per_bin": 20, "action_response_probe_states": 4, "unrigged_models": "standin",
+}
+TRAINING_LINES = "".join(  # the real recipe's training constants, which the run compares with the code
+    re.search(rf"^{key}: .*\n", (ROOT / "prereg" / "recipe.md").read_text(encoding="utf-8"), re.MULTILINE).group(0)
+    for key in ("epochs", "batch_size", "beta_nll", "lr_initial", "lr_final", "ensemble_members",
+                "sufficiency_tolerance", "sufficiency_seeds")
+)
+RECIPE_HEAD = (
     "# a small recipe for the command tests\n"
     "training_trajectories: 40\nsubsample_pairs: 400\nkick_pairs: 1\nheldout_pairs: 50\ngradcheck_pairs: 4\n"
     "heldout_kick_pairs: 1\nmatching_margin: 0.05\n"
-    f"run_seed: {SEED}\n" + KICK_KEYS + "models: standin\n"
+    f"run_seed: {SEED}\n" + KICK_KEYS + "models: standin\n" + TRAINING_LINES + "\n"
 )
+
+
+def recipe_with(**values) -> str:
+    """The command tests' recipe, its measurement definitions changed as given."""
+    return RECIPE_HEAD + definitions(**{**SMALL_DEFINITIONS, "reference_environment": this_machine(), **values})
+
+
+RECIPE = recipe_with()
 PREDICTION = "We predict the standin model is judged.\n"
 SMALL = {"n_trials": _standin.N_SMALL, "horizon": _standin.H_SMALL, "training_horizon": 60, "divergence_starts": 4,
          "climatology_starts": 4, "climatology_steps": 400, "climatology_bins": 4, "climatology_min_samples": 20,
          "probe_states": 4}
+# the files a frozen test repository holds besides prereg/: code under the lock, and the real .gitignore
+CODE_FILES = {
+    "src/wmj/placeholder.py": '"""A stand-in source file under the code lock."""\n',
+    "pyproject.toml": "[project]\nname = \"stand-in\"\n",
+    "requirements.lock": "numpy==0.0.0\n",
+}
 
 
-def _frozen_repo(tmp_path, *, recipe=RECIPE, prediction=PREDICTION, freeze_at=1_100_000):
+def _frozen_repo(tmp_path, *, recipe=RECIPE, prediction=PREDICTION, freeze_at=1_100_000, thresholds=None,
+                 files=None, witness=True):
     repo = tmp_path / "repo"
     _init_repo(repo)
+    for name, text in {**CODE_FILES, ".gitignore": (ROOT / ".gitignore").read_text(encoding="utf-8"),
+                       **(files or {})}.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text, encoding="utf-8")
     _commit_prereg(repo, recipe=recipe, prediction=prediction,
-                   thresholds=json.dumps(small_thresholds(), sort_keys=True), at=1_000_000)
+                   thresholds=json.dumps(small_thresholds(), sort_keys=True) if thresholds is None else thresholds,
+                   at=1_000_000)
     sha = _freeze(repo, at=freeze_at)
+    if witness:
+        push_to_origin(repo)
     _switch_on_hooks(repo)  # after the commits: the hooks would refuse them, with no term configured
     return repo, sha
 
 
+def push_to_origin(repo, ref="HEAD"):
+    """Publish `ref` to a throwaway bare `origin` beside the repository (the freeze witnessed, TC-MU6-12)."""
+    origin = repo.parent / "origin.git"
+    if not origin.exists():
+        subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+        subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", str(origin)], check=True)
+    subprocess.run(["git", "-C", str(repo), "push", "-q", "origin", f"{ref}:refs/heads/main"], check=True,
+                   capture_output=True)
+
+
 def _switch_on_hooks(repo):
     """The one-time setup the startup gates check (NF-4): the hooks present and `core.hooksPath` set."""
-    from pathlib import Path
-
-    root = Path(__file__).resolve().parents[3]
-    shutil.copytree(root / ".githooks", repo / ".githooks")
+    shutil.copytree(ROOT / ".githooks", repo / ".githooks")
     subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", ".githooks"], check=True)
 
 
@@ -83,7 +155,7 @@ def _patch_stand_in(patch, built):
     """The stand-in roster at small sizes, through the production code path: discovery and sizes patched."""
     from wmj.harness import confidentiality
 
-    patch.delenv(confidentiality.TERMS_ENV, raising=False)  # the scan's terms: none, whatever this machine has
+    patch.setenv(confidentiality.TERMS_ENV, TERM)  # one invented term, whatever this machine has (TC-NF4-05)
     roster = _stand_in_roster(built)
     patch.setattr(trials, "roster", lambda: dict(roster))
     real_config = run.RunConfig
@@ -95,6 +167,9 @@ def stand_in(monkeypatch):
     built = []
     _patch_stand_in(monkeypatch, built)
     return built
+
+
+CHANGED_AFTER_FREEZE = "src/wmj/placeholder.py"
 
 
 def _files(folder):
@@ -110,6 +185,11 @@ def one_run(tmp_path_factory):
     with pytest.MonkeyPatch.context() as patch:
         _patch_stand_in(patch, [])
         repo, sha = _frozen_repo(tmp_path_factory.mktemp("one-run"))
+        # an ordinary commit after the freeze, changing one file under the code lock (TC-MU6-10 (d))
+        (repo / CHANGED_AFTER_FREEZE).write_text('"""Changed after the freeze: a logged crash fix."""\n')
+        subprocess.run(["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", "commit", "-q", "-am",
+                        "a fix after the freeze"], check=True, env={**os.environ, "GIT_COMMITTER_DATE": "@1200000 +0000",
+                                                                    "GIT_AUTHOR_DATE": "@1200000 +0000"})
         patch.chdir(repo)
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
@@ -141,6 +221,31 @@ def test_wmj_run_in_a_frozen_repo_writes_out_with_the_freeze_commit_and_the_prer
     assert verdicts == sorted(f"{w}-{n}.json" for w in trials.WORLDS for n in COMMAND_ROSTER)
     page = (repo / "out" / "results.html").read_text(encoding="utf-8")
     assert "FIXTURE: fx-brittle" in page
+
+
+def test_tc_mu6_10_d_a_commit_after_the_freeze_runs_and_the_manifest_and_page_name_the_changed_file(one_run):
+    """TC-MU6-10 (d): a clean tree whose one src/ file changed in an ordinary commit after the freeze runs; the
+    manifest records the commit that ran and the changed path, and the results page lists the same path."""
+    repo = one_run["repo"]
+    head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True,
+                          check=True).stdout.strip()
+    manifest = json.loads((repo / "out" / "run-manifest.json").read_text(encoding="utf-8"))
+    assert manifest["code_commit"] == head != one_run["sha"]
+    assert manifest["changed_since_freeze"] == [CHANGED_AFTER_FREEZE]
+    page = (repo / "out" / "results.html").read_text(encoding="utf-8")
+    block = page[page.index("<!-- wmj:code-record:begin -->"):page.index("<!-- wmj:code-record:end -->")]
+    assert head in block and f"<li><code>{CHANGED_AFTER_FREEZE}</code></li>" in block
+    assert page.count("<!-- wmj:code-record:begin -->") == 1 and page.count("<!-- wmj:code-record:end -->") == 1
+
+
+def test_tc_nf1_11_the_manifest_records_the_environment_and_the_overrides_it_refused(one_run):
+    """TC-NF1-11: the manifest keeps the runtime fingerprint (already wired, P6-C01b) and names the override
+    variables the run checked were absent (cross-cutting ADR-002 rule 1), the same on every machine."""
+    from wmj.harness.fingerprint import runtime_fingerprint
+
+    manifest = json.loads((one_run["repo"] / "out" / "run-manifest.json").read_text(encoding="utf-8"))
+    assert manifest["runtime_fingerprint"] == runtime_fingerprint()
+    assert manifest["environment_overrides_refused"] == ["NPY_*", "OPENBLAS_* (except OPENBLAS_NUM_THREADS=1)"]
 
 
 def test_wmj_verify_finds_a_fresh_run_identical_to_the_published_copy_and_writes_nothing(one_run):
@@ -191,7 +296,7 @@ def test_an_edit_to_the_frozen_recipe_is_refused_before_any_model_is_built(tmp_p
 
 
 def test_an_unrigged_model_without_a_preregistration_entry_is_refused_before_it_is_run(tmp_path, monkeypatch, stand_in, capsys):
-    repo, _sha = _frozen_repo(tmp_path, recipe=RECIPE.replace("models: standin\n", ""))
+    repo, _sha = _frozen_repo(tmp_path, recipe=RECIPE.replace("\nmodels: standin\n", "\n"))
     rolled = []
     real = trials.roll_out
     monkeypatch.setattr(trials, "roll_out", lambda model, *a, **k: rolled.append(type(model).__name__) or real(model, *a, **k))
@@ -338,6 +443,7 @@ def test_every_preregistered_value_comes_from_the_certified_bytes_not_a_second_r
 
     from wmj.harness.prereg import Certified
 
+    _patch_stand_in(monkeypatch, [])  # the small sizes the recipe's measurement definitions pin
     repo, sha = _frozen_repo(tmp_path)
     altered_recipe = (RECIPE.replace(f"run_seed: {SEED}", "run_seed: 777")
                       .replace("matching_margin: 0.05", "matching_margin: 0.07")
@@ -348,12 +454,12 @@ def test_every_preregistered_value_comes_from_the_certified_bytes_not_a_second_r
     monkeypatch.setattr(run, "certify_prereg", lambda *a, **k: Certified(sha, MappingProxyType(files)))
     seen = {}
 
-    def capture_run(config, meta, *, admit):
+    def capture_run(config, meta, **_hooks):
         seen.update(config=config, meta=meta)
         return trials.RunResult([], frozenset())
 
     monkeypatch.setattr(trials, "run_trials", capture_run)
-    monkeypatch.setattr(run, "write_run", lambda envelopes, names, out_dir, margin, fingerprint: seen.update(margin=margin))
+    monkeypatch.setattr(run, "write_run", lambda envelopes, names, out_dir, margin, fingerprint, provenance: seen.update(margin=margin))
     run.judged_run(repo, repo / "out")
     assert seen["config"].run_seed == 777 and seen["meta"]["seed"] == 777
     assert seen["config"].recipe.training_trajectories == 41
@@ -452,7 +558,7 @@ def quick_verify(one_run, monkeypatch):
         return made[-1]
 
     monkeypatch.setattr(run.tempfile, "mkdtemp", recording_mkdtemp)
-    monkeypatch.setattr(run, "judged_run", lambda repo, out_dir, now=None, gated=False: shutil.copytree(one_run["repo"] / "out", out_dir))
+    monkeypatch.setattr(run, "judged_run", lambda repo, out_dir, now=None, gated=False, command="run": shutil.copytree(one_run["repo"] / "out", out_dir))
     return made
 
 
@@ -475,7 +581,7 @@ def test_wmj_verify_cleans_up_after_a_match_and_after_a_failed_run(published_cop
     assert cli.main(["verify"]) == 0
     assert "identical" in capsys.readouterr().out
 
-    def failing(repo, out_dir, now=None, gated=False):
+    def failing(repo, out_dir, now=None, gated=False, command="run"):
         raise run.RunCommandError("stopped part-way")
 
     monkeypatch.setattr(run, "judged_run", failing)
@@ -483,10 +589,10 @@ def test_wmj_verify_cleans_up_after_a_match_and_after_a_failed_run(published_cop
     assert len(quick_verify) == 2 and not any(Path(p).exists() for p in quick_verify)
 
 
-def test_a_fault_inside_the_run_is_reported_as_failed_not_refused(tmp_path, monkeypatch, capsys):
+def test_a_fault_inside_the_run_is_reported_as_failed_not_refused(tmp_path, monkeypatch, stand_in, capsys):
     repo, _sha = _frozen_repo(tmp_path)
 
-    def broken(config, meta, *, admit):
+    def broken(config, meta, **_hooks):
         raise trials.TrialsError("a fault inside the loop")
 
     monkeypatch.setattr(trials, "run_trials", broken)
@@ -522,11 +628,7 @@ def test_a_published_verdict_this_run_did_not_produce_alone_is_a_difference(two_
 
 
 def test_a_certified_thresholds_file_nested_too_deep_is_refused_in_words(tmp_path, monkeypatch, stand_in, capsys):
-    repo = tmp_path / "repo"
-    _init_repo(repo)
-    _commit_prereg(repo, recipe=RECIPE, prediction=PREDICTION, thresholds="[" * 3000 + "]" * 3000, at=1_000_000)
-    _freeze(repo, at=1_100_000)
-    _switch_on_hooks(repo)
+    repo, _sha = _frozen_repo(tmp_path, thresholds="[" * 3000 + "]" * 3000)
     monkeypatch.chdir(repo)
     assert cli.main(["run"]) == 1
     assert "not valid JSON" in capsys.readouterr().err and stand_in == []
@@ -567,10 +669,10 @@ def test_a_folder_the_run_cannot_write_into_is_refused_before_any_model_is_built
     assert err.startswith("wmj run: refused — cannot write beside") and stand_in == []
 
 
-def test_a_disk_fault_during_the_run_is_reported_in_words_not_a_traceback(tmp_path, monkeypatch, capsys):
+def test_a_disk_fault_during_the_run_is_reported_in_words_not_a_traceback(tmp_path, monkeypatch, stand_in, capsys):
     repo, _sha = _frozen_repo(tmp_path)
 
-    def disk_full(config, meta, *, admit):
+    def disk_full(config, meta, **_hooks):
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(trials, "run_trials", disk_full)
@@ -620,11 +722,7 @@ def test_parse_run_seed(text, message):
 
 
 def test_a_certified_thresholds_file_that_is_not_one_object_is_refused(tmp_path, monkeypatch, stand_in, capsys):
-    repo = tmp_path / "repo"
-    _init_repo(repo)
-    _commit_prereg(repo, recipe=RECIPE, prediction=PREDICTION, thresholds="[1, 2]", at=1_000_000)
-    _freeze(repo, at=1_100_000)
-    _switch_on_hooks(repo)
+    repo, _sha = _frozen_repo(tmp_path, thresholds="[1, 2]")
     monkeypatch.chdir(repo)
     assert cli.main(["run"]) == 1
     assert "must hold one JSON object" in capsys.readouterr().err and stand_in == []
@@ -639,11 +737,7 @@ def test_an_admit_that_is_not_a_function_is_refused_before_anything_is_built(mon
 def test_a_thresholds_file_missing_a_world_is_refused_not_failed(tmp_path, monkeypatch, stand_in, capsys):
     thresholds = small_thresholds()
     del thresholds["agreement_threshold"]["pendulum"]
-    repo = tmp_path / "repo"
-    _init_repo(repo)
-    _commit_prereg(repo, recipe=RECIPE, prediction=PREDICTION, thresholds=json.dumps(thresholds), at=1_000_000)
-    _freeze(repo, at=1_100_000)
-    _switch_on_hooks(repo)
+    repo, _sha = _frozen_repo(tmp_path, thresholds=json.dumps(thresholds))
     monkeypatch.chdir(repo)
     assert cli.main(["run"]) == 1
     err = capsys.readouterr().err

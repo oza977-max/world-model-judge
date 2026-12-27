@@ -239,6 +239,96 @@ climatology agreement threshold and its movement mark are derived by
 `derive_thresholds.py` and committed alongside this file as
 `prereg/thresholds.json` (JU-11).
 
+## Measurement definitions
+
+**In plain words:** these are the settings that decide *what is measured* —
+how each test run starts, how many test runs there are, how long they last,
+how strict each task is, which regions the tests start in, which two models
+are the real contestants, and which machine set-up counts. They live in the
+code, which the freeze does not lock, so they are written here as well, and
+`wmj run` compares every line below with the value the code actually uses,
+read from the code's own module. If one differs, the run stops before any
+model is built and says which line, with both values (cross-cutting ADR-003
+"Freeze integrity", TC-MU6-11). Added 2026-12-27, before the freeze.
+
+```
+warm_start: one-quiet-true-step
+rollout_rule: own-guesses
+graded_step: 1
+trials_per_region: 200
+rollout_horizon: longest-task
+training_horizon: longest-task
+climatology_tables: one-per-region
+climatology_starts: 50
+climatology_steps_per_start: 20000
+climatology_bins: 16
+climatology_min_samples_per_bin: 50
+divergence_starts: 64
+action_response_tolerance: 1e-9
+action_response_probe_states: 16
+lv_control_tolerance: 0.10
+lv_control_horizon: 700
+lv_planning_tolerance: 0.40
+lv_planning_horizon: 700
+dp_control_tolerance: 0.05
+dp_control_horizon: 5000
+dp_planning_tolerance: 0.30
+dp_planning_horizon: 5000
+region_boxes_sha256: 6038299b648463a57e379b309c91522cb373e08828c5168ee41265658ac8ec51
+unrigged_models: direct, ensemble
+reference_environment: {"blas": "openblas64 0.3.23.dev", "cpu_features": ["AVX", "AVX2", "AVX512BITALG", "AVX512BW", "AVX512CD", "AVX512DQ", "AVX512F", "AVX512FP16", "AVX512IFMA", "AVX512VBMI", "AVX512VBMI2", "AVX512VL", "AVX512VNNI", "AVX512VPOPCNTDQ", "AVX512_CLX", "AVX512_CNL", "AVX512_ICL", "AVX512_SKX", "AVX512_SPR", "F16C", "FMA3", "MMX", "POPCNT", "SSE", "SSE2", "SSE3", "SSE41", "SSE42", "SSSE3"], "numpy": "1.26.4", "platform": "linux-x86_64", "python": "3.11.18"}
+```
+
+- `warm_start: one-quiet-true-step` — each test run's drawn point is stepped
+  once by the true world with no kick, every model is shown that step
+  (unscored), and grading starts from the true state after it (models ADR-M1,
+  ratified at design review Round 11).
+- `rollout_rule: own-guesses` — a model is given the true start once; every
+  later step is predicted from its own previous guess, with the trial's true
+  kick (cross-cutting ADR-004).
+- `graded_step: 1` — a stated error bar is graded one step ahead only (owner
+  decision D22); the error curve and trust horizons use the whole run.
+- `trials_per_region: 200` — test runs per region, the same for every model
+  (judge ADR-J4; the thresholds' bands are derived for this number).
+- `rollout_horizon`, `training_horizon: longest-task` — test runs and training
+  trajectories last as long as the world's longest task (700 steps for
+  predator–prey, 5,000 for the pendulum).
+- `climatology_tables: one-per-region` and the four `climatology_` numbers —
+  the long-run tables behind the climatology check: one table per region,
+  built from 50 starts × 20,000 steps, split into 16 bins of at least 50
+  samples each (backlog A36, A39 item 15; D21's mark was measured on these).
+- `divergence_starts: 64` — kicked starts per region for the world's own
+  divergence reference (worlds ADR-W3).
+- `action_response_tolerance: 1e-9`, `action_response_probe_states: 16` — the
+  lever check (MU-3): a model "responds" if its guess or error bar moves by
+  more than a billionth of the world's scale, over 16 probe states with three
+  action pairs each (backlog A26).
+- `lv_…` and `dp_…` `_tolerance` / `_horizon` — each task's tolerance (in the
+  world's own scale) and horizon in steps (worlds §4).
+- `region_boxes_sha256` — a fingerprint of every region the tests start in:
+  the SHA-256 of the canonical serialisation (`wmj.harness.serialize`) of each
+  world's training box, trained action interval and out-of-training regions
+  (name, axis, state box, action box). Change one number of one box and the
+  fingerprint changes.
+- `unrigged_models: direct, ensemble` — the two real contestants. The run also
+  refuses if the models it finds (the roster) do not hold exactly these two
+  as unrigged models — one dropped or one added.
+- `reference_environment` — the machine set-up of the published run (the five
+  fields of the runtime fingerprint, `harness/fingerprint.py`, as this machine
+  reported them on 2026-12-27). It is compared with the machine the run is on,
+  not with a code constant: `wmj run` refuses to start on any other set-up,
+  naming each differing field, so the first run to finish is on this set-up
+  and is the published one (cross-cutting ADR-002 rule 1). `wmj verify` runs
+  anywhere and reports the differences. **To re-confirm on the day of the
+  freeze**, in the same session as the judged run: a cloud session can land on
+  a different processor.
+- **The training constants** are the keys already in "Machine-readable pinned
+  counts" above — `epochs`, `batch_size`, `beta_nll`, `lr_initial`,
+  `lr_final`, `ensemble_members`, `sufficiency_tolerance` and
+  `sufficiency_seeds` — not repeated here. From this revision `wmj run`
+  compares them with the code too (backlog A45 item 3), where before only the
+  unit tests did.
+
 ## Revision log
 
 Every change to this file before the freeze is listed here, dated, with its
@@ -341,3 +431,18 @@ reason. Earlier versions stay readable in git history.
   about 1×. Predator–prey (4.0, 2.5) → (0.0901, 0.0491);
   pendulum (π, π, 2π, 2π) → (0.00526, 0.00752, 0.0884, 0.0339). Unchanged: the
   bands, `agreement_threshold`, and every recipe key.
+- **2026-12-27 — one open revision, before the freeze and before any model was
+  judged** (design review Round 11; `build/spec-corrections-backlog.md` A49 items 5
+  and 7; build chunk P6-C02d). Added the section "Measurement definitions": the
+  settings that decide what is measured but live in code (the warm start, the
+  rollout rule, the graded step, the trial count, the run and training lengths,
+  the climatology tables, the divergence starts, the lever check, every task's
+  tolerance and horizon, a fingerprint of the region boxes), the two unrigged
+  models by name, and the reference machine set-up. `wmj run` now refuses when any
+  of them, or any training constant above, differs from the code. Why: Round 11
+  showed that an uncommitted edit to a task tolerance passed the freeze check,
+  because the freeze locked only the files in `prereg/`. Every value written is
+  the one the code already used; nothing about the measurement changed.
+  Unchanged: every key above. **In plain words:** the numbers that decide what is
+  measured are now written down here too, and the run stops if the code ever
+  disagrees with them.

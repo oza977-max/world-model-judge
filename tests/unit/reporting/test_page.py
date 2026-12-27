@@ -13,6 +13,7 @@ from wmj.reporting import page, style
 
 CARD = ("first limit", "second <limit> & more")
 NEVER = ("never this",)
+CODE = page.CodeRecord("2" * 40, ("src/wmj/a.py",))
 
 
 def _section(name="direct", is_fixture=False, tasks=("lv-control", "lv-planning")):
@@ -27,36 +28,36 @@ def _world(*models):
 
 
 def test_every_text_is_escaped_so_a_name_never_becomes_markup():
-    html = page.render_page(CARD, NEVER, (_world(_section(name='<script>alert("x")</script>')),))
+    html = page.render_page(CODE, CARD, NEVER, (_world(_section(name='<script>alert("x")</script>')),))
     assert "<script" not in html and "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;" in html
     assert "second &lt;limit&gt; &amp; more" in html
 
 
 def test_the_page_is_static_and_links_only_its_own_images():
-    html = page.render_page(CARD, NEVER, (_world(),))
+    html = page.render_page(CODE, CARD, NEVER, (_world(),))
     assert "<script" not in html and "http://" not in html and "https://" not in html
     sources = [part.split('"')[0] for part in html.split('src="')[1:]]
     assert sources and all(s.startswith("charts/") and s.endswith(".png") for s in sources)
 
 
 def test_the_model_card_and_methods_note_come_before_any_chart():
-    html = page.render_page(CARD, NEVER, (_world(),))
+    html = page.render_page(CODE, CARD, NEVER, (_world(),))
     first_chart = html.index("<img")
     assert html.index(page.CARD_HEADING) < html.index(page.NEVER_TESTED_HEADING) < html.index(page.METHODS_HEADING) < first_chart
     assert html.index(page.escape(page.METHODS_NOTE)) < first_chart
 
 
 def test_a_tasks_exception_charts_sit_side_by_side_in_one_row():
-    html = page.render_page(CARD, NEVER, (_world(),))
+    html = page.render_page(CODE, CARD, NEVER, (_world(),))
     rows = html.split('<div class="row">')[1:]
     assert len(rows) == 2  # one row per task
     assert all(row.split("</div>")[0].count("<figure>") == 4 for row in rows)  # its regions and steps together
 
 
 def test_a_fixture_section_is_labelled_in_words():
-    html = page.render_page(CARD, NEVER, (_world(_section(), _section(name="fx-brittle", is_fixture=True)),))
+    html = page.render_page(CODE, CARD, NEVER, (_world(_section(), _section(name="fx-brittle", is_fixture=True)),))
     assert "FIXTURE: fx-brittle" in html and page.escape(style.FIXTURE_LABEL) in html
-    plain = page.render_page(CARD, NEVER, (_world(),))
+    plain = page.render_page(CODE, CARD, NEVER, (_world(),))
     assert page.escape(style.FIXTURE_LABEL) not in plain
 
 
@@ -67,7 +68,7 @@ def test_a_fixture_section_is_labelled_in_words():
 def test_a_page_without_its_model_card_or_results_is_refused(args):
     limitations, never, worlds = args
     with pytest.raises(page.PageError):
-        page.render_page(limitations, never, (_world(),) if worlds is None else worlds)
+        page.render_page(CODE, limitations, never, (_world(),) if worlds is None else worlds)
 
 
 def test_only_text_goes_on_the_page():
@@ -78,7 +79,7 @@ def test_only_text_goes_on_the_page():
 def test_attribute_values_are_escaped_too():
     shown = page.Shown("charts/x.png", 'say "hi" & <b>it\'s</b>')
     model = page.ModelSection("direct", False, shown, shown, (), "an action sentence")
-    html = page.render_page(CARD, NEVER, (page.WorldSection("lv", shown, (model,)),))
+    html = page.render_page(CODE, CARD, NEVER, (page.WorldSection("lv", shown, (model,)),))
     assert 'alt="say &quot;hi&quot; &amp; &lt;b&gt;it&#x27;s&lt;/b&gt;"' in html and 'alt="say "' not in html
 
 
@@ -91,7 +92,7 @@ def test_chart_rows_are_an_equal_column_grid_at_most_two_wide_so_no_chart_is_str
 
 
 def test_the_comparison_table_scrolls_in_its_own_box_rather_than_shrinking_on_a_narrow_screen():
-    html = page.render_page(CARD, NEVER, (_world(),))
+    html = page.render_page(CODE, CARD, NEVER, (_world(),))
     assert '<div class="scroll"><img src="charts/lv-comparison.png"' in html
     assert html.count('<div class="scroll">') == 1  # only the table: the other charts shrink with the page
     assert ".scroll { overflow-x: auto; }" in page.STYLE
@@ -131,9 +132,30 @@ def test_beside_each_models_step_one_charts_the_page_says_the_two_tasks_charts_a
         "states a range for. The step is the same for both tasks and no task tolerance enters these numbers, so "
         "a model's charts for the two tasks are identical; both are drawn, each under its task's name."
     )
-    html = page.render_page(CARD, NEVER, (_world(_section(), _section(name="ensemble")),))
+    html = page.render_page(CODE, CARD, NEVER, (_world(_section(), _section(name="ensemble")),))
     note = page.escape(page.STEP_ONE_NOTE)
     assert html.count(note) == 2  # once per model section
     for section in [s for s in html.split("<h3>")[1:] if not s.startswith(page.NEVER_TESTED_HEADING)]:  # the model sections
         figures = section.split("<figure>")
         assert note in figures[2] and section.index(note) < section.index("<h4>")  # after the calibration chart, before the miss rows
+
+
+def test_tc_mu6_10_the_code_record_is_one_marked_block_naming_the_commit_and_each_changed_path():
+    html = page.render_page(page.CodeRecord("3" * 40, ("pyproject.toml", "src/wmj/<b>.py")), CARD, NEVER, (_world(),))
+    begin, end = page.CODE_RECORD_BEGIN, page.CODE_RECORD_END
+    assert html.count(begin) == html.count(end) == 1 and html.index(begin) < html.index(end) < html.index("<img")
+    block = html[html.index(begin):html.index(end) + len(end)]
+    assert "3" * 40 in block and "<li><code>pyproject.toml</code></li>" in block
+    assert "<li><code>src/wmj/&lt;b&gt;.py</code></li>" in block  # a path is text, never markup
+
+
+def test_tc_mu6_10_with_no_change_since_the_freeze_the_page_says_so():
+    html = page.render_page(page.CodeRecord("4" * 40, ()), CARD, NEVER, (_world(),))
+    block = html[html.index(page.CODE_RECORD_BEGIN):html.index(page.CODE_RECORD_END)]
+    assert page.escape(page.NOTHING_CHANGED) in block and "<li>" not in block
+
+
+@pytest.mark.parametrize("code", [None, ("4" * 40, ()), page.CodeRecord("", ()), page.CodeRecord("4" * 40, ["a"])])
+def test_the_code_record_is_required(code):
+    with pytest.raises(page.PageError):
+        page.render_page(code, CARD, NEVER, (_world(),))

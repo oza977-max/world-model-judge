@@ -19,6 +19,7 @@ import pytest
 from tests.unit.reporting._verdict_blocks import (
     FINGERPRINT,
     META,
+    PROVENANCE,
     run_envelopes,
     set_crps,
     set_horizon,
@@ -42,7 +43,7 @@ def plain_run(tmp_path_factory):
 def _write(tmp_path, envelopes=None):
     from wmj.reporting.writer import write_run
 
-    return write_run(envelopes if envelopes is not None else run_envelopes(), BASELINES, tmp_path / "out", MARGIN, FINGERPRINT)
+    return write_run(envelopes if envelopes is not None else run_envelopes(), BASELINES, tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE)
 
 
 def test_tc_rp6_01_each_verdict_is_a_schema_valid_file_beside_its_charts(plain_run):
@@ -64,7 +65,31 @@ def test_the_manifest_is_the_runs_four_meta_fields_plus_package_versions(plain_r
 
     manifest = json.loads((plain_run / "run-manifest.json").read_text(encoding="utf-8"))
     assert manifest == {**META, "package_versions": {"numpy": version("numpy"), "matplotlib": version("matplotlib")},
-                        "runtime_fingerprint": FINGERPRINT}  # owner decision 2026-10-26: the fingerprint lives here
+                        "runtime_fingerprint": FINGERPRINT,  # owner decision 2026-10-26: the fingerprint lives here
+                        **PROVENANCE}  # P6-C02d: the code that ran, what changed since the freeze, the overrides checked
+
+
+def test_the_results_page_prints_the_code_record_in_one_marked_block(plain_run):
+    page = (plain_run / "results.html").read_text(encoding="utf-8")
+    begin, end = "<!-- wmj:code-record:begin -->", "<!-- wmj:code-record:end -->"
+    assert page.count(begin) == page.count(end) == 1
+    block = page[page.index(begin):page.index(end)]
+    assert PROVENANCE["code_commit"] in block and "<li><code>src/wmj/a.py</code></li>" in block
+    assert PROVENANCE["code_commit"] not in page.replace(block, "")  # printed only inside the block
+
+
+@pytest.mark.parametrize("change", [
+    {"code_commit": "abc"}, {"code_commit": 7}, {"changed_since_freeze": ["b.py", "a.py"]},
+    {"changed_since_freeze": ["a.py", "a.py"]}, {"changed_since_freeze": "src/a.py"}, {"changed_since_freeze": [3]},
+    {"environment_overrides_refused": []}, {"extra": 1}, None,
+])
+def test_the_provenance_record_is_required_and_checked(tmp_path, change):
+    from wmj.reporting.writer import write_run
+
+    provenance = None if change is None else {**PROVENANCE, **change}
+    with pytest.raises(VerdictSchemaError):
+        write_run(run_envelopes(), BASELINES, tmp_path / "out", MARGIN, FINGERPRINT, provenance=provenance)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_tc_rp_card_01_the_model_card_is_near_the_top_of_the_page_verbatim(plain_run):
@@ -176,7 +201,7 @@ def test_the_run_needs_envelopes_and_a_set_of_baseline_names(tmp_path):
 
     for envelopes, baselines in (([], BASELINES), (run_envelopes(), ["persistence", "linear"])):
         with pytest.raises(VerdictSchemaError):
-            write_run(envelopes, baselines, tmp_path / "out", MARGIN, FINGERPRINT)
+            write_run(envelopes, baselines, tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -214,7 +239,7 @@ def test_two_worlds_into_an_empty_folder_each_get_their_files_and_page_section(t
                  for i, (n, s, w) in enumerate((("persistence", 2, "lv"), ("linear", 3, "lv"),
                                                 ("persistence", 2, "pendulum"), ("linear", 3, "pendulum")))]
     (tmp_path / "out").mkdir()
-    paths = write_run(envelopes, BASELINES, tmp_path / "out", MARGIN, FINGERPRINT)
+    paths = write_run(envelopes, BASELINES, tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE)
     names = sorted(p.name for p in paths.verdicts)
     assert names == ["lv-linear.json", "lv-persistence.json", "pendulum-linear.json", "pendulum-persistence.json"]
     html = paths.page.read_text(encoding="utf-8")
@@ -269,7 +294,7 @@ def test_a_symlinked_or_parentless_output_folder_is_refused(tmp_path):
     with pytest.raises(OutputFolderError, match="plain folder"):
         _write(tmp_path)
     with pytest.raises(OutputFolderError, match="parent"):
-        write_run(run_envelopes(), BASELINES, tmp_path / "missing" / "deeper" / "out", MARGIN, FINGERPRINT)
+        write_run(run_envelopes(), BASELINES, tmp_path / "missing" / "deeper" / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["out", "real"] and not any((tmp_path / "real").iterdir())
 
 
@@ -278,7 +303,7 @@ def test_the_matching_margin_is_checked_before_anything_is_written(tmp_path, mar
     from wmj.reporting.writer import write_run
 
     with pytest.raises(VerdictSchemaError, match="matching margin"):
-        write_run(run_envelopes(), BASELINES, tmp_path / "out", margin, FINGERPRINT)
+        write_run(run_envelopes(), BASELINES, tmp_path / "out", margin, FINGERPRINT, provenance=PROVENANCE)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -320,7 +345,7 @@ def test_a_nameless_output_folder_is_refused(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     for name in (".", "sub/.."):
         with pytest.raises(OutputFolderError, match="must name a folder"):
-            write_run(run_envelopes(), BASELINES, name, MARGIN, FINGERPRINT)
+            write_run(run_envelopes(), BASELINES, name, MARGIN, FINGERPRINT, provenance=PROVENANCE)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -390,7 +415,7 @@ def test_the_runtime_fingerprint_is_required_and_plain(tmp_path, fingerprint):
     from wmj.reporting.writer import write_run
 
     with pytest.raises(VerdictSchemaError):
-        write_run(run_envelopes(), BASELINES, tmp_path / "out", MARGIN, fingerprint)
+        write_run(run_envelopes(), BASELINES, tmp_path / "out", MARGIN, fingerprint, provenance=PROVENANCE)
     assert list(tmp_path.iterdir()) == []
 
 
