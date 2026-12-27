@@ -105,9 +105,9 @@ recipe. `wmj verify` refuses too, until a real run has been published in `publis
 Once the freeze exists, `wmj run` still refuses, before any model is built and naming what failed, unless:
 
 - the owner's private confidentiality terms are loaded (a scan with nothing to look for would always say clean);
+- nothing under `src/`, `pyproject.toml` or `requirements.lock` is uncommitted or untracked (the code lock);
 - the code Python loaded is this checkout's: the `wmj` package from its own `src/wmj/`, and no module from
   anywhere else inside the checkout (a stray `numpy.py` at its top, say), the Python installation aside;
-- nothing under `src/`, `pyproject.toml` or `requirements.lock` is uncommitted or untracked (the code lock);
 - the freeze commit has been pushed, so it is public before the run (nothing is fetched to check this);
 - this machine is the recipe's `reference_environment` in all five fields of its description;
 - every setting in the recipe's "Measurement definitions" section, and every training constant, equals the value

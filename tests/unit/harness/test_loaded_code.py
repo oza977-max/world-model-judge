@@ -269,3 +269,17 @@ def test_a_tracked_module_missing_from_disk_is_a_named_refusal_in_verify(tmp_pat
     assert result.returncode == 1 and "wmj verify: refused" in result.stderr, result.stderr
     assert "wmj.zz_tracked" in result.stderr and "failed to import" in result.stderr, result.stderr
     assert "Traceback" not in result.stderr, result.stderr
+
+
+def test_an_uncommitted_edit_to_a_tracked_module_is_refused_by_the_code_lock_before_it_can_run(tmp_path, code_files):
+    """The order itself, in `wmj run`: a module git tracks, edited and not committed, would run if imported. The
+    code lock, which runs nothing, comes first, names it, and the edit never runs (review of P6-C02d, pass 2,
+    2A-1)."""
+    repo = _checkout(tmp_path, code_files)
+    _commit_tracked(repo, '"""A module git tracks."""\n')
+    marker = tmp_path / "it-ran"
+    (repo / TRACKED).write_text(_strays(marker)["the-lock-replaced"], encoding="utf-8")
+    result = _wmj(repo, "run", pythonpath=repo / "src")
+    assert result.returncode == 1 and "wmj run: refused" in result.stderr, (result.returncode, result.stderr)
+    assert "the code lock" in result.stderr and f"{TRACKED} (uncommitted change" in result.stderr, result.stderr
+    assert not marker.exists()

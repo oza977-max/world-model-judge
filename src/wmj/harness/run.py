@@ -4,8 +4,9 @@ In plain words: `wmj run` is the real run, in five steps:
 1. It checks, before anything else, everything the result depends on (`CHECK_ORDER`, below): the
    confidentiality scan; no override of the maths library; the pre-registration (the freeze exists, the frozen
    files are unchanged, the freeze came before this run); the machine is the recipe's reference set-up; the
-   private confidentiality terms are loaded; the code Python loaded is this checkout's own (`wmj` from its
-   `src/wmj/`, no module from anywhere else in it); no uncommitted code; the freeze has been pushed to `origin`;
+   private confidentiality terms are loaded; no uncommitted code (the code lock, which runs nothing); the code
+   Python loaded is this checkout's own (`wmj` from its `src/wmj/`, no module from anywhere else in it; only the
+   modules git tracks are imported to check it, so a stray file never runs); the freeze has been pushed to `origin`;
    every setting the recipe pins equals the code (`harness.freeze_integrity`). If any check fails it stops, naming
    what failed, and nothing has been trained or measured (backlog A42).
 2. It takes the recipe, the thresholds, the matching margin and the run seed from the exact bytes that were
@@ -159,8 +160,10 @@ CHECK_ORDER = (
     ("the pre-registration certified: the freeze, the four files byte-equal, the order (models ADR-M5)", "both"),
     ("this machine is the recipe's reference_environment (ADR-002 rule 1)", "run"),
     ("at least one private confidentiality term loaded (NF-4)", "run"),
-    ("the code Python loaded is this checkout's: wmj from its src/wmj/, no module from elsewhere in it", "both"),
+    # the code lock reads git and the files' bytes and runs nothing, so it comes before the loaded-code check, which
+    # imports every module git tracks (review of P6-C02d, pass 2, 2A-1)
     ("the code lock: nothing uncommitted or untracked under src/, pyproject.toml, requirements.lock", "run"),
+    ("the code Python loaded is this checkout's: wmj from its src/wmj/, no module from elsewhere in it", "both"),
     ("the freeze commit witnessed on origin", "run"),
     ("the output folder usable", "both"),
     ("prereg/thresholds.json: one JSON object, no key repeated, usable for every world", "both"),
@@ -208,9 +211,10 @@ def judged_run(repo: Path, out_dir: Path, *, now: int | None = None, gated: bool
         if command == "run":
             freeze_integrity.check_reference_environment(recipe, fingerprint)
             freeze_integrity.check_private_terms(confidentiality.load_terms(repo / confidentiality.LOCAL_TERMS))
+        if command == "run":  # first: it runs no code, so a stray file is refused before anything imports it
+            freeze_integrity.check_code_lock(repo)
         freeze_integrity.check_loaded_code(repo)  # both commands: the code running is this checkout's
         if command == "run":
-            freeze_integrity.check_code_lock(repo)
             freeze_integrity.check_freeze_witnessed(repo, certified.freeze_sha)
         commit = freeze_integrity.code_commit(repo)
         changed = freeze_integrity.changed_since_freeze(repo, certified.freeze_sha, commit)
@@ -506,7 +510,7 @@ def _check_code_block(block: bytes, recorded: dict, lines: list, notes: list) ->
         if type(changed) is not list:
             raise RunCommandError("changed_since_freeze is not a list of paths")
         expected = code_record_block(CodeRecord(commit, tuple(changed))).encode("utf-8")
-    except WmjError as error:
+    except (WmjError, UnicodeError) as error:  # UnicodeError: text no page could print (a lone surrogate, B2-3)
         lines.append(f"differ: the code-record block of {PAGE} cannot be checked against the published manifest: its "
                      f"code_commit {commit!r} and changed_since_freeze {changed!r} are not a code record the page "
                      f"could print ({error})")
@@ -526,7 +530,8 @@ def _check_code(repo: Path, published: dict, lines: list, notes: list) -> None:
 
     The code at the checkout must be the code at the published `code_commit`
     (`freeze_integrity.code_differences`), and the published `changed_since_freeze` must be what git says changed
-    under the locked paths between the published freeze commit (`prereg_commit`) and that `code_commit`: set
+    under the locked paths between the published freeze commit (`prereg_commit`, itself a full commit id or a
+    difference, never handed to git otherwise) and that `code_commit`: set
     aside in the byte comparison, the list is still never taken on trust (an edit could otherwise hide a change
     made after the freeze). Every problem is a difference, never a note."""
     commit = published.get("code_commit")
@@ -537,8 +542,15 @@ def _check_code(repo: Path, published: dict, lines: list, notes: list) -> None:
         return
     notes.append(f"checked: the code under src/, pyproject.toml and requirements.lock at this checkout is, byte for "
                  f"byte, the code at the published code_commit {commit}")
+    freeze = published.get("prereg_commit")
+    if type(freeze) is not str or not freeze_integrity._FULL_COMMIT.fullmatch(freeze):
+        # read from a file anyone can edit: handed to git only if it is a full commit id, the rule code_commit obeys
+        # (`--output=<path>` would be an option to `git diff`; review of P6-C02d, pass 2, B2-2)
+        lines.append(f"differ: the published prereg_commit {freeze!r} is not a full commit id, so the published "
+                     "changed_since_freeze cannot be checked against git")
+        return
     try:
-        expected = freeze_integrity.changed_since_freeze(repo, str(published.get("prereg_commit")), commit)
+        expected = freeze_integrity.changed_since_freeze(repo, freeze, commit)
     except WmjError as error:
         lines.append(f"differ: the published changed_since_freeze cannot be checked against git: {error}")
         return

@@ -10,10 +10,12 @@ built, `wmj run` also checks (cross-cutting ADR-003 "Freeze integrity", ADR-002 
 2. **The reference machine.** The recipe's `reference_environment` names the machine set-up of the published run;
    `wmj run` refuses on any other, naming each field that differs (`wmj verify` only reports them).
 3. **The private confidentiality terms are loaded.** A scan with nothing to look for passes everything.
-3a. **The code that runs is this checkout's** (`check_loaded_code`, `wmj verify` too). The `wmj` package Python
+4. **The code lock.** Nothing under `src/`, `pyproject.toml` or `requirements.lock` is uncommitted or untracked.
+   It reads git and the files' bytes only, and runs none of them, so it comes before the next check, which imports.
+4a. **The code that runs is this checkout's** (`check_loaded_code`, `wmj verify` too). The `wmj` package Python
    loaded is the one in this checkout's `src/wmj/`, and no module loaded comes from anywhere else inside the
    checkout (a stray `numpy.py` at its top, which `python -m` would find first), the Python installation aside.
-4. **The code lock.** Nothing under `src/`, `pyproject.toml` or `requirements.lock` is uncommitted or untracked.
+   It imports only the modules git tracks, so a stray untracked file is never run, by `wmj run` or `wmj verify`.
 5. **The freeze is witnessed.** The freeze commit has been pushed: it is in the history of a branch of `origin`
    as this clone last saw it. Nothing is fetched.
 6. **The measurement definitions.** Every line of the recipe's "Measurement definitions" section, and every
@@ -30,8 +32,8 @@ not, never refusing for it.
 
 What these checks cannot do, disclosed: they read only this clone. A `refs/remotes/origin/...` ref can be written
 by hand without any push, and history before the push is the owner's (judge ADR-J7). The loaded-code check reads
-what Python has loaded when it runs (it first imports every module of `wmj`, numpy and matplotlib, so the run's
-own code is all loaded by then); it does not vouch for the Python installation itself (its standard library and
+what Python has loaded when it runs (it first imports every module of `wmj` that git tracks, numpy and
+matplotlib, so the run's own code is all loaded by then); it does not vouch for the Python installation itself (its standard library and
 installed libraries, `.venv/` included, are recorded by the runtime fingerprint, not locked), for a module first
 imported after the check, or for a module that took itself out of Python's list of loaded modules.
 """
@@ -43,7 +45,6 @@ import importlib
 import inspect
 import json
 import os
-import pkgutil
 import re
 import subprocess
 import sys
@@ -227,18 +228,60 @@ def check_private_terms(terms: Iterable[str]) -> None:
         )
 
 
-# ---- 3a. the code that runs is this checkout's --------------------------------------------------------------
+# ---- 4a. the code that runs is this checkout's --------------------------------------------------------------
 
 RUN_LIBRARIES = ("numpy", "matplotlib")  # the two libraries the run uses (NF-3), imported before the check looks
+PACKAGE_DIR = "src/wmj"  # where the tracked modules of `wmj` live, relative to the checkout
+
+
+def tracked_modules(repo: Path) -> dict[str, str]:
+    """The modules of `wmj` that git tracks, `{module name: path}`, sorted: every `.py` file `git ls-files` lists
+    under `src/wmj/` (`src/wmj/harness/run.py` is `wmj.harness.run`; a package's `__init__.py` is the package), but
+    `wmj.__main__`, the entry point.
+
+    In plain words: the list comes from git, never from the folder, so a file git does not track (a scratch file
+    left in `src/wmj/`) is never imported by the check, and so never runs before the code lock can refuse it
+    (review of P6-C02d, pass 2, 2A-1)."""
+    listing = _run_git(Path(repo), "ls-files", "-z", "--full-name", "--", PACKAGE_DIR)
+    if listing.returncode != 0:
+        raise FreezeIntegrityError(f"`git ls-files` failed in {repo}, so the code that runs cannot be checked: "
+                                   f"{listing.stderr.strip()[:300]}")
+    modules = {}
+    for path in (p for p in listing.stdout.split("\0") if p.endswith(".py")):
+        parts = path[len("src/"):-len(".py")].split("/")
+        if parts[-1] == "__init__":
+            parts = parts[:-1]
+        name = ".".join(parts)
+        if name != "wmj.__main__":
+            modules[name] = path
+    return dict(sorted(modules.items()))
+
+
+def _import_for_the_check(name: str, path: str | None) -> None:
+    """Import one module the check needs loaded. Any failure, `SystemExit` included (a module that exits would
+    otherwise end the run looking like success), is a refusal naming the module; only an interrupt passes."""
+    try:
+        importlib.import_module(name)
+    except KeyboardInterrupt:
+        raise
+    except BaseException as error:  # noqa: BLE001 - every way an import can fail is a refusal, never a pass
+        where = f" ({path}, which git tracks)" if path else ""
+        raise FreezeIntegrityError(
+            f"the code that runs cannot be checked: the module {name}{where} failed to import "
+            f"({type(error).__name__}: {error}). The check imports every module git tracks under {PACKAGE_DIR}/, "
+            "and the two libraries the run uses, before it looks, so a module that cannot be imported is refused, "
+            "never skipped (ADR-003 'Freeze integrity')"
+        ) from None
 
 
 def check_loaded_code(repo: Path) -> None:
     """Refuse unless the code Python loaded is this checkout's (`wmj run` and `wmj verify`, before any model).
 
     In plain words: the code lock and the recorded commit look at the folder given; this checks that the code
-    really running comes from it. First every module of the loaded `wmj` package (but `wmj.__main__`, the entry
-    point) and the two libraries the run uses are imported, so what the run will use is loaded before anything is
-    looked at. Then two rules:
+    really running comes from it. First every module of `wmj` that git tracks (`tracked_modules`: read from git,
+    not from the folder, so an untracked file is never run; `wmj run` makes this check after its code lock) and
+    the two libraries the run uses are imported, so what the run will use is loaded before anything is looked at.
+    A module that fails to import, or exits, is a refusal naming it. Then two rules:
     1. `wmj` itself must be `src/wmj/__init__.py` of this checkout (paths compared after resolving links). A `wmj`
        from a second checkout, through `PYTHONPATH` or an install that points elsewhere, is refused, naming both.
     2. No loaded module may have its file inside this checkout but outside `src/wmj/`, unless it lies inside the
@@ -255,9 +298,10 @@ def check_loaded_code(repo: Path) -> None:
             "that runs must come from it: run from the checkout with its own src first on the path (its editable "
             "install, or PYTHONPATH=src), not another copy (ADR-003 'Freeze integrity')"
         )
-    for name in (*RUN_LIBRARIES, *(m.name for m in pkgutil.walk_packages(wmj.__path__, "wmj.")
-                                   if m.name != "wmj.__main__")):
-        importlib.import_module(name)
+    for name in RUN_LIBRARIES:
+        _import_for_the_check(name, None)
+    for name, path in tracked_modules(root).items():
+        _import_for_the_check(name, path)
     installation = {Path(p).resolve() for p in (sys.prefix, sys.exec_prefix, sys.base_prefix, sys.base_exec_prefix)}
     planted = []
     for name, module in sorted(list(sys.modules.items()), key=lambda item: item[0]):
