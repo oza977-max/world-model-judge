@@ -1,8 +1,8 @@
 """The README's claims are pinned to what the code does (NF-5: no claim exceeds the evidence).
 
 In plain words: the README tells a newcomer how to run the judge, what it needs and what is reproducible. These
-tests pin each of those sentences, and check the commands it names are the ones the code really has, so the
-README and the code cannot drift apart unnoticed.
+tests pin each of those sentences, check the commands it names are the ones the code really has, and check that
+sentences made untrue by later work are gone, so the README and the code cannot drift apart unnoticed.
 """
 
 from __future__ import annotations
@@ -17,11 +17,14 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
 
 
 @pytest.mark.parametrize("claim", [
-    ("| `python -m wmj run` | Judges every model on both worlds and writes `out/`: charts, verdict files, a run "
-     "manifest and `results.html`. |"),
-    ("| `python -m wmj verify` | The sceptic's command. Runs everything again in a temporary folder and compares "
-     "the verdict files and the run manifest (its machine description aside), byte for byte, with the published "
-     "copies in `published/`, naming every difference. |"),
+    ("| `python -m wmj run` | The owner's command. Judges every model on both worlds and writes `out/`: charts, "
+     "verdict files, a run manifest and `results.html`. It needs the owner's private confidentiality terms, and "
+     "refuses without them. |"),
+    ("| `python -m wmj verify` | The reader's command, the only one a reader needs, and it runs without the private "
+     "terms. Runs everything again in a temporary folder and compares the result, byte for byte, with the published "
+     "copies in `published/`: every verdict file, the run manifest, `results.html`, every chart caption and every "
+     "SVG chart. It names every difference. Then it checks that the code in this checkout is the code that made "
+     "the published run. |"),
     "They count only once they are frozen, by committing the file `prereg/FREEZE`.",
     "Until then it refuses, so the two real models cannot be\nmeasured early",
     "`wmj verify` refuses too, until a real run has been published in `published/`.",
@@ -30,11 +33,47 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
     "`WMJ_CONFIDENTIALITY_TERMS`, on one line separated by semicolons",
     "**PNG images are excluded**",
     "The SVG charts are byte-identical",
-    "**Habit: run `python -m wmj verify` (or `run`) before every push,** and read its first line.",
-    "but then only the generic patterns are searched, and the line says so.",
     "No\n> verdict has been published, so nothing here is a result yet.",
     "except the essay, `requirements/wordsareamenu.html`, which is written by\nhand.",
     "A rebase, cherry-pick, revert, `git am` or `--no-verify` skips them.",
+    # P6-C02d (reporting ADR-R5; stages A-D): who runs which command, what verify compares and sets aside, what
+    # `wmj run` refuses, and the pre-push hook
+    "**What `wmj verify` sets aside, and nothing else.**",
+    "(`runtime_fingerprint`), and the code record, which is the commit that ran (`code_commit`) and the code files\n"
+    "changed since the freeze (`changed_since_freeze`).",
+    "It prints\neach set-aside value instead of hiding it. The PNG charts are checked for presence only",
+    "`wmj verify` compares the code under `src/`, `pyproject.toml` and `requirements.lock` in this checkout with\n"
+    "the code at the published `code_commit`, and names every file that differs.",
+    "It also checks the published\n`changed_since_freeze` against what git says changed.",
+    "Once the freeze exists, `wmj run` still refuses, before any model is built and naming what failed, unless:",
+    "- the owner's private confidentiality terms are loaded",
+    "- nothing under `src/`, `pyproject.toml` or `requirements.lock` is uncommitted or untracked (the code lock);",
+    "- the freeze commit has been pushed, so it is public before the run (nothing is fetched to check this);",
+    "- this machine is the recipe's `reference_environment` in all five fields of its description;",
+    "- every setting in the recipe's \"Measurement definitions\" section, and every training constant, equals the value\n"
+    "  the code really uses;",
+    "- the models found that are neither a baseline nor a fixture are exactly the recipe's two unrigged models;",
+    "- no maths-library override is set: any `NPY_*` or `OPENBLAS_*` variable, except the `OPENBLAS_NUM_THREADS=1`\n"
+    "  that `python -m wmj` sets itself.",
+    "`wmj verify` refuses the same maths-library overrides. It never refuses another machine: it says which of the\n"
+    "five fields differ from the recipe's `reference_environment`.",
+    "which turns on the commit,\n  merge and push hooks.",
+    "**For `wmj run` only: the owner's private confidentiality terms**",
+    "build is meant to give byte-identical verdict files, run manifest, results page, captions and SVG charts.\n"
+    "  That is what `wmj verify` checks.",
+    "The published run is the first one completed on the recipe's `reference_environment`, the only\n"
+    "  machine set-up `wmj run` accepts.",
+    "Three checks guard that:",
+    "**The pre-push hook** (`.githooks/pre-push`, the third hook layer) searches everything a push would publish,",
+    "every commit in each pushed range, with its message, its author and committer,\n"
+    "  and every file and file name in its tree, and the name of each pushed branch or tag.",
+    "It names where a match is, never the term, and it too\n  refuses to run with no terms configured. "
+    "`git push --no-verify` skips it.",
+    "`wmj verify` runs with no terms configured, so that anyone can\n  check a published run; then only the generic "
+    "patterns are searched, and the line says so. `wmj run` refuses\n  with no private terms loaded.",
+    "**Habit: after any change made outside this checkout, run `python -m wmj verify` (or `run`),**",
+    "`wmj verify` is the\nonly check that also covers an edit made on GitHub's website (once you have pulled it) and "
+    "a push made with\n`git push --no-verify`.",
 ])
 def test_the_readme_says_it(claim):
     assert claim in README
@@ -66,3 +105,40 @@ def test_the_startup_line_the_readme_quotes_is_what_the_commands_print(monkeypat
     monkeypatch.setenv(confidentiality.TERMS_ENV, "qwvmplxt;jorplzz")
     assert run.scan_coverage(tmp_path) == "the confidentiality scan used 2 private term(s) and the generic patterns"
     assert "startup checks passed — the confidentiality scan used N\n  private term(s) and the generic patterns" in README
+
+
+@pytest.mark.parametrize("stale", [
+    "but then only the generic patterns are searched",  # `wmj run` now refuses with no private terms (TC-NF4-05)
+    "With no terms configured they still run",
+    "before every push,**",  # the pre-push hook now searches every push itself (TC-NF4-04)
+    "Two checks guard that:",
+    "compares the verdict files and the run manifest (its machine description aside)",  # verify compares more now
+])
+def test_the_readme_no_longer_says_what_stages_a_to_d_made_untrue(stale):
+    assert stale not in README
+
+
+def test_what_the_readme_says_verify_sets_aside_is_what_verify_sets_aside():
+    from wmj.harness import run
+    from wmj.reporting import page
+
+    assert run.SET_ASIDE == ("runtime_fingerprint", "code_commit", "changed_since_freeze")
+    for key in run.SET_ASIDE:
+        assert f"(`{key}`)" in README
+    assert f"`{page.CODE_RECORD_BEGIN}` and `{page.CODE_RECORD_END}`" in README
+    assert run.PNG == ".png" and set(run.CODE_BLOCK) == {page.CODE_RECORD_BEGIN.encode(), page.CODE_RECORD_END.encode()}
+
+
+def test_the_code_paths_and_overrides_the_readme_names_are_the_ones_the_code_checks():
+    from wmj.harness import freeze_integrity
+
+    assert freeze_integrity.LOCKED_PATHS == ("src", "pyproject.toml", "requirements.lock")
+    assert freeze_integrity.OVERRIDES_REFUSED == ("NPY_*", "OPENBLAS_* (except OPENBLAS_NUM_THREADS=1)")
+    assert len(freeze_integrity.REFERENCE_FIELDS) == 5  # "all five fields"
+
+
+def test_the_hooks_the_readme_names_are_the_ones_the_startup_gates_require():
+    from wmj.harness import run
+
+    assert set(run.HOOKS) == {"pre-commit", "commit-msg", "pre-merge-commit", "pre-push"}
+    assert (Path(__file__).resolve().parents[2] / ".githooks" / "pre-push").is_file()
