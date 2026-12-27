@@ -1,6 +1,6 @@
 """wmj.harness.run — `wmj run` and `wmj verify` (reporting §3 and ADR-R5; P6-C01b).
 
-In plain words: `wmj run` is the real run, in four steps:
+In plain words: `wmj run` is the real run, in five steps:
 1. It checks, before anything else, everything the result depends on (`CHECK_ORDER`, below): the
    confidentiality scan; no override of the maths library; the pre-registration (the freeze exists, the frozen
    files are unchanged, the freeze came before this run); the machine is the recipe's reference set-up; the
@@ -12,8 +12,13 @@ In plain words: `wmj run` is the real run, in four steps:
 3. It runs every model on every world (`harness.trials`). Each model's own pre-registration entry is checked
    after it is built and before it is run, and once every model of a world is built the unrigged ones must be
    exactly the recipe's `unrigged_models`.
-4. It hands the envelopes to the writer, which writes `out/`, with the commit that ran and every code file
-   changed since the freeze recorded in the manifest and printed on the results page.
+4. Once every verdict exists, it measures MU-5's accuracy match (`accuracy_match`): for every world, task,
+   region and baseline, how far apart the two unrigged models' one-step skill is. A cell is matched only when
+   the difference is strictly less than the recipe's margin. A cell that is not matched stops nothing and changes
+   no number: it is published unchanged and marked (models ADR-M3, "publish and mark"); nothing is re-run.
+5. It hands the envelopes and that record to the writer, which writes `out/`, with the commit that ran, every code
+   file changed since the freeze and every accuracy-match cell recorded in the manifest and printed on the
+   results page; each cell that is not matched is also marked in Chart 4.
 
 `wmj verify` is the sceptic's command. It does the same run into a fresh temporary folder and compares the
 verdict files and the run manifest with the published copies in `published/`. The machine description in the
@@ -41,6 +46,7 @@ from wmj.harness.prereg import (
     check_model_entry,
     parse_matching_margin,
     parse_run_seed,
+    within_matching_margin,
 )
 from wmj.harness.serialize import canonical_serialize
 from wmj.harness.training import parse_training_recipe
@@ -57,6 +63,11 @@ FINGERPRINT_KEY = "runtime_fingerprint"
 
 class RunCommandError(WmjError):
     """`wmj run` or `wmj verify` cannot go ahead; the message says what is missing and what to do."""
+
+
+class AccuracyMatchError(WmjError):
+    """The verdicts cannot be read as MU-5's pair (a fault in the run, reported as failed, never a refusal): an
+    unmatched cell is never this error, it is published and marked."""
 
 
 @dataclass(frozen=True)
@@ -140,6 +151,7 @@ CHECK_ORDER = (
     ("the output folder usable", "both"),
     ("prereg/thresholds.json: one JSON object, no key repeated, usable for every world", "both"),
     ("every measurement definition and training constant equals the code (ADR-003 'Freeze integrity')", "both"),
+    ("the recipe names exactly two unrigged models, the pair MU-5's accuracy match compares (models ADR-M3)", "both"),
     ("every model the recipe names as unrigged is in the roster", "both"),
 )
 # ... and once every model of a world is built, before any rollout: the unrigged models are exactly the recipe's.
@@ -205,6 +217,11 @@ def judged_run(repo: Path, out_dir: Path, *, now: int | None = None, gated: bool
     try:
         freeze_integrity.check_measurement_definitions(recipe, config)
         unrigged = freeze_integrity.parse_unrigged_models(recipe)
+        if len(unrigged) != 2:  # MU-5 is a fixed pairwise comparison between the two named models (models ADR-M3)
+            raise RunCommandError(
+                f"the recipe's {freeze_integrity.UNRIGGED_KEY} names {list(unrigged)}: MU-5's accuracy match "
+                "compares exactly two unrigged models, so the recipe must name exactly two (models ADR-M3)"
+            )
         freeze_integrity.check_roster_names(unrigged, trials.roster())
     except freeze_integrity.FreezeIntegrityError as error:
         raise RunCommandError(str(error)) from error
@@ -225,8 +242,57 @@ def judged_run(repo: Path, out_dir: Path, *, now: int | None = None, gated: bool
     result = trials.run_trials(config, meta, admit=admit, admit_roster=admit_roster)
     provenance = {"code_commit": commit, "changed_since_freeze": changed,
                   "environment_overrides_refused": list(freeze_integrity.OVERRIDES_REFUSED)}
-    write_run(result.envelopes, result.baseline_names, Path(out_dir), margin, fingerprint, provenance=provenance)
+    matches = accuracy_match(result.envelopes, unrigged, margin)  # after every verdict exists; never a refusal
+    write_run(result.envelopes, result.baseline_names, Path(out_dir), margin, fingerprint, provenance=provenance,
+              accuracy_match=matches)
     return Path(out_dir)
+
+
+def accuracy_match(envelopes: list[dict], unrigged: tuple[str, ...], margin: float) -> list[dict]:
+    """MU-5's accuracy match, one cell per (world, task, region, baseline) (models ADR-M3; TC-MU5-01, TC-MU5-06).
+
+    In plain words: for each world, each (task, region) entry of the two unrigged models' skill blocks, and each of
+    the two baselines the skill block compares against (`persistence`, then `linear`), the cell records both
+    models' one-step skill, read unchanged from their verdicts, and the difference between them. The difference is
+    **signed**: the first model of the pair minus the second, the pair in the recipe's `unrigged_models` order
+    (sorted by name, `freeze_integrity.parse_unrigged_models`). `matched` is the one pre-registered test,
+    `harness.prereg.within_matching_margin` (strictly less than the margin, either way round), asked here and
+    nowhere else in the harness. Worlds come in sorted order, (task, region) pairs in sorted order within a world,
+    and the baselines in the skill block's own order, so the record is the same on every run of the same verdicts.
+
+    A cell that is not matched is recorded like any other: nothing is refused and nothing is re-run. Only a run
+    whose verdicts cannot be read as the pair (one missing, a fixture, two models judged on different tasks or
+    regions) is an `AccuracyMatchError`: a fault in the run, never a judgment."""
+    if len(unrigged) != 2 or len(set(unrigged)) != 2:
+        raise AccuracyMatchError(f"MU-5 compares exactly two different unrigged models, got {list(unrigged)}")
+    first, second = unrigged
+    worlds: dict[str, dict[str, list[dict]]] = {}
+    for env in envelopes:
+        worlds.setdefault(env["verdict"]["world"], {}).setdefault(env["model_name"], []).append(env)
+    cells = []
+    for world in sorted(worlds):
+        skills = []
+        for name in (first, second):
+            found = worlds[world].get(name, [])
+            if len(found) != 1:
+                raise AccuracyMatchError(f"world {world!r}: unrigged model {name!r} has {len(found)} envelopes, not one")
+            if found[0]["is_fixture"]:
+                raise AccuracyMatchError(f"world {world!r}: {name!r} is a fixture; MU-5 compares the unrigged models")
+            skills.append({(e["task"], e["region"]): e for e in found[0]["verdict"]["skill"]["per_task_region"]})
+        if set(skills[0]) != set(skills[1]):
+            raise AccuracyMatchError(
+                f"world {world!r}: {first!r} and {second!r} were judged on different (task, region) pairs, so their "
+                "skill cannot be compared cell by cell"
+            )
+        for task, region in sorted(skills[0]):
+            for baseline in trials.BASELINES:
+                skill_a = skills[0][(task, region)][f"vs_{baseline}"]
+                skill_b = skills[1][(task, region)][f"vs_{baseline}"]
+                cells.append({"world": world, "task": task, "region": region, "baseline": baseline,
+                              "model_a": first, "skill_a": skill_a, "model_b": second, "skill_b": skill_b,
+                              "difference": skill_a - skill_b,
+                              "matched": within_matching_margin(skill_a, skill_b, margin=margin)})
+    return cells
 
 
 @dataclass(frozen=True)

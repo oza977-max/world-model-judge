@@ -42,12 +42,13 @@ def plain_run(tmp_path_factory):
     return root / "out"
 
 
-def _write(tmp_path, envelopes=None):
+def _write(tmp_path, envelopes=None, accuracy=None):
+    """Write a run; its MU-5 record is the one `wmj run` would make for these envelopes, unless one is given."""
     from wmj.reporting.writer import write_run
 
     envelopes = envelopes if envelopes is not None else run_envelopes()
     return write_run(envelopes, BASELINES, tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE,
-                     accuracy_match=_accuracy(envelopes))
+                     accuracy_match=_accuracy(envelopes) if accuracy is None else accuracy)
 
 
 def _accuracy(envelopes=None):
@@ -202,8 +203,8 @@ def _spoiled(change):
 )
 def test_an_envelope_that_does_not_match_the_schema_is_refused_and_nothing_written(tmp_path, change, match):
     with pytest.raises(VerdictSchemaError, match=match):
-        _write(tmp_path, _spoiled(change))
-    assert list(tmp_path.iterdir()) == []
+        _write(tmp_path, _spoiled(change), accuracy=_accuracy())  # the ordinary run's MU-5 record: the
+    assert list(tmp_path.iterdir()) == []  # envelope's own fault is refused first, before the record is read
 
 
 def test_the_run_needs_envelopes_and_a_set_of_baseline_names(tmp_path):
@@ -267,8 +268,8 @@ def test_two_world_model_pairs_that_make_the_same_file_names_are_refused(tmp_pat
     envelopes = [full_envelope(name=n, seed=s, world=w, ref=f"r{i}") for i, (n, s, w) in enumerate((
         ("persistence", 2, "a"), ("linear", 3, "a"), ("b-c", 1, "a"),
         ("persistence", 2, "a-b"), ("linear", 3, "a-b"), ("c", 1, "a-b")))]
-    with pytest.raises(VerdictSchemaError, match="same file names"):
-        _write(tmp_path, envelopes)
+    with pytest.raises(VerdictSchemaError, match="same file names"):  # refused before the MU-5 record is read
+        _write(tmp_path, envelopes, accuracy=_accuracy())
     assert list(tmp_path.iterdir()) == []
 
 
@@ -362,8 +363,8 @@ def test_a_nameless_output_folder_is_refused(tmp_path, monkeypatch):
 def test_names_that_differ_only_in_case_are_refused_as_one_file_name(tmp_path):
     envelopes = run_envelopes()
     envelopes[3]["model_name"] = "Direct"  # beside "direct": one file on a case-insensitive file system
-    with pytest.raises(VerdictSchemaError, match="same file names"):
-        _write(tmp_path, envelopes)
+    with pytest.raises(VerdictSchemaError, match="same file names"):  # refused before the MU-5 record is read
+        _write(tmp_path, envelopes, accuracy=_accuracy())
     assert list(tmp_path.iterdir()) == []
 
 

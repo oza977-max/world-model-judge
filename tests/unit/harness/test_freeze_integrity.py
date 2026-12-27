@@ -301,7 +301,7 @@ def test_tc_mu6_10_d_with_no_change_since_the_freeze_the_run_records_an_empty_li
     repo, sha = _frozen_repo(tmp_path)
     seen = {}
     monkeypatch.setattr(trials, "run_trials", lambda config, meta, **kw: trials.RunResult([], frozenset()))
-    monkeypatch.setattr(run, "write_run", lambda *args, provenance: seen.update(provenance=provenance))
+    monkeypatch.setattr(run, "write_run", lambda *args, provenance, accuracy_match: seen.update(provenance=provenance))
     _patch_stand_in(monkeypatch, [])
     run.judged_run(repo, repo / "out")
     assert seen["provenance"]["code_commit"] == sha == _head(repo)
@@ -316,7 +316,7 @@ def test_tc_mu6_10_d_the_changed_list_is_sorted_and_covers_the_three_locked_path
     _git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "after the freeze")
     seen = {}
     monkeypatch.setattr(trials, "run_trials", lambda config, meta, **kw: trials.RunResult([], frozenset()))
-    monkeypatch.setattr(run, "write_run", lambda *args, provenance: seen.update(provenance=provenance))
+    monkeypatch.setattr(run, "write_run", lambda *args, provenance, accuracy_match: seen.update(provenance=provenance))
     _patch_stand_in(monkeypatch, [])
     run.judged_run(repo, repo / "out")
     assert seen["provenance"]["code_commit"] == _head(repo) != sha

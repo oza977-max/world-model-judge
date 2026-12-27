@@ -749,9 +749,12 @@ def read_matching_margin(recipe_path: str | Path) -> float:
 
 
 def within_matching_margin(skill_a: float, skill_b: float, *, margin: float) -> bool:
-    """True iff the two unrigged models' one-step skill scores are accuracy-
-    matched to within the pre-registered margin (MU-5 / TC-MU5-01). A False
-    means the pre-registration is not yet satisfied and judging must not
-    proceed — the remedy is revising the recipe openly and re-running, never
-    nudging a trained model."""
-    return abs(skill_a - skill_b) <= margin
+    """True iff the two unrigged models' one-step skill scores are accuracy-matched: their difference, either way
+    round, is strictly less than the pre-registered margin (MU-5, TC-MU5-01, TC-MU5-06). The recipe says "less
+    than", so a difference of exactly the margin is not matched (A49 item 4; the interim code said `<=`).
+
+    In plain words: this is the one test of "are the two real models equally accurate here?". `wmj run` asks it
+    for every task, region and baseline after judging (`harness.run.accuracy_match`). A False refuses nothing and
+    changes no number: that cell is published unchanged and marked "not accuracy-matched; the headline comparison
+    is not claimed here" (models ADR-M3, publish and mark). The recipe never changes after the freeze."""
+    return abs(skill_a - skill_b) < margin

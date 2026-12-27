@@ -15,12 +15,21 @@ In plain words: every model judged on one world, one row each, set side by side.
   (TC-RP4-02).
 - **The caption names one disagreeing pair** (owner decision 2026-10-26). It may call the two models
   "equals" only when they are equal by the pre-registered test: their one-step skill scores against both
-  baselines differ by no more than the matching margin (MU-5's own test, `harness.prereg`). Such a pair
+  baselines differ by strictly less than the matching margin (MU-5's own strict test, as
+  `harness.prereg.within_matching_margin` makes it; exactly the margin is not equal, P6-C02d). Such a pair
   is preferred, and among those the closest on ordinary error. Otherwise the caption names the closest
   disagreeing pair and says only what the table shows: "Ordinary error ranks A ahead of B; the judge
   trusts B further ahead on {task}, {region}", naming the column where B's lead is largest.
 - **Fixtures.** Fixture rows are shown, labelled and tinted, but never marked and never named in the
   caption: a deliberately broken model is not a finding (MU-4).
+- **Not accuracy-matched (MU-5, P6-C02d).** `wmj run` hands over its accuracy-match cells (`accuracy`), one per
+  (task, region, baseline); this module reads them and computes none. Each column belongs to one (task, region):
+  the ordinary-error column to (control task, training), each trust-horizon column to its own. A column where
+  either baseline's cell is not matched gets "†" after the first line of the two unrigged models' cells (and only
+  theirs: a fixture is never marked), and a footnote under the table reads "† not accuracy-matched; the headline
+  comparison is not claimed here", naming each such (task, region) and the baselines it missed against. Every
+  number stays exactly as it was; the caption keeps its fixed sentence forms (backlog A39 item 29). The spec
+  places the mark there (reporting ADR-R2): on the two models' cells, with the words in the table's footnote.
 
 The control task is the one with the tightest tolerance: that is how the worlds define it, and the verdict
 does not carry a task's kind. Ranks and markers compare verdict numbers for display; nothing here computes
@@ -41,6 +50,9 @@ from wmj.reporting import captions, style
 from wmj.reporting.envelope import ChartPaths, chart_paths, read_envelope
 
 TRAINING = "training"
+MARK_SYMBOL = "†"  # after the first line of an unrigged model's cell in a column not accuracy-matched (MU-5)
+MATCH_BASELINES = ("persistence", "linear")  # the skill block's two comparators, in its own order
+ACCURACY_FIELDS = frozenset({"world", "task", "region", "baseline", "model_a", "model_b", "matched"})  # read here
 DISAGREE = "⇄ disagree"
 DISAGREE_FILL = "#fbefc4"  # a light highlight for marked rows
 FIXTURE_FILL = "#fbe6d2"  # a light tint of the fixture orange for fixture rows (the orange itself is for words)
@@ -88,6 +100,9 @@ class Comparison:
     caption_pair: tuple[str, str] | None
     pair_matched: bool  # the caption pair is equal by the pre-registered margin, so "equals" is true
     lead_column: tuple[str, str] | None  # where the judge puts the caption's second model furthest ahead
+    margin: float  # the pre-registered matching margin (MU-5), named in the footnote
+    accuracy_pair: tuple[str, str] | None  # the two unrigged models MU-5 compares, as `wmj run` names them
+    unmatched: tuple[tuple[str, str, tuple[str, ...]], ...]  # (task, region, baselines missed), in column order
 
 
 @dataclass(frozen=True)
@@ -196,8 +211,9 @@ def disagreements(rows: tuple[Row, ...]) -> list[tuple[Row, Row]]:
 
 
 def matched(a: Row, b: Row, margin: float) -> bool:
-    """Equal by the pre-registered test: one-step skill against each baseline within the matching margin (MU-5)."""
-    return abs(a.vs_persistence - b.vs_persistence) <= margin and abs(a.vs_linear - b.vs_linear) <= margin
+    """Equal by the pre-registered test: one-step skill against each baseline strictly within the matching margin
+    (MU-5; a difference of exactly the margin is not equal, P6-C02d)."""
+    return abs(a.vs_persistence - b.vs_persistence) < margin and abs(a.vs_linear - b.vs_linear) < margin
 
 
 def _closest(pairs: list[tuple[Row, Row]], margin: float) -> tuple[tuple[str, str] | None, bool]:
@@ -228,8 +244,55 @@ def _check_margin(margin: object) -> float:
     return margin
 
 
-def comparison_rows(envelopes: list[dict], matching_margin: float) -> Comparison:
-    """Validate one world's envelopes and set out Chart 4's rows, ranks, markers and caption pair."""
+def _unmatched(accuracy: object, world: str, rows: list[Row], columns: tuple[tuple[str, str], ...]):
+    """The accuracy pair and every column not accuracy-matched, read from `wmj run`'s cells for this world.
+
+    Nothing is computed: a cell says `matched` or not, and a column is unmatched when any of its cells is not.
+    A cell this table cannot place (another world, a model not on the table, a fixture, an unknown column or
+    baseline) is refused, so a mark can never land on the wrong cell or go missing."""
+    if not isinstance(accuracy, (list, tuple)):
+        raise ComparisonBlockError("ADR-R2 Chart 4: the accuracy-match cells must be a list, one per (task, region, "
+                                   "baseline) (MU-5)")
+    if not accuracy:
+        return None, ()
+    by_name = {r.name: r for r in rows}
+    pairs, missed = set(), {}
+    for cell in accuracy:
+        if not isinstance(cell, dict) or not ACCURACY_FIELDS <= set(cell):
+            raise ComparisonBlockError(f"ADR-R2 Chart 4: each accuracy-match cell needs {sorted(ACCURACY_FIELDS)} (MU-5)")
+        if cell["world"] != world:
+            raise ComparisonBlockError(f"ADR-R2 Chart 4: an accuracy-match cell is for world {cell['world']!r}, "
+                                       f"not this table's {world!r}")
+        if type(cell["matched"]) is not bool:
+            raise ComparisonBlockError(f"ADR-R2 Chart 4: an accuracy-match cell's matched must be true or false, "
+                                       f"got {cell['matched']!r}")
+        for name in (cell["model_a"], cell["model_b"]):
+            if type(name) is not str or name not in by_name:
+                raise ComparisonBlockError(f"ADR-R2 Chart 4: accuracy-match model {name!r} is not on this table")
+            if by_name[name].is_fixture:
+                raise ComparisonBlockError(f"ADR-R2 Chart 4: {name!r} is a fixture; a fixture is never marked (MU-4)")
+        if (cell["task"], cell["region"]) not in columns:
+            raise ComparisonBlockError(f"ADR-R2 Chart 4: accuracy-match cell ({cell['task']!r}, {cell['region']!r}) "
+                                       "is not a column of this table")
+        if cell["baseline"] not in MATCH_BASELINES:
+            raise ComparisonBlockError(f"ADR-R2 Chart 4: accuracy-match baseline {cell['baseline']!r} is not one of "
+                                       f"{list(MATCH_BASELINES)}")
+        pairs.add((cell["model_a"], cell["model_b"]))
+        if not cell["matched"]:
+            missed.setdefault((cell["task"], cell["region"]), set()).add(cell["baseline"])
+    if len(pairs) != 1 or len(set(next(iter(pairs)))) != 2:
+        raise ComparisonBlockError(f"ADR-R2 Chart 4: the accuracy-match cells must name one pair of two different "
+                                   f"models, got {sorted(pairs)}")
+    unmatched = tuple((task, region, tuple(b for b in MATCH_BASELINES if b in missed[(task, region)]))
+                      for task, region in columns if (task, region) in missed)
+    return next(iter(pairs)), unmatched
+
+
+def comparison_rows(envelopes: list[dict], matching_margin: float, *, accuracy: list[dict]) -> Comparison:
+    """Validate one world's envelopes and set out Chart 4's rows, ranks, markers and caption pair.
+
+    `accuracy` is this world's MU-5 cells as `wmj run` computed them (the manifest's `accuracy_match`); an empty
+    list marks nothing (a table drawn outside a run)."""
     margin = _check_margin(matching_margin)
     if not isinstance(envelopes, list) or not envelopes:
         raise ComparisonBlockError("ADR-R2 Chart 4: needs the envelopes of every model on one world (reporting §5)")
@@ -264,7 +327,10 @@ def comparison_rows(envelopes: list[dict], matching_margin: float) -> Comparison
             raise ComparisonBlockError("ADR-R2 Chart 4: the caption pair has no column where the judge ranks the second ahead")
         lead = columns[-index]
     marked = tuple(r.name in in_pair for r in rows)
-    return Comparison(worlds.pop(), control, columns, tuple(rows), ranks, marked, pair, pair_matched, lead)
+    world = worlds.pop()
+    accuracy_pair, unmatched = _unmatched(accuracy, world, rows, columns)
+    return Comparison(world, control, columns, tuple(rows), ranks, marked, pair, pair_matched, lead, margin,
+                      accuracy_pair, unmatched)
 
 
 def _two(value: float) -> str:
@@ -282,25 +348,52 @@ def _horizon_text(h: Horizon) -> str:
     return f"{floor}{steps}\n{floor}{time}\n{cycle}"
 
 
+def _with_mark(text: str) -> str:
+    """The cell's text with the MU-5 mark after its first line; every number left exactly as it was."""
+    first, newline, rest = text.partition("\n")
+    return f"{first} {MARK_SYMBOL}{newline}{rest}"
+
+
+def footnote_lines(comparison: Comparison) -> list[str]:
+    """The table's footnote (MU-5): the spec's words after the mark, then each (task, region) not matched, with
+    the baselines it missed against. No lines when every cell is matched."""
+    if not comparison.unmatched:
+        return []
+    a, b = comparison.accuracy_pair
+    head = (f"{MARK_SYMBOL} {captions.ACCURACY_MARK}. Here the one-step skill of {a} and {b} differs by "
+            f"{comparison.margin:g} or more against a baseline (MU-5):")
+    return [head, *(f"    {task}, {region}: against {' and '.join(missed)}" for task, region, missed in comparison.unmatched)]
+
+
 def build_comparison_figure(comparison: Comparison) -> ComparisonFigure:
-    """Draw the table (one row per model) with the fixture sentence above it when any row is a fixture."""
+    """Draw the table (one row per model) with the fixture sentence above it when any row is a fixture, and the
+    MU-5 footnote under it when a column is not accuracy-matched."""
     has_fixture = any(r.is_fixture for r in comparison.rows)
     header = ["model", f"ordinary error rank\n({comparison.control_task}, {TRAINING},\none step)",
               *(f"trust horizon\n{task}\n{region}" for task, region in comparison.columns), DISAGREE]
+    pair = comparison.accuracy_pair or ()
+    missed = {(task, region) for task, region, _baselines in comparison.unmatched}
     body = []
     for row, rank, marked in zip(comparison.rows, comparison.ranks, comparison.marked, strict=True):
         error = f"rank {rank} · CRPS {row.crps:.3g}\nskill vs persistence {_two(row.vs_persistence)}\nskill vs linear {_two(row.vs_linear)}"
-        cells = [style.display_name(row.name, row.is_fixture), error, *(_horizon_text(h) for h in row.horizons)]
+        horizons = [_horizon_text(h) for h in row.horizons]
+        if row.name in pair:  # MU-5: only the two unrigged models' cells, only in a column not matched
+            error = _with_mark(error) if (comparison.control_task, TRAINING) in missed else error
+            horizons = [_with_mark(t) if c in missed else t for c, t in zip(comparison.columns, horizons, strict=True)]
+        cells = [style.display_name(row.name, row.is_fixture), error, *horizons]
         body.append([*cells, DISAGREE if marked else ""])
     # each column as wide as its longest line (plus air), so no text leaves its cell; the figure grows to fit
     chars = [3 + max(len(line) for text in column for line in text.split("\n")) for column in zip(header, *body, strict=True)]
-    # fixed geometry in inches: a title band, the fixture band when needed, then one band per table row
+    footnote = footnote_lines(comparison)
+    # fixed geometry in inches: a title band, the fixture band when needed, one band per table row, the footnote
     title_in, fixture_in, row_in = 0.55, (0.45 if has_fixture else 0.0), 0.62
     table_in = row_in * (len(comparison.rows) + 1)
-    height = title_in + fixture_in + table_in + 0.1
+    foot_in = 0.18 * len(footnote) + 0.1 if footnote else 0.0
+    height = title_in + fixture_in + table_in + 0.1 + foot_in
     fig = style.new_figure()
-    fig.set_size_inches(max(8.0, sum(chars) * CHAR_INCHES / 0.96), height)
-    ax = fig.add_axes([0.02, 0.1 / height, 0.96, (fixture_in + table_in) / height])
+    widest = max([sum(chars), *(3 + len(line) for line in footnote)])
+    fig.set_size_inches(max(8.0, widest * CHAR_INCHES / 0.96), height)
+    ax = fig.add_axes([0.02, (0.1 + foot_in) / height, 0.96, (fixture_in + table_in) / height])
     ax.set_axis_off()
     top = table_in / (fixture_in + table_in)
     table = ax.table(cellText=body, colLabels=header, cellLoc="center", loc="upper center", bbox=[0.0, 0.0, 1.0, top],
@@ -321,6 +414,9 @@ def build_comparison_figure(comparison: Comparison) -> ComparisonFigure:
         elif comparison.marked[r - 1]:
             cell.set_facecolor(DISAGREE_FILL)
     fig.suptitle(f"Ordinary error and trust horizon — {comparison.world}", fontsize=10)
+    if footnote:
+        fig.text(0.02, (0.05 + foot_in) / height, "\n".join(footnote), ha="left", va="top", fontsize=7.5,
+                 linespacing=1.5)
     if has_fixture:
         style.mark_fixture(ax)
     caption = captions.chart4_caption(comparison.caption_pair, equals=comparison.pair_matched, where=comparison.lead_column,
@@ -328,9 +424,11 @@ def build_comparison_figure(comparison: Comparison) -> ComparisonFigure:
     return ComparisonFigure(fig, table, comparison, caption)
 
 
-def render_comparison_chart(envelopes: list[dict], charts_dir: Path, captions_dir: Path, matching_margin: float) -> ChartPaths:
-    """Chart 4 for one world: `{world}-comparison` PNG + SVG + caption; validated and drawn before writing."""
-    comparison = comparison_rows(envelopes, matching_margin)
+def render_comparison_chart(envelopes: list[dict], charts_dir: Path, captions_dir: Path, matching_margin: float, *,
+                            accuracy: list[dict]) -> ChartPaths:
+    """Chart 4 for one world: `{world}-comparison` PNG + SVG + caption; validated and drawn before writing.
+    `accuracy` is this world's MU-5 cells from `wmj run` (`comparison_rows`)."""
+    comparison = comparison_rows(envelopes, matching_margin, accuracy=accuracy)
     chart = build_comparison_figure(comparison)
     paths = chart_paths(charts_dir, captions_dir, f"{comparison.world}-comparison")
     style.save_figure(chart.figure, paths.png, paths.svg, contains_fixture=any(r.is_fixture for r in comparison.rows))

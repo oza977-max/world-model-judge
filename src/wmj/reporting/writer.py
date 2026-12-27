@@ -21,6 +21,13 @@ The verdict files and the manifest go through the project's one canonical serial
 allowlist), so `wmj verify` can compare them byte for byte. The manifest adds the exact numpy and
 matplotlib versions, read here at write time (reporting §6), and the machine's runtime fingerprint the
 harness hands over (backlog A29, A41 item 2).
+
+`wmj run` also hands over MU-5's accuracy match (`accuracy_match`, P6-C02d): one cell per world, task, region and
+baseline, with the two unrigged models' one-step skill, the difference and whether it is matched. This module
+computes none of it. It checks that the record is exactly what the run's verdicts say (every cell present once,
+each skill the verdict's own number, the difference and `matched` consistent with themselves), records it in
+the manifest as handed in, prints it on the results page, and passes each world's cells to Chart 4, which marks
+the cells that are not matched. An unmatched cell is written like any other: nothing is refused for it.
 """
 
 from __future__ import annotations
@@ -51,6 +58,11 @@ META_KEYS = frozenset({"seed", "platform", "prereg_commit", "thresholds_file"}) 
 # changed since the freeze (ADR-003 "Freeze integrity" 1), and the environment overrides it refused (ADR-002 rule 1)
 PROVENANCE_KEYS = frozenset({"code_commit", "changed_since_freeze", "environment_overrides_refused"})
 _COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+# MU-5's cells as `harness.run.accuracy_match` makes them (P6-C02d): exactly these fields, one cell per (world, task,
+# region, baseline); the baselines are the skill block's two comparators
+ACCURACY_KEYS = frozenset({"world", "task", "region", "baseline", "model_a", "skill_a", "model_b", "skill_b",
+                           "difference", "matched"})
+ACCURACY_BASELINES = ("persistence", "linear")
 VERDICT_FIELDS = ("world", "skill", "error_vs_horizon", "calibration", "sharpness", "exceptions", "trials",
                   "climatology", "trust_horizons", "not_tested", "limitations")
 
@@ -175,13 +187,15 @@ def check_run(envelopes: object, baseline_names: object) -> dict[str, list[dict]
     return worlds
 
 
-def manifest(envelopes: list[dict], fingerprint: dict, provenance: dict) -> dict:
+def manifest(envelopes: list[dict], fingerprint: dict, provenance: dict, accuracy_match: list[dict]) -> dict:
     """The run manifest: `meta`'s four fields, the exact numpy and matplotlib versions (reporting §6), the
-    machine's runtime fingerprint (backlog A29; owner decision 2026-10-26: here, not in each envelope's meta), and
-    the provenance record (`code_commit`, `changed_since_freeze`, `environment_overrides_refused`; P6-C02d).
+    machine's runtime fingerprint (backlog A29; owner decision 2026-10-26: here, not in each envelope's meta),
+    the provenance record (`code_commit`, `changed_since_freeze`, `environment_overrides_refused`; P6-C02d) and
+    MU-5's `accuracy_match`, as handed in (P6-C02d, TC-MU5-01).
     On another CPU family or library build the fingerprint differs, which is what explains different bytes."""
     versions = {"numpy": version("numpy"), "matplotlib": version("matplotlib")}
-    return {**envelopes[0]["meta"], "package_versions": versions, "runtime_fingerprint": fingerprint, **provenance}
+    return {**envelopes[0]["meta"], "package_versions": versions, "runtime_fingerprint": fingerprint, **provenance,
+            "accuracy_match": accuracy_match}
 
 
 def check_provenance(provenance: object) -> dict:
@@ -197,6 +211,84 @@ def check_provenance(provenance: object) -> dict:
     if type(refused) is not list or not refused or not all(type(r) is str and r for r in refused):
         raise VerdictSchemaError(f"environment_overrides_refused must name the overrides checked, got {refused!r}")
     return provenance
+
+
+def _finite_float(value: object) -> bool:
+    return type(value) is float and math.isfinite(value)
+
+
+def check_accuracy_match(accuracy_match: object, worlds: dict[str, list[dict]], margin: float) -> list[dict]:
+    """MU-5's record, refused unless it is exactly what the run's verdicts say (P6-C02d; TC-MU5-01, TC-MU5-06).
+
+    It decides nothing: it checks that every (world, task, region, baseline) of the pair's skill blocks has exactly
+    one cell; that each cell's two skills are the verdicts' own numbers; that its difference is the first skill
+    minus the second; and that `matched` agrees with the strict margin it reports (as a MU-3 result must add up,
+    `_check_action`). A record that disagrees with itself or with the verdicts is refused, never printed."""
+    if type(accuracy_match) is not list or not accuracy_match:
+        raise VerdictSchemaError("accuracy_match must be the list of MU-5 cells, one per (world, task, region, "
+                                 "baseline) (P6-C02d)")
+    pairs, seen = set(), set()
+    for i, cell in enumerate(accuracy_match):
+        if type(cell) is not dict or set(cell) != ACCURACY_KEYS:
+            raise VerdictSchemaError(f"accuracy_match cell {i} must have exactly {sorted(ACCURACY_KEYS)} (P6-C02d)")
+        for key in ("world", "task", "region", "model_a", "model_b"):
+            if type(cell[key]) is not str or not cell[key].strip():
+                raise VerdictSchemaError(f"accuracy_match cell {i}: {key} must be non-empty text, got {cell[key]!r}")
+        if cell["baseline"] not in ACCURACY_BASELINES:
+            raise VerdictSchemaError(f"accuracy_match cell {i}: baseline must be one of {list(ACCURACY_BASELINES)}, "
+                                     f"got {cell['baseline']!r}")
+        for key in ("skill_a", "skill_b", "difference"):
+            if not _finite_float(cell[key]):
+                raise VerdictSchemaError(f"accuracy_match cell {i}: {key} must be a finite number, got {cell[key]!r}")
+        if type(cell["matched"]) is not bool:
+            raise VerdictSchemaError(f"accuracy_match cell {i}: matched must be true or false, got {cell['matched']!r}")
+        key = (cell["world"], cell["task"], cell["region"], cell["baseline"])
+        if key in seen:
+            raise VerdictSchemaError(f"accuracy_match names the cell {key} twice")
+        seen.add(key)
+        pairs.add((cell["model_a"], cell["model_b"]))
+    if len(pairs) != 1:
+        raise VerdictSchemaError(f"accuracy_match must compare one pair of models throughout, got {sorted(pairs)}")
+    pair = next(iter(pairs))
+    if pair[0] == pair[1]:
+        raise VerdictSchemaError(f"accuracy_match must compare two different models, got {list(pair)}")
+    expected = {}
+    for world, group in worlds.items():
+        by_name = {e["model_name"]: e for e in group}
+        skills = []
+        for name in pair:
+            if name not in by_name:
+                raise VerdictSchemaError(f"accuracy_match compares {name!r}, which has no envelope on world {world!r}")
+            if by_name[name]["is_fixture"]:
+                raise VerdictSchemaError(f"accuracy_match compares {name!r}, a fixture; MU-5 is about the unrigged models")
+            if name in ACCURACY_BASELINES:
+                raise VerdictSchemaError(f"accuracy_match compares {name!r}, a baseline; MU-5 is about the unrigged models")
+            skills.append({(e["task"], e["region"]): e for e in by_name[name]["verdict"]["skill"]["per_task_region"]})
+        for (task, region), entry in skills[0].items():
+            for baseline in ACCURACY_BASELINES:
+                other = skills[1].get((task, region))
+                expected[(world, task, region, baseline)] = (entry[f"vs_{baseline}"],
+                                                             None if other is None else other[f"vs_{baseline}"])
+    missing, extra = sorted(set(expected) - seen), sorted(seen - set(expected))
+    if missing or extra:
+        raise VerdictSchemaError(f"accuracy_match does not cover the verdicts' cells: missing {missing}, extra {extra}")
+    for cell in accuracy_match:
+        key = (cell["world"], cell["task"], cell["region"], cell["baseline"])
+        if (cell["skill_a"], cell["skill_b"]) != expected[key]:
+            raise VerdictSchemaError(f"accuracy_match cell {key}: the skills are not the numbers in the two verdicts")
+        if cell["difference"] != cell["skill_a"] - cell["skill_b"]:
+            raise VerdictSchemaError(f"accuracy_match cell {key}: the difference is not skill_a minus skill_b")
+        if cell["matched"] != (abs(cell["difference"]) < margin):
+            raise VerdictSchemaError(f"accuracy_match cell {key}: matched={cell['matched']} contradicts its difference "
+                                     f"{cell['difference']!r} against the strict margin {margin!r}")
+    return accuracy_match
+
+
+def _accuracy_record(accuracy_match: list[dict], margin: float) -> page.AccuracyRecord:
+    first = accuracy_match[0]
+    cells = tuple(page.AccuracyCell(c["world"], c["task"], c["region"], c["baseline"], c["skill_a"], c["skill_b"],
+                                    c["difference"], c["matched"]) for c in accuracy_match)
+    return page.AccuracyRecord(first["model_a"], first["model_b"], margin, cells)
 
 
 def _write_bytes(path: Path, data: bytes) -> Path:
@@ -217,7 +309,7 @@ def _shown(stage: Path, paths: ChartPaths) -> page.Shown:
 
 
 def _write_all(stage: Path, worlds: dict[str, list[dict]], baseline_names, envelopes, margin: float,
-               fingerprint: dict, provenance: dict) -> tuple[list, list]:
+               fingerprint: dict, provenance: dict, accuracy_match: list[dict]) -> tuple[list, list]:
     charts_dir, captions_dir = stage / "charts", stage / "captions"
     charts, verdict_files, sections = [], [], []
     written: set[str] = set()  # case-folded, for case-insensitive file systems
@@ -229,7 +321,8 @@ def _write_all(stage: Path, worlds: dict[str, list[dict]], baseline_names, envel
             written.add(str(path).lower())
 
     for world, group in worlds.items():
-        comparison = render_comparison_chart(group, charts_dir, captions_dir, margin)
+        comparison = render_comparison_chart(group, charts_dir, captions_dir, margin,
+                                             accuracy=[c for c in accuracy_match if c["world"] == world])
         claim(comparison.png, comparison.svg, comparison.caption)
         charts.append(comparison)
         baselines = [e for e in group if e["model_name"] in baseline_names]
@@ -260,9 +353,11 @@ def _write_all(stage: Path, worlds: dict[str, list[dict]], baseline_names, envel
         sections.append(page.WorldSection(world, _shown(stage, comparison), tuple(models)))
     verdict = envelopes[0]["verdict"]
     code = page.CodeRecord(provenance["code_commit"], tuple(provenance["changed_since_freeze"]))
-    html = page.render_page(code, tuple(verdict["limitations"]), tuple(verdict["not_tested"]), tuple(sections))
+    html = page.render_page(code, _accuracy_record(accuracy_match, margin), tuple(verdict["limitations"]),
+                            tuple(verdict["not_tested"]), tuple(sections))
     _write_bytes(stage / "results.html", html.encode("utf-8"))
-    _write_bytes(stage / "run-manifest.json", canonical_serialize(manifest(envelopes, fingerprint, provenance)))
+    _write_bytes(stage / "run-manifest.json",
+                 canonical_serialize(manifest(envelopes, fingerprint, provenance, accuracy_match)))
     return charts, verdict_files
 
 
@@ -292,14 +387,16 @@ def check_out_dir(out_dir: Path) -> Path:
 
 def write_run(
     envelopes: list[dict], baseline_names: frozenset[str], out_dir: Path, matching_margin: float, fingerprint: dict,
-    *, provenance: dict,
+    *, provenance: dict, accuracy_match: list[dict],
 ) -> RunPaths:
     """Check every envelope, write the whole `out/` folder into a staging folder, then move it into place.
 
     `matching_margin` is the pre-registered MU-5 margin (`prereg/recipe.md`): Chart 4's caption may call two
-    models "equals" only within it. `fingerprint` is `harness.fingerprint.runtime_fingerprint()`, recorded in
-    the manifest. `provenance` is the code record and the overrides checked (`check_provenance`), recorded in the
-    manifest; the code record is printed on the page too."""
+    models "equals" only strictly within it. `fingerprint` is `harness.fingerprint.runtime_fingerprint()`,
+    recorded in the manifest. `provenance` is the code record and the overrides checked (`check_provenance`),
+    recorded in the manifest; the code record is printed on the page too. `accuracy_match` is MU-5's cells as
+    `wmj run` computed them (`check_accuracy_match`): recorded in the manifest as handed in, printed on the page,
+    and marked in Chart 4 where a cell is not matched."""
     worlds = check_run(envelopes, baseline_names)
     check_provenance(provenance)
     if type(fingerprint) is not dict or not fingerprint:
@@ -307,12 +404,13 @@ def write_run(
     _plain_data(fingerprint, "the runtime fingerprint")
     if type(matching_margin) is not float or not 0.0 < matching_margin < 1.0:
         raise VerdictSchemaError(f"the matching margin must be a number strictly between 0 and 1 (MU-5), got {matching_margin!r}")
+    check_accuracy_match(accuracy_match, worlds, matching_margin)
     out_dir = check_out_dir(out_dir)
     stage = out_dir.with_name(out_dir.name + ".partial")
     stage.mkdir()
     try:
         charts, verdict_files = _write_all(stage, worlds, baseline_names, envelopes, matching_margin, fingerprint,
-                                            provenance)
+                                            provenance, accuracy_match)
         stage.replace(out_dir)  # one rename: `out/` appears complete or not at all
     except BaseException:
         if stage.exists():  # an interrupt just after the rename leaves nothing to clean, and must not be hidden

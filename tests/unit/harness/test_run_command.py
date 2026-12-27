@@ -486,7 +486,7 @@ def test_every_preregistered_value_comes_from_the_certified_bytes_not_a_second_r
         return trials.RunResult([], frozenset())
 
     monkeypatch.setattr(trials, "run_trials", capture_run)
-    monkeypatch.setattr(run, "write_run", lambda envelopes, names, out_dir, margin, fingerprint, provenance: seen.update(margin=margin))
+    monkeypatch.setattr(run, "write_run", lambda envelopes, names, out_dir, margin, fingerprint, provenance, accuracy_match: seen.update(margin=margin))
     run.judged_run(repo, repo / "out")
     assert seen["config"].run_seed == 777 and seen["meta"]["seed"] == 777
     assert seen["config"].recipe.training_trajectories == 41

@@ -10,7 +10,13 @@ the internet. From the top it shows:
    then the code record: the commit that ran and every file under `src/`, `pyproject.toml` and
    `requirements.lock` changed since the freeze, or a sentence saying none was (TC-MU6-10). It sits between two
    marker comments so `wmj verify` can set exactly that block aside (a later checkout re-runs from a later commit);
-4. for each world, the comparison table, then each model's charts. Every chart carries its caption
+4. the accuracy match (MU-5; P6-C02d): for every world, task, region and baseline, the two real models' one-step
+   skill, the difference, and "matched" or the mark "not accuracy-matched; the headline comparison is not
+   claimed here", then one plain sentence saying whether every cell is matched. It sits before any world's
+   results so nobody reads a comparison table without knowing where the comparison is not claimed, and between
+   its own two marker comments so `wmj verify` can find it (reporting §3). Every number is printed in full,
+   exactly as the run manifest records it; the page computes none of it;
+5. for each world, the comparison table, then each model's charts. Every chart carries its caption
    underneath as text. A model's error bars are graded one step ahead (owner decision D22), so its
    calibration chart and its miss charts are the same for both of a world's tasks; a fixed sentence
    beside them says so (reporting ADR-R2).
@@ -23,8 +29,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import math
+
 from wmj.errors import WmjError
 from wmj.reporting import style
+from wmj.reporting.captions import ACCURACY_MARK
 
 PAGE_TITLE = "World Model Judge — results"
 CARD_HEADING = "What this verdict does not tell you"
@@ -59,6 +68,23 @@ CODE_RECORD_HEADING = "The code that ran"
 CODE_COMMIT_NOTE = ("This run was made from commit {commit}. Files under src/, pyproject.toml and requirements.lock "
                     "that differ from the freeze commit (a logged fix after the freeze is allowed, and listed here):")
 NOTHING_CHANGED = ("None: no file under src/, pyproject.toml or requirements.lock differs from the freeze commit.")
+# MU-5, publish and mark (models ADR-M3, reporting §3; P6-C02d): the accuracy-match block, between these markers.
+ACCURACY_BEGIN = "<!-- wmj:accuracy-match:begin -->"
+ACCURACY_END = "<!-- wmj:accuracy-match:end -->"
+ACCURACY_HEADING = "Are the two real models equally accurate?"
+ACCURACY_NOTE = (
+    "The headline comparison needs the two real models, {a} and {b}, to be equally accurate one step ahead "
+    "(MU-5). For every world, task, region and baseline, the table gives each model's one-step skill against that "
+    "baseline, printed in full as the run manifest records it, and the difference ({a} minus {b}). A cell is "
+    "matched only when the difference, either way round, is less than the pre-registered margin of {margin}; a "
+    "difference of exactly {margin} is not matched. A cell that is not matched is published unchanged and marked; "
+    "no number changes and it is never re-run."
+)
+ACCURACY_MATCHED = "matched"
+ALL_MATCHED = ("Every cell is accuracy-matched: in every world, task, region and baseline, the one-step skill of the "
+               "two models differs by less than {margin}.")
+SOME_NOT_MATCHED = ("{k} of {n} cells are not accuracy-matched: their numbers are published unchanged, and for each "
+                    "of them the headline comparison is not claimed.")
 # Reporting ADR-R2 (design-review-011): the step-1 charts are identical across a world's two tasks, "and the
 # page says so beside them". The spec gives the rule, not the words; these are the build's (P6-C02c).
 STEP_ONE_NOTE = (
@@ -77,6 +103,8 @@ figcaption { max-width: 60em; font-size: 0.95em; }
 .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(560px, 100%), 1fr)); gap: 16px; }
 .row figure { margin: 0; }  /* equal columns, at most two per row on a wide screen: every chart the same size */
 .fixture { color: #a35400; font-weight: 600; }  /* style.FIXTURE_TEXT_COLOUR: 5.5:1 on white */
+.table-scroll { overflow-x: auto; } .accuracy-match table { border-collapse: collapse; font-size: 0.9em; }
+.accuracy-match th, .accuracy-match td { border: 1px solid #d0d0d0; padding: 2px 8px; text-align: left; }
 """
 
 
@@ -127,6 +155,62 @@ class CodeRecord:
 
     commit: str
     changed: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AccuracyCell:
+    """One MU-5 cell as `wmj run` recorded it (the manifest's `accuracy_match` entry)."""
+
+    world: str
+    task: str
+    region: str
+    baseline: str
+    skill_a: float
+    skill_b: float
+    difference: float  # skill_a minus skill_b
+    matched: bool
+
+
+@dataclass(frozen=True)
+class AccuracyRecord:
+    """The two unrigged models MU-5 compares, the pre-registered margin, and every cell in the manifest's order."""
+
+    model_a: str
+    model_b: str
+    margin: float
+    cells: tuple[AccuracyCell, ...]
+
+
+def _finite(value: object) -> bool:
+    return type(value) is float and math.isfinite(value)
+
+
+def _accuracy_block(record: object) -> list[str]:
+    """MU-5's block: every cell, each one not matched reading the mark exactly (reporting §3)."""
+    text_fields = ("world", "task", "region", "baseline")
+    if (type(record) is not AccuracyRecord or not all(type(n) is str and n.strip() for n in (record.model_a, record.model_b))
+            or record.model_a == record.model_b or not _finite(record.margin) or type(record.cells) is not tuple
+            or not record.cells or not all(
+                type(c) is AccuracyCell and all(type(getattr(c, f)) is str and getattr(c, f) for f in text_fields)
+                and all(_finite(v) for v in (c.skill_a, c.skill_b, c.difference)) and type(c.matched) is bool
+                for c in record.cells)):
+        raise PageError("the page needs the accuracy-match record: the two unrigged models, the margin and every "
+                        "cell with both skills, the difference and whether it is matched (MU-5, TC-MU5-01)")
+    margin = repr(record.margin)
+    header = ["world", "task", "region", "baseline", record.model_a, record.model_b,
+              f"difference ({record.model_a} minus {record.model_b})", "result"]
+    rows = ["<tr>" + "".join(f"<th>{escape(h)}</th>" for h in header) + "</tr>"]
+    for c in record.cells:
+        values = [c.world, c.task, c.region, c.baseline, repr(c.skill_a), repr(c.skill_b), repr(c.difference),
+                  ACCURACY_MATCHED if c.matched else ACCURACY_MARK]
+        rows.append("<tr>" + "".join(f"<td>{escape(v)}</td>" for v in values) + "</tr>")
+    missed = sum(not c.matched for c in record.cells)
+    summary = (ALL_MATCHED.format(margin=margin) if not missed
+               else SOME_NOT_MATCHED.format(k=missed, n=len(record.cells)))
+    return [ACCURACY_BEGIN, '<section class="accuracy-match">', f"<h2>{escape(ACCURACY_HEADING)}</h2>",
+            f"<p>{escape(ACCURACY_NOTE.format(a=record.model_a, b=record.model_b, margin=margin))}</p>",
+            f"<p>{escape(summary)}</p>", '<div class="table-scroll"><table>' + "".join(rows) + "</table></div>",
+            "</section>", ACCURACY_END]
 
 
 def _code_record(code: object) -> list[str]:
@@ -184,10 +268,13 @@ def _model(section: ModelSection) -> list[str]:
 
 
 def render_page(
-    code: CodeRecord, limitations: tuple[str, ...], not_tested: tuple[str, ...], worlds: tuple[WorldSection, ...]
+    code: CodeRecord, accuracy: AccuracyRecord, limitations: tuple[str, ...], not_tested: tuple[str, ...],
+    worlds: tuple[WorldSection, ...],
 ) -> str:
-    """The whole page as text. The model card's lists come from the verdicts, verbatim and in order."""
+    """The whole page as text. The model card's lists come from the verdicts, verbatim and in order; the code record
+    and the accuracy-match record come from what `wmj run` handed the writer."""
     record = _code_record(code)
+    matches = _accuracy_block(accuracy)
     if not limitations or not not_tested:
         raise PageError("the model card needs the verdict's limitations and not-tested list (ADR-R5, JU-10)")
     if not worlds:
@@ -208,6 +295,7 @@ def render_page(
         f"<h2>{escape(METHODS_HEADING)}</h2>",
         f"<p>{escape(METHODS_NOTE)}</p>",
         *record,
+        *matches,
     ]
     for world in worlds:
         parts.append(f"<h2>World: {escape(world.world)}</h2>")

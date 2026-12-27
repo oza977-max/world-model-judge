@@ -371,10 +371,13 @@ def test_the_lead_column_is_the_largest_lead_first_in_column_order_on_a_tie():
     assert ct.comparison_rows(envelopes, MARGIN, accuracy=()).lead_column == ("lv-planning", "training")
 
 
-def test_a_pair_exactly_at_the_margin_is_equal_as_mu5_counts_it():
+def test_a_pair_exactly_at_the_margin_is_not_equal_as_mu5_counts_it():
+    # P6-C02d (A49 item 4): MU-5's test is strict, so exactly the margin is a miss (this test said the opposite
+    # while the code used `<=`)
     a = ct.Row("a", False, 0.4, 0.25, 0.5, ())
     b = ct.Row("b", False, 0.5, 0.3125, 0.5625, ())  # differences of exactly 0.0625, a binary-exact margin
-    assert ct.matched(a, b, 0.0625)
+    assert not ct.matched(a, b, 0.0625)
+    assert ct.matched(a, b, 0.0625 + 2 ** -20)  # a hair wider and they are equal
 
 
 def test_closeness_is_the_ratio_of_errors_not_their_difference():

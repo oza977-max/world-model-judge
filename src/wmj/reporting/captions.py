@@ -73,6 +73,11 @@ CHART4_AGREE_REAL = (
     "plainly beats manufacturing one."
 )
 
+# MU-5, publish and mark (models ADR-M3, reporting ADR-R2 and §3; P6-C02d): the words, exactly as the spec gives
+# them, that every cell not accuracy-matched carries on the results page and in Chart 4's footnote. It is a mark
+# beside the numbers, not a caption: Chart 4's caption keeps its fixed sentence forms (backlog A39 item 29).
+ACCURACY_MARK = "not accuracy-matched; the headline comparison is not claimed here"
+
 BANDS = ("green", "amber", "red")  # ADR-J4's three bands, as the verdict spells them
 LEVELS_PERCENT = (50, 80, 90, 95)  # ADR-J2's four confidence levels
 
