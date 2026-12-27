@@ -14,7 +14,8 @@ that the timing's roster:
   weights, and so are not the trained networks the same factories also produced;
 - wraps every fixture round that same untrained stand-in core, never a trained one;
 - uses the two real baselines unchanged;
-- really trains the real models (the training time it records is not zero).
+- really trains the real models, by the very training calls their real factories make, on the run's own data
+  (and the training time it records is not zero).
 """
 
 from __future__ import annotations
@@ -125,6 +126,26 @@ def test_the_baselines_are_the_real_ones(timing):
 def test_the_real_models_are_really_trained_and_the_time_is_recorded(built):
     _models, phases = built
     assert phases.seconds["training"] > 0.0
+
+
+def test_the_real_models_are_trained_by_their_own_training_calls_on_the_runs_data(timing, shared, monkeypatch):
+    world, seed = shared
+    calls = []
+
+    def spy(name, real):
+        def call(ctx, seeds, training, **kwargs):
+            calls.append((name, seeds.run_seed, seeds.my_name, training is world.training, kwargs))
+            return real(ctx, seeds, training, **kwargs)
+        return call
+
+    monkeypatch.setattr(direct, "train_direct", spy("direct", direct.train_direct))
+    monkeypatch.setattr(ensemble, "train_ensemble", spy("ensemble", ensemble.train_ensemble))
+    roster = timing.stand_in_roster(timing.Phases())
+    for name in ("direct", "ensemble"):
+        roster[name](world.ctx, SeedSource(seed, name), world.training)
+    # each trained once, as its real factory trains it: direct under the seed name "direct" (shared_direct_core),
+    # the ensemble under its own; on the very data object the harness hands every model; the recipe's settings
+    assert calls == [("direct", seed, "direct", True, {}), ("ensemble", seed, "ensemble", True, {})]
 
 
 def test_the_stand_ins_forecast_like_models(shared, built):

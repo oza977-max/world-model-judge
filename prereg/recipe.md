@@ -99,8 +99,15 @@ pendulum_action_max: 1.0
   (TC-MU6-09), so the frozen recipe pins them.
 - `matching_margin: 0.05` — the MU-5 headline: the two unrigged models' one-
   step skill scores, per task and region, must differ by **less than 0.05**.
-  If any pair exceeds it, pre-registration is "not yet satisfied" and judging
-  does not proceed (TC-MU5-01).
+  **Publish and mark** (revised 2026-12-27, before the freeze; models ADR-M3):
+  once every verdict exists, `wmj run` computes the difference for every
+  (task, region, baseline), and a cell is matched only when that difference,
+  either way round, is strictly less than 0.05 (exactly 0.05 is not
+  matched). It is recorded in the run manifest as `accuracy_match`. A cell
+  that is not matched is published unchanged and marked
+  "not accuracy-matched; the headline comparison is not claimed here".
+  Nothing is refused, this file is not changed and nothing is re-run
+  (TC-MU5-01, TC-MU5-06).
 - `ensemble_members: 5` — K for Model B.
 - `run_seed: 20260825` — the one seed every random choice in the judged run
   comes from (training data, test starts, kicks, model initialisation). Added
@@ -446,3 +453,22 @@ reason. Earlier versions stay readable in git history.
   Unchanged: every key above. **In plain words:** the numbers that decide what is
   measured are now written down here too, and the run stops if the code ever
   disagrees with them.
+- **2026-12-27 — one open revision, before the freeze and before any model was
+  judged** (design review Round 11; `build/spec-corrections-backlog.md` A49 item
+  4; models ADR-M3; build chunk P6-C02d). The `matching_margin` paragraph above
+  now says **publish and mark**. It used to say: "If any pair exceeds it,
+  pre-registration is "not yet satisfied" and judging does not proceed
+  (TC-MU5-01)", and `prediction.md` named the remedy, revising this file
+  openly and re-running. Why that changed: the match can only be computed
+  from evaluation trials, and no evaluation-trial number of either unrigged model may be
+  computed before the freeze, while after the freeze this file never changes.
+  The old rule could therefore never be followed. Now `wmj run` computes the
+  match after judging; the comparison is strict (`<`, as "less than" always
+  said; the code had `<=`); a cell that is not matched is published unchanged
+  and marked
+  "not accuracy-matched; the headline comparison is not claimed here";
+  there is no recipe change and no re-run. Unchanged: the margin (0.05) and
+  every key in this file. **In plain words:** if the two real models turn
+  out not to be equally accurate somewhere, that result is still published
+  exactly as it came out, with a plain note that the headline comparison is not
+  claimed there.

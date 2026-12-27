@@ -127,8 +127,10 @@ def push_to_origin(repo, ref="HEAD"):
     if not origin.exists():
         subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
         subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", str(origin)], check=True)
-    subprocess.run(["git", "-C", str(repo), "push", "-q", "origin", f"{ref}:refs/heads/main"], check=True,
-                   capture_output=True)
+    # --no-verify: once the hooks are switched on, the pre-push hook would refuse with no term configured (it has
+    # its own tests, test_pre_push_hook.py); this helper only publishes the freeze
+    subprocess.run(["git", "-C", str(repo), "push", "-q", "--no-verify", "origin", f"{ref}:refs/heads/main"],
+                   check=True, capture_output=True)
 
 
 def _switch_on_hooks(repo):
