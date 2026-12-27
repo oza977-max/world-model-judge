@@ -16,6 +16,7 @@ that the timing's roster:
 - uses the two real baselines unchanged;
 - really trains the real models, by the very training calls their real factories make, on the run's own data
   (and the training time it records is not zero).
+- and that the script's own `main()` hands that stand-in roster to `run_trials`, never leaving it out.
 """
 
 from __future__ import annotations
@@ -165,3 +166,34 @@ def test_the_stand_ins_forecast_like_models(shared, built):
 def test_the_timing_is_checked_to_be_the_recipes_own_run(timing):
     config = timing.production_config()
     assert config.n_trials == trials.N_TRIALS and config.horizon is None  # the production sizes, no shrinking
+
+
+class _Stopped(Exception):
+    """Raised by the spy in place of the run: the arguments are recorded, nothing is trained or judged."""
+
+
+def test_the_timing_script_hands_run_trials_the_stand_in_roster(timing, monkeypatch, tmp_path):
+    """`main()` itself, with `trials.run_trials` replaced by a spy that records what it was given and stops. The
+    roster it is handed must be the stand-in one: with `models` left out, `run_trials` would discover the real
+    roster and judge the trained models (review of P6-C02d, pass 1, B-5). The startup scan's cost is not what is
+    tested, so the scan is skipped; nothing is built or trained, and the test takes a few seconds."""
+    from wmj.harness import confidentiality
+
+    seen = {}
+
+    def spy(config, meta, **kwargs):
+        seen.update(config=config, meta=meta, **kwargs)
+        raise _Stopped
+
+    monkeypatch.setattr(confidentiality, "scan_repository", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(trials, "run_trials", spy)
+    with pytest.raises(_Stopped):
+        timing.main(["--out", str(tmp_path / "scratch")])
+    models = seen.get("models")
+    assert models is not None, "run_trials was not handed a roster: it would discover the real one"
+    assert set(models) == set(trials.roster())
+    real = trials.roster()
+    for name in ("direct", "ensemble", *FIXTURE_CLASSES):
+        assert models[name] is not real[name]
+        assert models[name].__qualname__.startswith("stand_in_roster.<locals>."), (name, models[name].__qualname__)
+    assert models["persistence"] is baselines.persistence_factory and models["linear"] is baselines.linear_factory

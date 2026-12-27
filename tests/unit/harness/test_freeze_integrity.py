@@ -14,6 +14,7 @@ stops it on purpose: everything before that point has been checked, and nothing 
 - every measurement definition and training constant equals the code, and the roster's unrigged models are exactly
   the recipe's `unrigged_models` (TC-MU6-11);
 - `prereg/thresholds.json` repeats no key.
+- a git call that does not answer in time is a refusal in words, not a bare timeout.
 The two real learned models are never built here: the roster is the stand-in one (backlog A42).
 """
 
@@ -546,6 +547,39 @@ def test_a_model_the_recipe_calls_unrigged_but_that_is_built_as_a_fixture_is_ref
     repo, _sha = _frozen_repo(tmp_path, recipe=recipe_with(unrigged_models="fx-brittle, standin"))
     err = _refused(repo, monkeypatch, capsys)
     assert "fx-brittle" in err and "unrigged_models" in err
+
+
+@pytest.mark.parametrize("flag", ["is_fixture", "is_baseline"])
+def test_a_named_unrigged_model_built_as_a_fixture_or_a_baseline_is_refused_by_the_built_roster_check(flag):
+    """The check itself, with every model the recipe names built and present: one of them carries a fixture's (or a
+    baseline's) flag, so the models built as unrigged are one short. Nothing is added, so only the "named but
+    built as" branch can refuse this (review of P6-C02d, pass 1, A-2)."""
+    from wmj.harness import freeze_integrity
+
+    plain = {"is_baseline": False, "is_fixture": False}
+    flags = {"standin": dict(plain), "standin-two": {**plain, flag: True}, "persistence": {**plain, "is_baseline": True}}
+    with pytest.raises(freeze_integrity.FreezeIntegrityError) as caught:
+        freeze_integrity.check_built_roster(("standin", "standin-two"), flags)
+    assert "['standin-two'] named but built as" in str(caught.value) and "not named" not in str(caught.value)
+    flags["standin-two"][flag] = False
+    freeze_integrity.check_built_roster(("standin", "standin-two"), flags)  # both built as unrigged: accepted
+
+
+def test_a_git_timeout_while_reading_the_committed_code_is_refused_in_words(tmp_path, monkeypatch):
+    """`git cat-file --batch` that does not answer in time is a refusal in plain words, as for every other git call
+    the checks make, never a bare `TimeoutExpired` (review of P6-C02d, pass 1, A-4)."""
+    from wmj.harness import freeze_integrity
+
+    repo, _sha = _frozen_repo(tmp_path)
+    blob = _git(repo, "rev-parse", "HEAD:src/wmj/placeholder.py").strip()
+
+    def too_slow(argv, **kwargs):
+        raise subprocess.TimeoutExpired(argv, kwargs.get("timeout"))
+
+    monkeypatch.setattr(freeze_integrity.subprocess, "run", too_slow)
+    with pytest.raises(freeze_integrity.FreezeIntegrityError, match="did not finish within") as caught:
+        freeze_integrity._blobs(repo, [blob])
+    assert "committed code" in str(caught.value)
 
 
 @pytest.mark.parametrize("value", ["", "standin, standin", "stand in", "standin,"],

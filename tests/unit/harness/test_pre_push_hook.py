@@ -10,6 +10,12 @@ bypassed, and push. They check that:
 - a term in an earlier commit of a push of several is found, even when the last commit removed it;
 - a clean push goes through, and deleting a branch pushes nothing to search;
 - with no term configured the hook refuses, because a scan with nothing to look for always says clean.
+- a commit another remote already holds is still searched when pushed to origin (only origin's own tracking
+  refs say what origin has);
+- a tag that points at a file or a folder (a blob or a tree, directly or through other tags) is refused,
+  naming the tag, because the hook searches commits and publishes only tags on commits; a clean annotated
+  tag on a commit goes through;
+- a pushed line whose local side holds spaces (`HEAD@{1 second ago}`) is read correctly.
 
 The term, "zorbaquix", is invented. It is loaded through `WMJ_CONFIDENTIALITY_TERMS` in each push's own
 subprocess environment only, and no report may print it.
@@ -248,6 +254,82 @@ def test_a_push_to_a_bare_url_with_no_remote_tracking_refs_searches_the_whole_hi
                             capture_output=True, text=True, env=_env(TERM), check=False)
     assert result.returncode != 0 and f"message of commit {old[:12]}" in result.stderr  # origin's refs say
     # nothing about what another remote holds
+
+
+def test_a_commit_another_remote_already_holds_is_still_searched_when_pushed_to_origin(tmp_path):
+    """Two remotes. The commit holding the term is already on remote B, and this clone has fetched it, so
+    `refs/remotes/B/main` holds it. Pushing it to origin as a new branch must still search it: only origin's own
+    tracking refs say what origin already has (review of P6-C02d, pass 1, B-3)."""
+    _remote, work = _clone(tmp_path)
+    other = tmp_path / "b.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(other)], check=True, capture_output=True)
+    _git(work, "remote", "add", "B", str(other))
+    sha = _commit(work, {"b.txt": f"about {TERM}\n"}, "second")
+    _git(work, "push", "-q", "--no-verify", "B", "HEAD:refs/heads/main")  # on B, past the hook
+    _git(work, "fetch", "-q", "B")
+    assert _git(work, "rev-parse", "refs/remotes/B/main").strip() == sha
+    result = _push(work, TERM, "HEAD:refs/heads/side")
+    assert result.returncode != 0 and f"commit {sha[:12]}, file b.txt, line 1" in result.stderr
+
+
+# ---- a tag on a file or a folder: refused, never pushed unsearched ----------------------------------------------
+
+
+def _tag_on(work, how):
+    """A tag pointing at something that is not a commit: a file's blob or a folder's tree, directly or by a chain."""
+    blob = _git(work, "rev-parse", "HEAD:a.txt").strip()
+    if how == "lightweight-on-a-blob":
+        _git(work, "tag", "t", blob)
+    elif how == "annotated-on-a-blob":
+        _git(work, "tag", "-a", "t", "-m", "a file", blob)
+    elif how == "annotated-on-a-tree":
+        _git(work, "tag", "-a", "t", "-m", "a folder", "HEAD^{tree}")
+    else:  # an annotated tag on an annotated tag on a blob
+        _git(work, "tag", "-a", "inner", "-m", "a file", blob)
+        _git(work, "tag", "-a", "t", "-m", "a tag of a tag", "inner")
+    return "refs/tags/t"
+
+
+@pytest.mark.parametrize("how", ["lightweight-on-a-blob", "annotated-on-a-blob", "annotated-on-a-tree",
+                                 "a-chain-of-tags-to-a-blob"])
+def test_a_tag_on_a_file_or_a_folder_is_refused_naming_the_tag(tmp_path, how):
+    """The hook searches commits; a tag on a blob or a tree would publish content it never searched, so it is
+    refused, naming the tag, never pushed (review of P6-C02d, pass 1, B-2)."""
+    remote, work = _clone(tmp_path)
+    ref = _tag_on(work, how)
+    result = _push(work, TERM, ref)
+    assert result.returncode != 0
+    assert "refused" in result.stderr and f"the pushed ref {ref}" in result.stderr, result.stderr
+    assert "only tags on commits" in result.stderr, result.stderr
+    assert _git(remote, "tag", "--list").strip() == ""  # nothing reached the remote
+
+
+def test_a_tag_on_a_file_whose_name_holds_the_term_is_refused_with_the_name_withheld(tmp_path):
+    _remote, work = _clone(tmp_path)
+    _git(work, "tag", f"{TERM}-v1", _git(work, "rev-parse", "HEAD:a.txt").strip())
+    result = _push(work, TERM, f"refs/tags/{TERM}-v1")
+    assert result.returncode != 0 and "only tags on commits" in result.stderr
+    assert f"refs/tags/{conf.WITHHELD}-v1" in result.stderr and TERM not in result.stderr.lower()
+
+
+def test_a_clean_annotated_tag_on_a_commit_still_goes_through(tmp_path):
+    remote, work = _clone(tmp_path)
+    _git(work, "tag", "-a", "v1", "-m", "a clean release")
+    result = _push(work, TERM, "refs/tags/v1")
+    assert result.returncode == 0, result.stderr
+    assert _git(remote, "rev-parse", "v1").strip() == _git(work, "rev-parse", "v1").strip()
+
+
+def test_the_hook_reads_a_local_ref_that_holds_spaces():
+    """git writes the local side as given on the command line, so `git push origin 'HEAD@{1 second ago}:old'` gives
+    a local ref with spaces; the line is read from the right, where the three other fields cannot hold one (review
+    of P6-C02d, pass 1, B-4)."""
+    sha, zeros = "a" * 40, "0" * 40
+    assert conf.pushed_updates(f"HEAD@{{1 second ago}} {sha} refs/heads/old {zeros}\n") == [
+        ("HEAD@{1 second ago}", sha, "refs/heads/old", zeros)]
+    for bad in (f"{sha} refs/heads/old {zeros}\n", f"x {sha} refs/heads/old\n", f"x {sha} refs/heads/o ld {zeros}\n"):
+        with pytest.raises(conf.ConfidentialityError):
+            conf.pushed_updates(bad)
 
 
 # ---- wiring ---------------------------------------------------------------------------------------------------------
