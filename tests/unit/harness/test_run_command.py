@@ -383,6 +383,11 @@ def test_the_recipe_counts_read_from_text_equal_those_read_from_the_file(tmp_pat
 # ---- verify's comparison, on copies of the one real run ---------------------------------------------------------
 
 
+def _differences(report):
+    """The lines that make a report not identical (the rest say what was set aside, checked or not compared)."""
+    return tuple(line for line in report.lines if line.startswith("differ:"))
+
+
 @pytest.fixture
 def two_copies(one_run, tmp_path):
     fresh, published = tmp_path / "fresh", tmp_path / "published"
@@ -401,7 +406,7 @@ def test_a_verdict_that_differs_by_one_byte_is_named(two_copies):
     victim = min((published / "verdicts").iterdir())
     victim.write_bytes(victim.read_bytes().replace(b'"world"', b'"World"', 1))
     report = run.compare_runs(fresh, published, repo)
-    assert not report.identical and report.lines == (f"differ: verdicts/{victim.name} is not byte-identical to the published copy",)
+    assert not report.identical and _differences(report) == (f"differ: verdicts/{victim.name} is not byte-identical to the published copy",)
 
 
 def test_a_missing_and_an_extra_verdict_are_both_named(two_copies):
@@ -656,7 +661,7 @@ def test_a_produced_verdict_missing_from_published_alone_is_a_difference(two_cop
     gone.unlink()
     report = run.compare_runs(fresh, published, repo)
     assert not report.identical
-    assert report.lines == (f"differ: verdicts/{gone.name} was produced but is not published",)
+    assert _differences(report) == (f"differ: verdicts/{gone.name} was produced but is not published",)
 
 
 def test_a_published_verdict_this_run_did_not_produce_alone_is_a_difference(two_copies):
@@ -664,7 +669,7 @@ def test_a_published_verdict_this_run_did_not_produce_alone_is_a_difference(two_
     (published / "verdicts" / "zz-extra.json").write_bytes(b"{}")
     report = run.compare_runs(fresh, published, repo)
     assert not report.identical
-    assert report.lines == ("differ: verdicts/zz-extra.json is published but this run did not produce it",)
+    assert _differences(report) == ("differ: verdicts/zz-extra.json is published but this run did not produce it",)
 
 
 def test_a_certified_thresholds_file_nested_too_deep_is_refused_in_words(tmp_path, monkeypatch, stand_in, capsys):

@@ -19,6 +19,11 @@ built, `wmj run` also checks (cross-cutting ADR-003 "Freeze integrity", ADR-002 
    recipe's `unrigged_models`.
 Each refusal names what failed: the variable, the field, the path, the key, with both values.
 
+`wmj verify` shares two of these: the override check (it refuses the same variables), and the code lock's looks,
+with the published run's `code_commit` in place of HEAD (`code_differences`): a reader verifies from a later commit,
+so verify asks whether the code on disk is the code that made the published run, and reports every path that is
+not, never refusing for it.
+
 What these checks cannot do, disclosed: they read only this clone. A `refs/remotes/origin/...` ref can be written
 by hand without any push, and history before the push is the owner's (judge ADR-J7). The code lock looks at the
 checkout given to `wmj run`; it cannot tell whether the Python that runs was imported from somewhere else.
@@ -248,7 +253,7 @@ def check_code_lock(repo: Path) -> None:
             problems.append(f"{path} (untracked)")
         else:
             problems.append(f"{path} (uncommitted change, git status {code.strip()})")
-    problems += [f"{path} ({why})" for path, why in _differs_from_head(repo)
+    problems += [f"{path} ({why})" for path, why in _differs_from(repo, "HEAD")
                  if not any(p.startswith(path + " ") for p in problems)]
     if problems:
         raise FreezeIntegrityError(
@@ -257,14 +262,20 @@ def check_code_lock(repo: Path) -> None:
         )
 
 
-def _differs_from_head(repo: Path) -> list[tuple[str, str]]:
-    """Every file under the locked paths at HEAD whose bytes on disk are not the committed bytes."""
-    listing = _git(repo, "ls-tree", "-r", "-z", "--full-tree", "HEAD", "--", *LOCKED_PATHS)
+def _tree(repo: Path, commit: str) -> list[tuple[str, str, str, str]]:
+    """Every entry under the locked paths in `commit`'s tree: (mode, kind, object id, path)."""
+    listing = _git(repo, "ls-tree", "-r", "-z", "--full-tree", commit, "--", *LOCKED_PATHS)
     entries = []
     for row in (r for r in listing.split("\0") if r):
         meta, path = row.split("\t", 1)
         mode, kind, sha = meta.split()
         entries.append((mode, kind, sha, path))
+    return entries
+
+
+def _differs_from(repo: Path, commit: str) -> list[tuple[str, str]]:
+    """Every file under the locked paths in `commit` whose bytes on disk are not the committed bytes."""
+    entries = _tree(repo, commit)
     blobs = [e for e in entries if e[1] == "blob"]
     contents = _blobs(repo, [sha for _mode, _kind, sha, _path in blobs])
     found = [(path, "a submodule, which the code lock cannot vouch for") for _m, kind, _s, path in entries
@@ -281,6 +292,56 @@ def _differs_from_head(repo: Path) -> list[tuple[str, str]]:
         elif actual != committed:
             found.append((path, "its bytes differ from the commit, though git status may not say so"))
     return found
+
+
+_FULL_COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")  # a full SHA-1 or SHA-256 commit id, as the writer records it
+
+
+def code_differences(repo: Path, commit: object) -> list[str]:
+    """For `wmj verify`: every way the code at the checkout is not the code at `commit`, one entry per path.
+
+    In plain words: the published run records the commit whose code made it (`code_commit`). A reader verifies
+    from a later commit (the one that adds `published/`), so verify cannot ask for the same commit; it asks
+    instead whether the code it is about to run is that commit's code. "The code at the checkout" is what is on
+    disk under `src/`, `pyproject.toml` and `requirements.lock` in the repository given, whatever git has been
+    told: the same looks as the code lock (`check_code_lock`), with `commit` in place of HEAD:
+    - every file `commit` holds there is compared byte for byte with the file on disk (changed, removed or
+      replaced by a link is named);
+    - every file there that `commit` does not hold is named: tracked (committed or staged since), untracked, or
+      ignored by git but importable by Python (a byte-code cache, a build record and the private terms file are
+      the only ignored paths allowed, as for the lock).
+    A `commit` that is not a full commit id, or that this repository does not hold (a shallow clone, a wrong hash),
+    is named too: the code cannot then be compared, which is never treated as a match. An empty list means the
+    code at the checkout is exactly the code at `commit`."""
+    repo = Path(repo)
+    if type(commit) is not str or not _FULL_COMMIT.fullmatch(commit):
+        return [f"the published code_commit {commit!r} is not a full commit id, so the code that made the "
+                "published run cannot be compared with this checkout"]
+    if _run_git(repo, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
+        return [f"the published code_commit {commit} is not in this repository (a shallow clone, or a wrong hash), so "
+                "the code that made the published run cannot be compared with this checkout; fetch the full history "
+                "and verify again"]
+    try:
+        held = {path for _mode, _kind, _sha, path in _tree(repo, commit)}
+        problems = [f"{path} ({why})" for path, why in _differs_from(repo, commit)]
+        tracked = {p for p in _git(repo, "ls-files", "-z", "--cached", "--", *LOCKED_PATHS).split("\0") if p}
+        tracked |= {path for _mode, _kind, _sha, path in _tree(repo, "HEAD")}
+        problems += [f"{path} (at this checkout, tracked by git, but not in the code at {commit[:10]})"
+                     for path in sorted(tracked - held) if os.path.lexists(repo / path)]
+        status = _run_git(repo, "-c", "core.untrackedCache=false", "status", "--porcelain=v1", "-z", "--no-renames",
+                          "--untracked-files=all", "--ignored=traditional", "--ignore-submodules=none", "--",
+                          *LOCKED_PATHS)
+        if status.returncode != 0:
+            raise FreezeIntegrityError(f"`git status` failed: {status.stderr.strip()[:300]}")
+        for entry in (e for e in status.stdout.split("\0") if e):
+            code, path = entry[:2], entry[3:]
+            if code == "??" and path not in held:
+                problems.append(f"{path} (untracked: at this checkout, not in the code at {commit[:10]})")
+            elif code == "!!" and not _allowed_ignored(path):
+                problems.append(f"{path} (ignored by git, but Python could still import it)")
+    except WmjError as error:  # a git failure (FreezeIntegrityError, PreregError): the code cannot be compared, said as such
+        return [f"the code at this checkout could not be compared with the published code_commit {commit}: {error}"]
+    return sorted(set(problems))
 
 
 def _blobs(repo: Path, shas: list[str]) -> list[bytes]:

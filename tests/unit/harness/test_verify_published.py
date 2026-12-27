@@ -280,19 +280,24 @@ def test_the_manifest_difference_line_names_accuracy_match_among_what_it_compare
 # ---- (g): the code, compared with the published code_commit -------------------------------------------------------
 
 
-@pytest.mark.parametrize("how", ["committed", "uncommitted", "untracked", "removed", "removed-and-committed",
-                                 "pyproject-uncommitted"])
+@pytest.mark.parametrize("how", ["committed", "uncommitted", "untracked", "added-and-staged", "added-and-committed",
+                                 "removed", "removed-and-committed", "pyproject-uncommitted"])
 def test_tc_rp7_03_g_code_that_is_not_the_published_code_commit_is_named_by_path(reader, capsys, how):
     repo = reader["repo"]
-    path = {"untracked": "src/wmj/added_later.py", "removed": "requirements.lock",
+    path = {"untracked": "src/wmj/added_later.py", "added-and-staged": "src/wmj/added_later.py",
+            "added-and-committed": "src/wmj/added_later.py", "removed": "requirements.lock",
             "removed-and-committed": "requirements.lock", "pyproject-uncommitted": "pyproject.toml"}.get(
         how, "src/wmj/placeholder.py")
     if how in ("committed", "uncommitted", "pyproject-uncommitted"):
         (repo / path).write_text((repo / path).read_text() + "# changed after the published run\n")
         if how == "committed":
             _git(repo, "commit", "-q", "-am", "a change after the published run")
-    elif how == "untracked":
+    elif how.startswith(("untracked", "added")):
         (repo / path).write_text('"""Not in the published code."""\n')
+        if how != "untracked":
+            _git(repo, "add", path)
+        if how == "added-and-committed":  # git status is then clean: only the comparison with code_commit sees it
+            _git(repo, "commit", "-q", "-m", "a file added after the published run")
     else:
         (repo / path).unlink()
         if how == "removed-and-committed":
@@ -324,9 +329,11 @@ def test_byte_code_caches_are_not_code_changes(reader, capsys):
     assert code == 0 and not _differ(lines), lines
 
 
-@pytest.mark.parametrize("value", ["0" * 40, "f" * 64, "not-a-commit", None, "absent"],
+@pytest.mark.parametrize("value, why", [("0" * 40, "not in this repository"), ("f" * 64, "not in this repository"),
+                                        ("not-a-commit", "not a full commit id"), (None, "not a full commit id"),
+                                        ("absent", "not a full commit id")],
                          ids=["unknown-sha1", "unknown-sha256", "not-a-hash", "null", "absent"])
-def test_tc_rp7_03_g_a_code_commit_this_repository_does_not_hold_is_a_difference(reader, capsys, value):
+def test_tc_rp7_03_g_a_code_commit_this_repository_does_not_hold_is_a_difference(reader, capsys, value, why):
     def change(data):
         if value == "absent":
             del data["code_commit"]
@@ -335,7 +342,23 @@ def test_tc_rp7_03_g_a_code_commit_this_repository_does_not_hold_is_a_difference
 
     _rewrite_manifest(reader["published"], change)
     code, lines, _err = _verify(capsys)
-    assert code == 1 and any("code_commit" in line for line in _differ(lines)), lines
+    assert code == 1 and any("code_commit" in line and why in line for line in _differ(lines)), lines
+    assert not any(line.startswith("wmj verify: checked: the code") for line in lines)
+
+
+def test_a_code_commit_that_this_repository_holds_but_whose_code_differs_is_named_by_path(reader, capsys):
+    """A published code_commit that exists here but holds other code is never a match by accident: the paths whose
+    code differs from it are named. The other commit is made and then stepped back from, so the checkout is the
+    run's own code while the published record points elsewhere."""
+    repo = reader["repo"]
+    (repo / "src/wmj/placeholder.py").write_text('"""Code that never made the published run."""\n')
+    _git(repo, "commit", "-q", "-am", "another commit")
+    other = _head(repo)
+    _git(repo, "reset", "-q", "--hard", "HEAD~1")
+    _rewrite_manifest(reader["published"], lambda data: data.update(code_commit=other))
+    code, lines, _err = _verify(capsys)
+    assert code == 1 and any("src/wmj/placeholder.py" in line and "not the code that made the published run" in line
+                             for line in _differ(lines)), lines
 
 
 def test_a_published_changed_since_freeze_that_git_does_not_bear_out_is_a_difference(reader, capsys):
@@ -404,6 +427,19 @@ def test_tc_rp7_03_h_a_change_inside_the_code_record_block_only_is_identical(rea
     path.write_bytes(data[:start + len(BEGIN)] + new + data[stop - len(END):])
     code, lines, _err = _verify(capsys)
     assert code == 0 and not _differ(lines), lines
+
+
+@pytest.mark.parametrize("how", ["removed", "repeated"])
+def test_a_fresh_page_whose_markers_are_wrong_is_a_difference_too(rp7, tmp_path, how):
+    """The page this run wrote is held to the same rule: the block is set aside only between exactly one pair."""
+    fresh, published = tmp_path / "fresh", tmp_path / "published"
+    shutil.copytree(rp7["fresh"], fresh)
+    shutil.copytree(rp7["repo"] / "published", published)
+    data = (fresh / "results.html").read_bytes()
+    (fresh / "results.html").write_bytes(data.replace(END, b"") if how == "removed" else data + BEGIN + END)
+    report = run.compare_runs(fresh, published, rp7["repo"])
+    assert not report.identical
+    assert any(line.startswith("differ: this run's results.html") and "code-record" in line for line in report.lines)
 
 
 # ---- TC-NF1-11, the `wmj verify` half ----------------------------------------------------------------------------

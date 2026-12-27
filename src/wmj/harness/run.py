@@ -20,10 +20,18 @@ In plain words: `wmj run` is the real run, in five steps:
    file changed since the freeze and every accuracy-match cell recorded in the manifest and printed on the
    results page; each cell that is not matched is also marked in Chart 4.
 
-`wmj verify` is the sceptic's command. It does the same run into a fresh temporary folder and compares the
-verdict files and the run manifest with the published copies in `published/`. The machine description in the
-manifest (the runtime fingerprint) is set aside and reported: identical bytes are promised only on the same
-CPU family and library build (backlog A29).
+`wmj verify` is the sceptic's command (reporting ADR-R5). It refuses the same maths-library overrides as `wmj run`,
+does the same run into a fresh temporary folder, and compares what it made with the published copies in
+`published/`, byte for byte: every verdict file, the run manifest, `results.html`, every caption and every SVG chart
+(PNG charts are not compared: their encoding is not byte-reproducible). A file in one set and not the other is
+named. Three manifest fields are set aside and reported with both values: the machine description (identical bytes
+are promised only on the same CPU family and library build, backlog A29), and `code_commit` and
+`changed_since_freeze` (a reader verifies from the later commit that publishes the results, so this run's commit is
+not the published one); so is the page's code-record block, which prints those two, exactly between its markers.
+Instead of comparing the commit, verify checks the code: what is on disk under `src/`, `pyproject.toml` and
+`requirements.lock` must be the code at the published `code_commit`, and the published `changed_since_freeze` must
+be what git says changed since the freeze. Any difference there is reported, never ignored. Verify runs on any
+machine and reports how it differs from the recipe's `reference_environment`.
 """
 
 from __future__ import annotations
@@ -51,6 +59,7 @@ from wmj.harness.prereg import (
 from wmj.harness.serialize import canonical_serialize
 from wmj.harness.training import parse_training_recipe
 from wmj.harness.trials import RunConfig
+from wmj.reporting.page import CODE_RECORD_BEGIN, CODE_RECORD_END
 from wmj.reporting.writer import check_out_dir, write_run
 
 OUT_DIR = "out"
@@ -166,12 +175,14 @@ class RepeatedKeyError(ValueError):
 
 
 def judged_run(repo: Path, out_dir: Path, *, now: int | None = None, gated: bool = False,
-               command: str = "run") -> Path:
+               command: str = "run", notes: list[str] | None = None) -> Path:
     """The whole run: the checks in `CHECK_ORDER`, then every model, then `out_dir` written. Returns `out_dir`.
 
     `gated=True` says the caller has just run `startup_gates` (as `verify` does), so they are not repeated.
     `command="verify"` is `wmj verify`'s fresh run: it skips the checks marked "run" in `CHECK_ORDER` (a reader
-    has no private terms and may be on another machine; verify compares the code itself, reporting §3)."""
+    has no private terms and may be on another machine; verify compares the code itself, reporting §3). Where
+    `wmj run` refuses a machine that is not the recipe's `reference_environment`, the verify run goes on and adds
+    to `notes` one line naming each field that differs, with both values (TC-NF1-11)."""
     if command not in ("run", "verify"):
         raise RunCommandError(f"judged_run is for `wmj run` or `wmj verify`, not {command!r}")
     repo = Path(repo)
@@ -185,6 +196,10 @@ def judged_run(repo: Path, out_dir: Path, *, now: int | None = None, gated: bool
     recipe, prediction = certified.text("recipe.md"), certified.text("prediction.md")
     fingerprint = runtime_fingerprint()
     try:
+        if command == "verify":
+            note = _reference_note(recipe, fingerprint)
+            if notes is not None:
+                notes.append(note)
         if command == "run":
             freeze_integrity.check_reference_environment(recipe, fingerprint)
             freeze_integrity.check_private_terms(confidentiality.load_terms(repo / confidentiality.LOCAL_TERMS))
@@ -248,6 +263,20 @@ def judged_run(repo: Path, out_dir: Path, *, now: int | None = None, gated: bool
     return Path(out_dir)
 
 
+def _reference_note(recipe: str, fingerprint: dict) -> str:
+    """For `wmj verify`: how this machine compares with the recipe's `reference_environment`, in one line."""
+    recorded = freeze_integrity.parse_reference_environment(recipe)
+    differing = freeze_integrity.reference_differences(recorded, fingerprint)
+    if not differing:
+        return (f"checked: this machine is the recipe's {freeze_integrity.REFERENCE_KEY} in all five fields "
+                f"({', '.join(freeze_integrity.REFERENCE_FIELDS)})")
+    detail = "; ".join(f"'{field}': the recipe has {recorded[field]!r}, this machine {fingerprint.get(field)!r}"
+                       for field in differing)
+    return (f"note: this machine is not the recipe's {freeze_integrity.REFERENCE_KEY} ({detail}). The published run "
+            "was made on the reference set-up and identical bytes are promised only there, so any difference above "
+            "may be why; verify never refuses for this (cross-cutting ADR-002 rule 1)")
+
+
 def accuracy_match(envelopes: list[dict], unrigged: tuple[str, ...], margin: float) -> list[dict]:
     """MU-5's accuracy match, one cell per (world, task, region, baseline) (models ADR-M3; TC-MU5-01, TC-MU5-06).
 
@@ -297,22 +326,53 @@ def accuracy_match(envelopes: list[dict], unrigged: tuple[str, ...], margin: flo
 
 @dataclass(frozen=True)
 class VerifyReport:
-    identical: bool  # every verdict file and the manifest (machine description aside) match the published copies
-    lines: tuple[str, ...]  # what was found, in plain words, one line each
+    """What `wmj verify` found. `identical` is true only when every compared file matches byte for byte and the
+    code at the checkout is the code at the published `code_commit`; `lines` say, in plain words, what differs,
+    what was set aside (with both values) and what was not compared."""
+
+    identical: bool
+    lines: tuple[str, ...]  # one finding per line; "differ: " lines are what makes a run not identical
+
+
+CAPTIONS = "captions"
+CHARTS = "charts"
+PAGE = "results.html"
+PNG = ".png"  # chart images: their encoding is not byte-reproducible (reporting §7), so their bytes are not compared
+# The manifest fields set aside in the byte comparison, and reported instead (reporting ADR-R5): the machine
+# description (identical bytes are promised only on the same CPU family and library build, backlog A29), and the
+# commit that ran with the paths changed since the freeze (a reader verifies from the later commit that publishes
+# the results; the code itself is checked instead, `freeze_integrity.code_differences`). Nothing else is set aside.
+SET_ASIDE = (FINGERPRINT_KEY, "code_commit", "changed_since_freeze")
+CODE_BLOCK = (CODE_RECORD_BEGIN.encode("utf-8"), CODE_RECORD_END.encode("utf-8"))
 
 
 def _published(repo: Path) -> Path:
-    """The published folder, checked before the run so a broken one is refused before any work."""
+    """The published folder, checked before the run so a broken or incomplete one is refused before any work.
+
+    It must hold every part `compare_runs` compares (reporting ADR-R5's publication layout): `verdicts/`,
+    `run-manifest.json`, `results.html`, `captions/` and `charts/`; the manifest must be one the writer could have
+    written, and every file must be readable."""
     published = repo / PUBLISHED_DIR
     if not (published / VERDICTS).is_dir() or not (published / MANIFEST).is_file():
         raise RunCommandError(
             f"nothing to verify against: {PUBLISHED_DIR}/{VERDICTS}/ and {PUBLISHED_DIR}/{MANIFEST} hold the "
             "published run, and they are committed only after the real run (P6-C03)"
         )
-    _manifest_without_machine(published / MANIFEST)  # every check compare_runs will make, made now
-    for entry in (published / VERDICTS).iterdir():  # and every published verdict can be read, before the run
-        if entry.is_file():
-            _bytes(entry)
+    missing = [f"{PUBLISHED_DIR}/{name}/" for name in (CAPTIONS, CHARTS) if not (published / name).is_dir()]
+    if (published / PAGE).is_symlink() or not (published / PAGE).is_file():
+        missing.insert(0, f"{PUBLISHED_DIR}/{PAGE} (a plain file)")
+    if missing:
+        raise RunCommandError(
+            f"the published run is incomplete: {', '.join(missing)} missing. A published run holds its verdicts, its "
+            f"manifest, {PAGE}, {CAPTIONS}/ and {CHARTS}/, all copied from the run's out/ (reporting ADR-R5), and "
+            "wmj verify compares every one of them"
+        )
+    _manifest_parts(published / MANIFEST)  # every check compare_runs will make of the manifest, made now
+    _bytes(published / PAGE)
+    for name in (VERDICTS, CAPTIONS, CHARTS):  # and every published file can be read, before the run
+        for entry in (published / name).iterdir():
+            if entry.is_file():
+                _bytes(entry)
     return published
 
 
@@ -336,14 +396,15 @@ def _read_manifest(path: Path) -> tuple[dict, bytes]:
     return parsed, data
 
 
-def _manifest_without_machine(path: Path) -> tuple[bytes, object, bool]:
-    """The manifest without its machine description, in canonical form; that description; and whether the
-    file's own bytes are already canonical (the writer only ever writes canonical bytes)."""
+def _manifest_parts(path: Path) -> tuple[bytes, dict, bool]:
+    """The manifest without its set-aside fields (`SET_ASIDE`), in canonical form; those fields as recorded (a
+    field that is absent is left out); and whether the file's own bytes are already canonical (the writer only ever
+    writes canonical bytes)."""
     data, raw = _read_manifest(path)
     try:
         canonical = raw == canonical_serialize(data)
-        machine = data.pop(FINGERPRINT_KEY, None)
-        return canonical_serialize(data), machine, canonical
+        set_aside = {key: data.pop(key) for key in SET_ASIDE if key in data}
+        return canonical_serialize(data), set_aside, canonical
     except (WmjError, RecursionError) as error:  # NaN, Infinity, or nesting too deep to write back
         raise RunCommandError(f"{path} is not a run manifest the writer could have written: {error}") from error
 
@@ -366,53 +427,155 @@ def _entries(folder: Path, lines: list) -> dict[str, Path]:
     return files
 
 
-def compare_runs(fresh: Path, published: Path) -> VerifyReport:
-    """Compare a fresh `out/` with the published copies, file by file and byte by byte."""
+def _compare_folder(name: str, fresh: Path, published: Path, lines: list) -> tuple[int, int]:
+    """One folder of the run, file by file: a file in one set and not the other is named, and every file present
+    in both is compared byte for byte, except PNG charts (`PNG`), whose presence alone is compared. Returns how
+    many files were compared byte for byte and how many PNGs were not."""
+    fresh_files, published_files = _entries(fresh / name, lines), _entries(published / name, lines)
+    for missing in sorted(set(published_files) - set(fresh_files)):
+        lines.append(f"differ: {name}/{missing} is published but this run did not produce it")
+    for extra in sorted(set(fresh_files) - set(published_files)):
+        lines.append(f"differ: {name}/{extra} was produced but is not published")
+    compared = not_compared = 0
+    for file in sorted(set(fresh_files) & set(published_files)):
+        if name == CHARTS and file.endswith(PNG):
+            not_compared += 1
+            continue
+        compared += 1
+        if _bytes(fresh_files[file]) != _bytes(published_files[file]):
+            lines.append(f"differ: {name}/{file} is not byte-identical to the published copy")
+    return compared, not_compared
+
+
+def _split_page(data: bytes) -> tuple[bytes, bytes] | str:
+    """The results page with the bytes between its code-record markers taken out (the markers stay), and those
+    bytes; or, if the page does not hold exactly one begin marker followed by exactly one end marker, what is wrong.
+
+    Only the code-record block is set aside (reporting ADR-R5): everything outside it, and the two markers
+    themselves, are compared. A page whose markers are missing, repeated or out of order is never set aside
+    partly: it is a difference."""
+    begin, end = CODE_BLOCK
+    counts = (data.count(begin), data.count(end))
+    if counts != (1, 1):
+        return (f"holds {counts[0]} code-record begin marker(s) and {counts[1]} end marker(s), not exactly one of "
+                "each")
+    start, stop = data.index(begin) + len(begin), data.index(end)
+    if stop < start:
+        return "has its code-record end marker before its begin marker"
+    return data[:start] + data[stop:], data[start:stop]
+
+
+def _compare_page(fresh: Path, published: Path, lines: list, notes: list) -> None:
+    """`results.html`, byte for byte, with only its code-record block set aside, exactly by its markers."""
+    parts = {}
+    for label, folder in (("the published", published), ("this run's", fresh)):
+        split = _split_page(_bytes(folder / PAGE))
+        if isinstance(split, str):
+            lines.append(f"differ: {label} {PAGE} {split}, so its code-record block cannot be set aside exactly "
+                         f"({CODE_RECORD_BEGIN} ... {CODE_RECORD_END})")
+        parts[label] = split
+    published_parts, fresh_parts = parts["the published"], parts["this run's"]
+    if isinstance(published_parts, str) or isinstance(fresh_parts, str):
+        return
+    if published_parts[0] != fresh_parts[0]:
+        lines.append(f"differ: {PAGE} is not byte-identical to the published copy outside its code-record block")
+    notes.append(f"set aside: the code-record block of {PAGE}, between {CODE_RECORD_BEGIN} and {CODE_RECORD_END} "
+                 "(it prints code_commit and changed_since_freeze): "
+                 + ("the same in both" if published_parts[1] == fresh_parts[1] else
+                    "not the same in both, as expected when verifying from a later commit"))
+
+
+def _check_code(repo: Path, published: dict, lines: list, notes: list) -> None:
+    """The code check that replaces the byte comparison of `code_commit` and `changed_since_freeze`.
+
+    The code at the checkout must be the code at the published `code_commit`
+    (`freeze_integrity.code_differences`), and the published `changed_since_freeze` must be what git says changed
+    under the locked paths between the published freeze commit (`prereg_commit`) and that `code_commit`: set
+    aside in the byte comparison, the list is still never taken on trust (an edit could otherwise hide a change
+    made after the freeze). Every problem is a difference, never a note."""
+    commit = published.get("code_commit")
+    problems = freeze_integrity.code_differences(repo, commit)
+    for problem in problems:
+        lines.append(f"differ: the code at this checkout is not the code that made the published run: {problem}")
+    if problems:
+        return
+    notes.append(f"checked: the code under src/, pyproject.toml and requirements.lock at this checkout is, byte for "
+                 f"byte, the code at the published code_commit {commit}")
+    try:
+        expected = freeze_integrity.changed_since_freeze(repo, str(published.get("prereg_commit")), commit)
+    except WmjError as error:
+        lines.append(f"differ: the published changed_since_freeze cannot be checked against git: {error}")
+        return
+    if published.get("changed_since_freeze") != expected:
+        lines.append(f"differ: the published changed_since_freeze {published.get('changed_since_freeze')!r} is not "
+                     f"what git says changed between the freeze commit and code_commit {commit}: {expected!r}")
+
+
+def compare_runs(fresh: Path, published: Path, repo: Path, *, notes: tuple[str, ...] | list[str] = ()) -> VerifyReport:
+    """Compare a fresh `out/` with the published copies, and the code at `repo` with the published code.
+
+    In plain words, what is compared, byte for byte: every verdict file; the run manifest, all but its three
+    set-aside fields (`SET_ASIDE`); `results.html`, all but its code-record block (`_split_page`); every caption
+    file; every SVG chart (and any other file in `charts/`). PNG charts are not compared byte for byte, only
+    whether each is there. A file in one set and not the other is named. Set aside, and reported with both values:
+    the machine description, `code_commit`, `changed_since_freeze` and the page's code-record block. Instead of
+    those, the code at `repo` is checked against the published `code_commit` (`_check_code`). `notes` are added as
+    they are (`wmj verify` passes how this machine differs from the recipe's `reference_environment`)."""
     lines: list[str] = []
-    fresh_files, published_files = _entries(fresh / VERDICTS, lines), _entries(published / VERDICTS, lines)
-    same = not lines
-    fresh_names, published_names = set(fresh_files), set(published_files)
-    for name in sorted(published_names - fresh_names):
-        same = False
-        lines.append(f"differ: {VERDICTS}/{name} is published but this run did not produce it")
-    for name in sorted(fresh_names - published_names):
-        same = False
-        lines.append(f"differ: {VERDICTS}/{name} was produced but is not published")
-    for name in sorted(fresh_names & published_names):
-        if _bytes(fresh_files[name]) != _bytes(published_files[name]):
-            same = False
-            lines.append(f"differ: {VERDICTS}/{name} is not byte-identical to the published copy")
-    fresh_manifest, fresh_machine, _ = _manifest_without_machine(fresh / MANIFEST)
-    published_manifest, published_machine, canonical = _manifest_without_machine(published / MANIFEST)
+    reported: list[str] = []
+    n_verdicts, _ = _compare_folder(VERDICTS, fresh, published, lines)
+    fresh_manifest, fresh_aside, _ = _manifest_parts(fresh / MANIFEST)
+    published_manifest, published_aside, canonical = _manifest_parts(published / MANIFEST)
     if not canonical:
-        same = False
         lines.append(f"differ: {MANIFEST} is not in the form the writer writes (its bytes were changed by hand)")
     if fresh_manifest != published_manifest:
-        same = False
-        lines.append(f"differ: {MANIFEST} (seed, platform, freeze commit, thresholds file or library versions)")
-    if fresh_machine != published_machine:
-        lines.append(
+        fresh_data, published_data = json.loads(fresh_manifest), json.loads(published_manifest)
+        keys = sorted(k for k in set(fresh_data) | set(published_data) if fresh_data.get(k, ...) != published_data.get(k, ...))
+        lines.append(f"differ: {MANIFEST} in {', '.join(keys)} (everything but the set-aside fields is compared: "
+                     "seed, platform, freeze commit, thresholds file, library versions, the overrides refused and "
+                     "accuracy_match)")
+    _compare_page(fresh, published, lines, reported)
+    n_captions, _ = _compare_folder(CAPTIONS, fresh, published, lines)
+    n_charts, n_png = _compare_folder(CHARTS, fresh, published, lines)
+    for key in ("code_commit", "changed_since_freeze"):
+        reported.append(f"set aside: {key} in {MANIFEST}: published {published_aside.get(key, '(absent)')!r}, this run "
+                        f"{fresh_aside.get(key, '(absent)')!r}")
+    if fresh_aside.get(FINGERPRINT_KEY) != published_aside.get(FINGERPRINT_KEY):
+        reported.append(
             "note: this machine is described differently from the one that made the published run (the runtime "
             "fingerprint). Identical bytes are promised only on the same CPU family and library build; "
             "if anything above differs, that may be why."
         )
+    else:
+        reported.append(f"set aside: the machine description ({FINGERPRINT_KEY}) in {MANIFEST}: the same in both")
+    published_data, _raw = _read_manifest(published / MANIFEST)
+    _check_code(repo, published_data, lines, reported)
+    reported.append(f"not compared: the {n_png} PNG charts, byte for byte (PNG encoding is not byte-reproducible, "
+                    "reporting §7); each one's SVG twin was compared, and every PNG's presence was checked")
+    same = not lines
     if same:
-        lines.insert(0, f"identical: all {len(fresh_names)} verdict files and the run manifest match the published "
-                        "copies, byte for byte (the manifest's machine description aside)")
-    return VerifyReport(same, tuple(lines))
+        lines.insert(0, f"identical: all {n_verdicts} verdict files, the run manifest, {PAGE}, all {n_captions} caption "
+                        f"files and all {n_charts} SVG charts match the published copies byte for byte, and the code at "
+                        "this checkout is the code that made the published run. Set aside, each reported below: the "
+                        "manifest's machine description, code_commit and changed_since_freeze, and the code-record "
+                        f"block of {PAGE}. Not compared: the PNG charts")
+    return VerifyReport(same, tuple(lines + reported + list(notes)))
 
 
 def verify(repo: Path, *, now: int | None = None, gated: bool = False) -> VerifyReport:
-    """`wmj verify`: run again into a temporary folder and compare with `published/`.
+    """`wmj verify`: run again into a temporary folder and compare with `published/` (`compare_runs`).
 
+    The run refuses the same maths-library overrides as `wmj run` and never refuses on the machine: how this
+    machine differs from the recipe's `reference_environment` is reported beside the comparison.
     `gated=True` says the caller has just run `startup_gates` (the CLI does, to report them), so not again."""
     repo = Path(repo)
     if not gated:
         startup_gates(repo)
     published = _published(repo)
     scratch = Path(tempfile.mkdtemp(prefix="wmj-verify-"))
+    notes: list[str] = []
     try:
-        fresh = judged_run(repo, scratch / OUT_DIR, now=now, gated=True, command="verify")
-        return compare_runs(fresh, published)
+        fresh = judged_run(repo, scratch / OUT_DIR, now=now, gated=True, command="verify", notes=notes)
+        return compare_runs(fresh, published, repo, notes=notes)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

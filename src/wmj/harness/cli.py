@@ -5,7 +5,10 @@ In plain words: this is what a user actually types.
   without a freeze; then it judges every model on every world and writes
   `out/` (`harness.run`).
 - `wmj verify`: the sceptic's command. It runs again and compares the
-  verdicts and the manifest with the published copies in `published/`.
+  verdicts, the manifest, the results page, the captions and the SVG
+  charts with the published copies in `published/`, and checks that the
+  code is the code that made the published run (`harness.run`). It
+  prints one finding per line and exits 1 unless everything matched.
 - `wmj list-models`: prints the roster the run would judge.
 - `wmj run --skeleton`: the smallest end-to-end slice (P1-C02), written to
   `out-skeleton/`.
@@ -54,7 +57,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="run the smallest end-to-end slice (P1-C02 MVP)",
     )
 
-    subparsers.add_parser("verify", help="run again and compare with the published verdicts")
+    subparsers.add_parser("verify", help="run again and compare with the published run (verdicts, manifest, page, captions, SVG charts) and its code")
     subparsers.add_parser("list-models", help="print the roster the run would judge")
 
     preview_parser = subparsers.add_parser(
