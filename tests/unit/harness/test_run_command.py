@@ -173,6 +173,15 @@ def stand_in(monkeypatch):
 CHANGED_AFTER_FREEZE = "src/wmj/placeholder.py"
 
 
+def _fix_after_the_freeze(repo):
+    """An ordinary commit after the freeze, changing one file under the code lock (TC-MU6-10 (d)). Its date and
+    author are fixed, so the same commit made in another test repository has the same id."""
+    (repo / CHANGED_AFTER_FREEZE).write_text('"""Changed after the freeze: a logged crash fix."""\n')
+    subprocess.run(["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", "commit", "-q", "-am",
+                    "a fix after the freeze"], check=True, env={**os.environ, "GIT_COMMITTER_DATE": "@1200000 +0000",
+                                                                "GIT_AUTHOR_DATE": "@1200000 +0000"})
+
+
 def _files(folder):
     return {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
 
@@ -186,11 +195,7 @@ def one_run(tmp_path_factory):
     with pytest.MonkeyPatch.context() as patch:
         _patch_stand_in(patch, [])
         repo, sha = _frozen_repo(tmp_path_factory.mktemp("one-run"))
-        # an ordinary commit after the freeze, changing one file under the code lock (TC-MU6-10 (d))
-        (repo / CHANGED_AFTER_FREEZE).write_text('"""Changed after the freeze: a logged crash fix."""\n')
-        subprocess.run(["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", "commit", "-q", "-am",
-                        "a fix after the freeze"], check=True, env={**os.environ, "GIT_COMMITTER_DATE": "@1200000 +0000",
-                                                                    "GIT_AUTHOR_DATE": "@1200000 +0000"})
+        _fix_after_the_freeze(repo)
         patch.chdir(repo)
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
@@ -278,14 +283,18 @@ def test_tc_mu5_01_the_manifest_records_every_cell_of_the_two_unrigged_models_re
 def test_wmj_verify_finds_a_fresh_run_identical_to_the_published_copy_and_writes_nothing(one_run):
     code, printed = one_run["verify"]
     assert code == 0
-    assert "identical: all 10 verdict files and the run manifest match" in printed and "differ" not in printed
+    assert "wmj verify: identical: all 10 verdict files, the run manifest, results.html" in printed
+    assert "differ:" not in printed and "described differently" not in printed
     assert one_run["after"] == one_run["before"]  # verify never writes into published/ or out/
 
 
 def _publish(repo):
+    """Publish as P6-C03 will (reporting ADR-R5): verdicts, the manifest, the page, the charts and the captions."""
     (repo / "published").mkdir()
-    shutil.copytree(repo / "out" / "verdicts", repo / "published" / "verdicts")
-    shutil.copy(repo / "out" / "run-manifest.json", repo / "published" / "run-manifest.json")
+    for folder in ("verdicts", "charts", "captions"):
+        shutil.copytree(repo / "out" / folder, repo / "published" / folder)
+    for name in ("run-manifest.json", "results.html"):
+        shutil.copy(repo / "out" / name, repo / "published" / name)
 
 
 # ---- refusals before any work --------------------------------------------------------------------------------
@@ -379,7 +388,7 @@ def two_copies(one_run, tmp_path):
     fresh, published = tmp_path / "fresh", tmp_path / "published"
     shutil.copytree(one_run["repo"] / "out", fresh)
     shutil.copytree(one_run["repo"] / "published", published)
-    return fresh, published
+    return fresh, published, one_run["repo"]  # verify's code check reads the repository the run was made in
 
 
 def test_identical_copies_compare_identical(two_copies):
@@ -388,39 +397,39 @@ def test_identical_copies_compare_identical(two_copies):
 
 
 def test_a_verdict_that_differs_by_one_byte_is_named(two_copies):
-    fresh, published = two_copies
+    fresh, published, repo = two_copies
     victim = min((published / "verdicts").iterdir())
     victim.write_bytes(victim.read_bytes().replace(b'"world"', b'"World"', 1))
-    report = run.compare_runs(fresh, published)
+    report = run.compare_runs(fresh, published, repo)
     assert not report.identical and report.lines == (f"differ: verdicts/{victim.name} is not byte-identical to the published copy",)
 
 
 def test_a_missing_and_an_extra_verdict_are_both_named(two_copies):
-    fresh, published = two_copies
+    fresh, published, repo = two_copies
     first = min((published / "verdicts").iterdir())
     first.rename(published / "verdicts" / "zz-extra.json")
-    report = run.compare_runs(fresh, published)
+    report = run.compare_runs(fresh, published, repo)
     assert not report.identical
     assert f"differ: verdicts/{first.name} was produced but is not published" in report.lines
     assert "differ: verdicts/zz-extra.json is published but this run did not produce it" in report.lines
 
 
 def test_another_machine_alone_leaves_the_run_identical_and_says_so(two_copies):
-    fresh, published = two_copies
+    fresh, published, repo = two_copies
     data = json.loads((published / "run-manifest.json").read_text(encoding="utf-8"))
     data["runtime_fingerprint"] = {"machine": "some other computer"}
     (published / "run-manifest.json").write_bytes(canonical_serialize(data))
-    report = run.compare_runs(fresh, published)
-    assert report.identical and report.lines[-1].startswith("note: this machine is described differently")
+    report = run.compare_runs(fresh, published, repo)
+    assert report.identical and any(line.startswith("note: this machine is described differently") for line in report.lines)
 
 
 @pytest.mark.parametrize("field", ["seed", "prereg_commit", "platform", "package_versions"])
 def test_a_manifest_that_differs_in_anything_else_is_a_mismatch(two_copies, field):
-    fresh, published = two_copies
+    fresh, published, repo = two_copies
     data = json.loads((published / "run-manifest.json").read_text(encoding="utf-8"))
     data[field] = {"changed": True}
     (published / "run-manifest.json").write_bytes(canonical_serialize(data))
-    report = run.compare_runs(fresh, published)
+    report = run.compare_runs(fresh, published, repo)
     assert not report.identical and any(line.startswith("differ: run-manifest.json") for line in report.lines)
 
 
@@ -523,7 +532,7 @@ def test_a_leftover_staging_folder_is_refused_before_any_model_is_built(tmp_path
 
 @pytest.mark.parametrize("make", ["subfolder", "dangling-link", "folder-named-json"])
 def test_anything_in_the_published_verdicts_that_is_not_a_plain_file_is_a_difference(two_copies, make):
-    fresh, published = two_copies
+    fresh, published, repo = two_copies
     verdicts = published / "verdicts"
     if make == "subfolder":
         (verdicts / "sub").mkdir()
@@ -532,24 +541,24 @@ def test_anything_in_the_published_verdicts_that_is_not_a_plain_file_is_a_differ
         (verdicts / "dang.json").symlink_to(verdicts / "nowhere.json")
     else:
         (verdicts / "d.json").mkdir()
-    report = run.compare_runs(fresh, published)
+    report = run.compare_runs(fresh, published, repo)
     assert not report.identical and any("is not a plain file" in line for line in report.lines)
 
 
 def test_a_hand_edited_manifest_with_the_same_content_is_a_difference(two_copies):
-    fresh, published = two_copies
+    fresh, published, repo = two_copies
     data = json.loads((published / "run-manifest.json").read_text(encoding="utf-8"))
     (published / "run-manifest.json").write_text(json.dumps(data, indent=4))
-    report = run.compare_runs(fresh, published)
+    report = run.compare_runs(fresh, published, repo)
     assert not report.identical and any("not in the form the writer writes" in line for line in report.lines)
 
 
 def test_a_manifest_with_a_repeated_key_is_refused(two_copies):
-    fresh, published = two_copies
+    fresh, published, repo = two_copies
     raw = (published / "run-manifest.json").read_text(encoding="utf-8")
     (published / "run-manifest.json").write_text('{"seed": 1, ' + raw.lstrip()[1:])
     with pytest.raises(run.RunCommandError, match="twice"):
-        run.compare_runs(fresh, published)
+        run.compare_runs(fresh, published, repo)
 
 
 @pytest.mark.parametrize(
@@ -568,8 +577,12 @@ def test_a_broken_published_manifest_is_refused_in_words_before_any_model_is_bui
 
 @pytest.fixture
 def published_copy(one_run, tmp_path):
-    """A frozen repository holding a copy of the one real run as its published folder."""
+    """A frozen repository holding a copy of the one real run as its published folder, with the same commit after
+    the freeze, so the published `code_commit` is in it (verify checks the code against it)."""
     repo, _sha = _frozen_repo(tmp_path)
+    _fix_after_the_freeze(repo)
+    assert run.freeze_integrity.code_commit(repo) == json.loads(
+        (one_run["repo"] / "published" / "run-manifest.json").read_text(encoding="utf-8"))["code_commit"]
     shutil.copytree(one_run["repo"] / "published", repo / "published")
     return repo
 
@@ -585,7 +598,7 @@ def quick_verify(one_run, monkeypatch):
         return made[-1]
 
     monkeypatch.setattr(run.tempfile, "mkdtemp", recording_mkdtemp)
-    monkeypatch.setattr(run, "judged_run", lambda repo, out_dir, now=None, gated=False, command="run": shutil.copytree(one_run["repo"] / "out", out_dir))
+    monkeypatch.setattr(run, "judged_run", lambda repo, out_dir, **_kwargs: shutil.copytree(one_run["repo"] / "out", out_dir))
     return made
 
 
@@ -608,7 +621,7 @@ def test_wmj_verify_cleans_up_after_a_match_and_after_a_failed_run(published_cop
     assert cli.main(["verify"]) == 0
     assert "identical" in capsys.readouterr().out
 
-    def failing(repo, out_dir, now=None, gated=False, command="run"):
+    def failing(repo, out_dir, **_kwargs):
         raise run.RunCommandError("stopped part-way")
 
     monkeypatch.setattr(run, "judged_run", failing)
@@ -638,18 +651,18 @@ def test_the_certified_bytes_cannot_be_changed_after_the_check(tmp_path):
 
 
 def test_a_produced_verdict_missing_from_published_alone_is_a_difference(two_copies):
-    fresh, published = two_copies
+    fresh, published, repo = two_copies
     gone = min((published / "verdicts").iterdir())
     gone.unlink()
-    report = run.compare_runs(fresh, published)
+    report = run.compare_runs(fresh, published, repo)
     assert not report.identical
     assert report.lines == (f"differ: verdicts/{gone.name} was produced but is not published",)
 
 
 def test_a_published_verdict_this_run_did_not_produce_alone_is_a_difference(two_copies):
-    fresh, published = two_copies
+    fresh, published, repo = two_copies
     (published / "verdicts" / "zz-extra.json").write_bytes(b"{}")
-    report = run.compare_runs(fresh, published)
+    report = run.compare_runs(fresh, published, repo)
     assert not report.identical
     assert report.lines == ("differ: verdicts/zz-extra.json is published but this run did not produce it",)
 
@@ -721,14 +734,14 @@ def test_an_unreadable_published_verdict_is_refused_before_any_model_is_built(pu
 
 
 def test_a_link_to_a_real_file_in_the_published_verdicts_is_a_difference(two_copies):
-    fresh, published = two_copies
+    fresh, published, repo = two_copies
     verdicts = published / "verdicts"
     target = min(verdicts.iterdir())
     real_copy = published / "elsewhere.json"
     real_copy.write_bytes(target.read_bytes())
     target.unlink()
     target.symlink_to(real_copy)  # same bytes, but a link: not the plain file the writer writes
-    report = run.compare_runs(fresh, published)
+    report = run.compare_runs(fresh, published, repo)
     assert not report.identical and f"differ: published/verdicts/{target.name} is not a plain file" in report.lines
 
 

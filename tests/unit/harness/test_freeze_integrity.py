@@ -203,8 +203,11 @@ def test_tc_nf4_05_one_invented_term_lets_the_run_past_the_check(tmp_path, monke
 
 
 def _published_stub(repo):
-    (repo / "published" / "verdicts").mkdir(parents=True)
+    """The smallest published set `wmj verify` accepts before its run: every part present, nothing in them."""
+    for folder in ("verdicts", "charts", "captions"):
+        (repo / "published" / folder).mkdir(parents=True)
     (repo / "published" / "run-manifest.json").write_text("{}")
+    (repo / "published" / "results.html").write_text("")
 
 
 def test_tc_nf4_05_wmj_verify_still_runs_with_no_private_term(tmp_path, monkeypatch, stop_at_first_build):
