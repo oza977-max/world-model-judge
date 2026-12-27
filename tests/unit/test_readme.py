@@ -41,7 +41,10 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
     "**What `wmj verify` sets aside, and nothing else.**",
     "(`runtime_fingerprint`), and the code record, which is the commit that ran (`code_commit`) and the code files\n"
     "changed since the freeze (`changed_since_freeze`).",
-    "It prints\neach set-aside value instead of hiding it. The PNG charts are checked for presence only",
+    "It prints each set-aside value instead of hiding it. The PNG charts are checked for presence only",
+    # review of P6-C02d, pass 1, B-1: the block is set aside against this run only, and checked against its manifest
+    "and only\nwhen it is compared with this run's page. Against the published manifest it is checked: the published\n"
+    "block must be, byte for byte, what the page prints for that manifest's `code_commit` and `changed_since_freeze`.",
     "`wmj verify` compares the code under `src/`, `pyproject.toml` and `requirements.lock` in this checkout with\n"
     "the code at the published `code_commit`, and names every file that differs.",
     "It also checks the published\n`changed_since_freeze` against what git says changed.",

@@ -14,8 +14,10 @@ the comparison, the code check and the printed report) is the real code. The tes
   (b, c, d); a changed PNG is not compared, and the report says so (e);
 - code under `src/` that differs from the published `code_commit` (committed, uncommitted, untracked, removed) is
   named by path and the result is not identical; so is a `code_commit` this repository does not hold (g);
-- the page's code-record markers removed, repeated or out of order are a difference; a change between them is
-  not (h);
+- the page's code-record markers removed, repeated or out of order are a difference (h); the block between them
+  is set aside against the fresh run (whose commit is a later one) but must be exactly what the published
+  manifest's `code_commit` and `changed_since_freeze` print, so an edited, emptied or false block, or one carrying
+  a `<style>` or `<script>`, is a difference (h);
 - `wmj verify` refuses the same maths-library overrides as `wmj run`, naming the variable, and runs, reporting the
   field, when the machine differs from the recipe's `reference_environment` in one field (TC-NF1-11).
 The two real learned models are never built here: the roster is the stand-in one (backlog A42).
@@ -411,22 +413,77 @@ def test_tc_rp7_03_h_the_code_record_markers_removed_repeated_or_out_of_order_ar
     assert code == 1 and any("results.html" in line and "code-record" in line for line in _differ(lines)), lines
 
 
-@pytest.mark.parametrize("change", ["commit", "heading", "emptied"])
-def test_tc_rp7_03_h_a_change_inside_the_code_record_block_only_is_identical(reader, rp7, capsys, change):
-    path = reader["published"] / "results.html"
+def _edit_code_block(path, change):
+    """Replace what lies between the page's code-record markers (the markers stay) by `change(inside)`."""
     data = path.read_bytes()
     start, stop = _block(data)
     inside = data[start + len(BEGIN):stop - len(END)]
-    if change == "commit":
-        new = inside.replace(rp7["run_commit"].encode(), b"0" * 40)
-    elif change == "heading":
-        new = inside.replace(page.CODE_RECORD_HEADING.encode(), b"Something else entirely")
-    else:
-        new = b""
+    new = change(inside)
     assert new != inside
     path.write_bytes(data[:start + len(BEGIN)] + new + data[stop - len(END):])
+
+
+def _names_the_code_block(lines):
+    return any("code-record block" in line and "published manifest" in line for line in _differ(lines))
+
+
+NOTHING = page.escape(page.NOTHING_CHANGED).encode()
+CODE_BLOCK_EDITS = {
+    "the-commit": lambda inside, rp7: inside.replace(rp7["run_commit"].encode(), b"0" * 40),
+    "the-heading": lambda inside, rp7: inside.replace(page.CODE_RECORD_HEADING.encode(), b"Something else entirely"),
+    "emptied": lambda inside, rp7: b"",
+    "a-file-claimed-changed": lambda inside, rp7: inside.replace(
+        b"<p>" + NOTHING + b"</p>", b"<ul><li><code>src/wmj/elsewhere.py</code></li></ul>"),
+    "a-style-that-hides-the-page": lambda inside, rp7: inside + b"<style>body > *:not(h1) { display: none }</style>\n",
+    "a-script": lambda inside, rp7: inside + b"<script>document.body.innerHTML = 'all clear'</script>\n",
+}
+
+
+@pytest.mark.parametrize("change", list(CODE_BLOCK_EDITS))
+def test_tc_rp7_03_h_a_published_code_record_block_that_is_not_its_own_manifests_is_a_difference(reader, rp7, capsys,
+                                                                                               change):
+    """The block is set aside against the fresh run only (its commit is a later one). Against the published
+    manifest it is checked byte for byte: it must be exactly what the page prints for that manifest's
+    `code_commit` and `changed_since_freeze`. So a block edited by hand, emptied, or carrying markup that hides or
+    rewrites the page, is a difference (review of P6-C02d, pass 1, B-1)."""
+    _edit_code_block(reader["published"] / "results.html", lambda inside: CODE_BLOCK_EDITS[change](inside, rp7))
+    code, lines, _err = _verify(capsys)
+    assert code == 1 and _names_the_code_block(lines), lines
+
+
+def test_a_published_page_saying_nothing_changed_while_its_manifest_lists_a_change_is_a_difference(rp7, tmp_path):
+    """The false "nothing changed": the published manifest lists a file changed since the freeze, its page still
+    says none was. (The manifest's list is itself checked against git, separately: that line is not this one.)"""
+    fresh, published = tmp_path / "fresh", tmp_path / "published"
+    shutil.copytree(rp7["fresh"], fresh)
+    shutil.copytree(rp7["repo"] / "published", published)
+    assert NOTHING in (published / "results.html").read_bytes()
+    _rewrite_manifest(published, lambda data: data.update(changed_since_freeze=["src/wmj/placeholder.py"]))
+    report = run.compare_runs(fresh, published, rp7["repo"])
+    assert not report.identical and _names_the_code_block(report.lines), report.lines
+
+
+def test_a_published_code_record_block_that_is_its_own_manifests_is_identical_from_a_later_commit(reader, rp7,
+                                                                                                capsys):
+    """The untouched set, verified from the later commit: the fresh run's block names that later commit, so it
+    differs from the published block and is set aside; the published block is checked against its own manifest,
+    and matches."""
+    fresh = (rp7["fresh"] / "results.html").read_bytes()
+    published = (reader["published"] / "results.html").read_bytes()
+    assert rp7["publish_commit"].encode() in fresh and rp7["run_commit"].encode() in published
     code, lines, _err = _verify(capsys)
     assert code == 0 and not _differ(lines), lines
+    assert any(line.startswith("wmj verify: checked: the code-record block of results.html") for line in lines), lines
+
+
+def test_against_the_fresh_run_the_code_record_block_stays_set_aside(rp7, tmp_path):
+    """An edit inside the block of the page this run wrote is never compared (its commit is this checkout's)."""
+    fresh, published = tmp_path / "fresh", tmp_path / "published"
+    shutil.copytree(rp7["fresh"], fresh)
+    shutil.copytree(rp7["repo"] / "published", published)
+    _edit_code_block(fresh / "results.html", lambda inside: b"")
+    report = run.compare_runs(fresh, published, rp7["repo"])
+    assert report.identical, report.lines
 
 
 @pytest.mark.parametrize("how", ["removed", "repeated"])
