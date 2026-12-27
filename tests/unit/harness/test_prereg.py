@@ -1085,12 +1085,23 @@ def test_read_matching_margin_parses_the_recipe(tmp_path):
 
 
 def test_within_matching_margin_boundary():
-    # at the margin: satisfied; over it: not yet satisfied (judging does not proceed)
-    assert within_matching_margin(0.30, 0.34, margin=0.05) is True  # diff 0.04 <= 0.05
+    """TC-MU5-06 (b): matched only strictly inside the margin; exactly the margin is a miss (A49 item 4: the
+    recipe says "less than", the interim code said `<=`). A miss is published and marked, never a refusal."""
+    assert within_matching_margin(0.30, 0.34, margin=0.05) is True  # diff 0.04 < 0.05
     assert within_matching_margin(0.30, 0.36, margin=0.05) is False  # diff 0.06 > 0.05
-    # An exact tie, with values a float holds exactly (0.30/0.35 differ by 0.04999...).
-    assert within_matching_margin(0.0, 0.5, margin=0.5) is True
+    # Exactly the margin, with values whose difference a float holds exactly (0.30/0.35 differ by 0.04999...).
+    assert 0.1 - 0.05 == 0.05 and 0.5 - 0.0 == 0.5
+    assert within_matching_margin(0.1, 0.05, margin=0.05) is False
+    assert within_matching_margin(0.05, 0.1, margin=0.05) is False  # either way round
+    assert within_matching_margin(0.0, 0.5, margin=0.5) is False
     assert within_matching_margin(0.0, 0.5, margin=0.25) is False
+    assert within_matching_margin(0.0, 0.0, margin=0.05) is True
+
+
+def test_within_matching_margin_says_publish_and_mark_not_refuse():
+    doc = " ".join(within_matching_margin.__doc__.split())
+    assert "must not proceed" not in doc and "re-running" not in doc
+    assert "published unchanged and marked" in doc and "strictly" in doc
 
 
 def test_a_file_named_head_in_the_repo_root_does_not_confuse_the_history_walk(tmp_path):

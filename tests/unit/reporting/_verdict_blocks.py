@@ -110,6 +110,26 @@ def set_horizon(env, steps, task="lv-control", region="training", cycle=3.5, cap
     return env
 
 
+def set_skill(env, task, region, *, vs_persistence, vs_linear):
+    """Give one skill entry chosen one-step skill scores against the two baselines (MU-5 tests: constructed
+    stand-in skills, never a measurement of a real model)."""
+    for entry in env["verdict"]["skill"]["per_task_region"]:
+        if (entry["task"], entry["region"]) == (task, region):
+            entry.update(vs_persistence=vs_persistence, vs_linear=vs_linear)
+    return env
+
+
+UNRIGGED = ("direct", "ensemble")  # the two unrigged models of `run_envelopes` (stand-in envelopes, not measurements)
+
+
+def accuracy_for(envelopes, pair=UNRIGGED, margin=0.05):
+    """The MU-5 accuracy-match record `wmj run` hands the writer, made by the harness's own function
+    (`harness.run.accuracy_match`), so the reporting tests read what the run really produces."""
+    from wmj.harness.run import accuracy_match
+
+    return accuracy_match(envelopes, pair, margin)
+
+
 def run_envelopes():
     """One world's run: two baselines, two unrigged models and a fixture, every one judged by the real judge."""
     return [
@@ -121,4 +141,5 @@ def run_envelopes():
     ]
 
 
-__all__ = ["FINGERPRINT", "META", "Forecasts", "action_response", "baseline_envelopes", "envelope", "full_envelope", "run_envelopes", "set_crps", "set_horizon"]
+__all__ = ["FINGERPRINT", "META", "UNRIGGED", "Forecasts", "accuracy_for", "action_response", "baseline_envelopes", "envelope",
+           "full_envelope", "run_envelopes", "set_crps", "set_horizon", "set_skill"]

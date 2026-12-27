@@ -20,9 +20,11 @@ from tests.unit.reporting._verdict_blocks import (
     FINGERPRINT,
     META,
     PROVENANCE,
+    accuracy_for,
     run_envelopes,
     set_crps,
     set_horizon,
+    set_skill,
 )
 from wmj.judge.limitations import JU10_DISCLOSURES
 from wmj.judge.verdict import NOT_TESTED, Verdict
@@ -43,7 +45,14 @@ def plain_run(tmp_path_factory):
 def _write(tmp_path, envelopes=None):
     from wmj.reporting.writer import write_run
 
-    return write_run(envelopes if envelopes is not None else run_envelopes(), BASELINES, tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE)
+    envelopes = envelopes if envelopes is not None else run_envelopes()
+    return write_run(envelopes, BASELINES, tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE,
+                     accuracy_match=_accuracy(envelopes))
+
+
+def _accuracy(envelopes=None):
+    """The MU-5 record `wmj run` would hand over for these envelopes (`harness.run.accuracy_match`, P6-C02d)."""
+    return accuracy_for(envelopes if envelopes is not None else run_envelopes())
 
 
 def test_tc_rp6_01_each_verdict_is_a_schema_valid_file_beside_its_charts(plain_run):
@@ -66,7 +75,8 @@ def test_the_manifest_is_the_runs_four_meta_fields_plus_package_versions(plain_r
     manifest = json.loads((plain_run / "run-manifest.json").read_text(encoding="utf-8"))
     assert manifest == {**META, "package_versions": {"numpy": version("numpy"), "matplotlib": version("matplotlib")},
                         "runtime_fingerprint": FINGERPRINT,  # owner decision 2026-10-26: the fingerprint lives here
-                        **PROVENANCE}  # P6-C02d: the code that ran, what changed since the freeze, the overrides checked
+                        **PROVENANCE,  # P6-C02d: the code that ran, what changed since the freeze, the overrides checked
+                        "accuracy_match": _accuracy()}  # P6-C02d (TC-MU5-01): MU-5's cells, recorded as handed in
 
 
 def test_the_results_page_prints_the_code_record_in_one_marked_block(plain_run):
@@ -88,7 +98,7 @@ def test_the_provenance_record_is_required_and_checked(tmp_path, change):
 
     provenance = None if change is None else {**PROVENANCE, **change}
     with pytest.raises(VerdictSchemaError):
-        write_run(run_envelopes(), BASELINES, tmp_path / "out", MARGIN, FINGERPRINT, provenance=provenance)
+        write_run(run_envelopes(), BASELINES, tmp_path / "out", MARGIN, FINGERPRINT, provenance=provenance, accuracy_match=_accuracy())
     assert list(tmp_path.iterdir()) == []
 
 
@@ -201,7 +211,7 @@ def test_the_run_needs_envelopes_and_a_set_of_baseline_names(tmp_path):
 
     for envelopes, baselines in (([], BASELINES), (run_envelopes(), ["persistence", "linear"])):
         with pytest.raises(VerdictSchemaError):
-            write_run(envelopes, baselines, tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE)
+            write_run(envelopes, baselines, tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE, accuracy_match=_accuracy(envelopes))
     assert list(tmp_path.iterdir()) == []
 
 
@@ -236,12 +246,12 @@ def test_two_worlds_into_an_empty_folder_each_get_their_files_and_page_section(t
     from wmj.reporting.writer import write_run
 
     envelopes = [full_envelope(name=n, seed=s, world=w, ref=f"opaque-{i}")
-                 for i, (n, s, w) in enumerate((("persistence", 2, "lv"), ("linear", 3, "lv"),
-                                                ("persistence", 2, "pendulum"), ("linear", 3, "pendulum")))]
+                 for i, (n, s, w) in enumerate([(n, s, w) for w in ("lv", "pendulum") for n, s in (
+                     ("persistence", 2), ("linear", 3), ("direct", 1), ("ensemble", 4))])]
     (tmp_path / "out").mkdir()
-    paths = write_run(envelopes, BASELINES, tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE)
+    paths = write_run(envelopes, BASELINES, tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE, accuracy_match=_accuracy(envelopes))
     names = sorted(p.name for p in paths.verdicts)
-    assert names == ["lv-linear.json", "lv-persistence.json", "pendulum-linear.json", "pendulum-persistence.json"]
+    assert names == [f"{w}-{n}.json" for w in ("lv", "pendulum") for n in ("direct", "ensemble", "linear", "persistence")]
     html = paths.page.read_text(encoding="utf-8")
     assert html.index("World: lv") < html.index("World: pendulum")
     assert all(p.png.exists() and p.svg.exists() and p.caption.exists() for p in paths.charts)
@@ -294,7 +304,7 @@ def test_a_symlinked_or_parentless_output_folder_is_refused(tmp_path):
     with pytest.raises(OutputFolderError, match="plain folder"):
         _write(tmp_path)
     with pytest.raises(OutputFolderError, match="parent"):
-        write_run(run_envelopes(), BASELINES, tmp_path / "missing" / "deeper" / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE)
+        write_run(run_envelopes(), BASELINES, tmp_path / "missing" / "deeper" / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE, accuracy_match=_accuracy())
     assert sorted(p.name for p in tmp_path.iterdir()) == ["out", "real"] and not any((tmp_path / "real").iterdir())
 
 
@@ -303,7 +313,7 @@ def test_the_matching_margin_is_checked_before_anything_is_written(tmp_path, mar
     from wmj.reporting.writer import write_run
 
     with pytest.raises(VerdictSchemaError, match="matching margin"):
-        write_run(run_envelopes(), BASELINES, tmp_path / "out", margin, FINGERPRINT, provenance=PROVENANCE)
+        write_run(run_envelopes(), BASELINES, tmp_path / "out", margin, FINGERPRINT, provenance=PROVENANCE, accuracy_match=_accuracy())
     assert list(tmp_path.iterdir()) == []
 
 
@@ -345,7 +355,7 @@ def test_a_nameless_output_folder_is_refused(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     for name in (".", "sub/.."):
         with pytest.raises(OutputFolderError, match="must name a folder"):
-            write_run(run_envelopes(), BASELINES, name, MARGIN, FINGERPRINT, provenance=PROVENANCE)
+            write_run(run_envelopes(), BASELINES, name, MARGIN, FINGERPRINT, provenance=PROVENANCE, accuracy_match=_accuracy())
     assert list(tmp_path.iterdir()) == []
 
 
@@ -415,7 +425,7 @@ def test_the_runtime_fingerprint_is_required_and_plain(tmp_path, fingerprint):
     from wmj.reporting.writer import write_run
 
     with pytest.raises(VerdictSchemaError):
-        write_run(run_envelopes(), BASELINES, tmp_path / "out", MARGIN, fingerprint, provenance=PROVENANCE)
+        write_run(run_envelopes(), BASELINES, tmp_path / "out", MARGIN, fingerprint, provenance=PROVENANCE, accuracy_match=_accuracy())
     assert list(tmp_path.iterdir()) == []
 
 
@@ -446,3 +456,114 @@ def test_chart2_draws_exactly_the_named_baselines_in_grey(plain_run):
         svg = (plain_run / "charts" / f"lv-{model}-horizon.svg").read_text(encoding="utf-8")
         grey = set(re.findall(r'<text[^>]*fill: ?' + style.BASELINE_COLOUR + r'[^>]*>\s*([^<]+?)\s*</text>', svg, re.IGNORECASE))
         assert grey == BASELINES - {model}, (model, grey)
+
+
+# ---- MU-5: the accuracy match recorded, printed and marked (P6-C02d; TC-MU5-01, TC-MU5-06) -------------------
+
+MARK = "not accuracy-matched; the headline comparison is not claimed here"
+
+
+def _matched_envelopes(under=True):
+    """The ordinary run with the two unrigged models' one-step skill set: every cell well under the margin, or
+    the control task's training cell exactly at it against persistence (0.1 against 0.05)."""
+    envelopes = run_envelopes()
+    by = {e["model_name"]: e for e in envelopes}
+    for entry in by["ensemble"]["verdict"]["skill"]["per_task_region"]:
+        set_skill(by["direct"], entry["task"], entry["region"], vs_persistence=entry["vs_persistence"] + 0.01,
+                  vs_linear=entry["vs_linear"] - 0.01)
+    if not under:
+        set_skill(by["direct"], "lv-control", "training", vs_persistence=0.1, vs_linear=0.3)
+        set_skill(by["ensemble"], "lv-control", "training", vs_persistence=0.05, vs_linear=0.3)
+    return envelopes
+
+
+def _page_and_chart(out):
+    return ((out / "results.html").read_text(encoding="utf-8"),
+            (out / "charts" / "lv-comparison.svg").read_text(encoding="utf-8"))
+
+
+def test_when_every_cell_is_matched_the_page_says_so_and_nothing_is_marked(tmp_path):
+    from html import unescape
+
+    from tests.unit.reporting._svg import svg_words
+    from wmj.reporting import page as page_module
+
+    envelopes = _matched_envelopes()
+    assert all(c["matched"] for c in _accuracy(envelopes))
+    _write(tmp_path, envelopes)
+    page, svg = _page_and_chart(tmp_path / "out")
+    block = page[page.index("<!-- wmj:accuracy-match:begin -->"):page.index("<!-- wmj:accuracy-match:end -->")]
+    assert page_module.ALL_MATCHED.format(margin="0.05") in unescape(block)
+    assert MARK not in page and "not accuracy-matched" not in svg_words(svg) and "†" not in svg_words(svg)
+
+
+def test_an_unmatched_cell_is_marked_on_the_page_and_in_chart4_and_its_numbers_are_unchanged(tmp_path):
+    from tests.unit.reporting._svg import says, svg_words
+
+    envelopes = _matched_envelopes(under=False)
+    cells = _accuracy(envelopes)
+    assert [c["matched"] for c in cells].count(False) == 1  # (task lv-control, training, against persistence)
+    _write(tmp_path, envelopes)
+    page, svg = _page_and_chart(tmp_path / "out")
+    assert page.count(MARK) == 1
+    assert says(svg, MARK) and "lv-control, training: against persistence" in svg_words(svg)
+    for env in envelopes:  # (d) the verdict files hold exactly the numbers handed in
+        written = json.loads((tmp_path / "out" / "verdicts" / f"lv-{env['model_name']}.json").read_text())
+        assert written == env
+    manifest = json.loads((tmp_path / "out" / "run-manifest.json").read_text(encoding="utf-8"))
+    assert manifest["accuracy_match"] == cells
+
+
+def _spoil_accuracy(change):
+    cells = _accuracy()
+    change(cells)
+    return cells
+
+
+def _set(index, **values):
+    return lambda cells: cells[index].update(values)
+
+
+@pytest.mark.parametrize("make, match", [
+    (lambda: None, "accuracy_match"),
+    (lambda: [], "accuracy_match"),
+    (lambda: _spoil_accuracy(lambda cells: cells[0].pop("matched")), "exactly"),
+    (lambda: _spoil_accuracy(_set(0, extra=1)), "exactly"),
+    (lambda: _spoil_accuracy(_set(0, skill_a=1)), "skill_a"),
+    (lambda: _spoil_accuracy(_set(0, difference=float("nan"))), "difference"),
+    (lambda: _spoil_accuracy(_set(0, matched="yes")), "matched"),
+    (lambda: _spoil_accuracy(_set(0, baseline="climatology")), "baseline"),
+    (lambda: _spoil_accuracy(_set(0, skill_a=0.123)), "verdict"),  # not the number in direct's verdict
+    (lambda: _spoil_accuracy(lambda cells: cells[0].update(skill_a=cells[0]["skill_a"], difference=0.5)), "difference"),
+    (lambda: _spoil_accuracy(lambda cells: cells[0].update(matched=not cells[0]["matched"])), "matched"),
+    (lambda: _spoil_accuracy(lambda cells: cells.append(dict(cells[0]))), "twice"),
+    (lambda: _spoil_accuracy(lambda cells: cells.pop()), "missing"),
+    (lambda: _spoil_accuracy(lambda cells: [c.update(model_b="fx-brittle") for c in cells]), "fixture"),
+    (lambda: _spoil_accuracy(lambda cells: [c.update(model_b="linear") for c in cells]), "baseline"),
+    (lambda: _spoil_accuracy(lambda cells: [c.update(model_b="direct") for c in cells]), "two different"),
+    (lambda: _spoil_accuracy(_set(0, model_b="persistence")), "one pair"),
+    (lambda: _spoil_accuracy(lambda cells: [c.update(world="pendulum") for c in cells]), "pendulum"),
+])
+def test_a_malformed_accuracy_record_is_refused_and_nothing_written(tmp_path, make, match):
+    from wmj.reporting.writer import write_run
+
+    with pytest.raises(VerdictSchemaError, match=match):
+        write_run(run_envelopes(), BASELINES, tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE,
+                  accuracy_match=make())
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_record_that_claims_a_match_at_exactly_the_margin_is_refused(tmp_path):
+    """The record must agree with the strict test it reports (as an MU-3 result must add up, `_check_action`):
+    a cell whose difference is exactly the margin and that says "matched" is refused, never printed."""
+    from wmj.reporting.writer import write_run
+
+    envelopes = _matched_envelopes(under=False)
+    cells = _accuracy(envelopes)
+    exact = next(c for c in cells if not c["matched"])
+    assert abs(exact["difference"]) == MARGIN
+    exact["matched"] = True
+    with pytest.raises(VerdictSchemaError, match="matched"):
+        write_run(envelopes, BASELINES, tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE,
+                  accuracy_match=cells)
+    assert list(tmp_path.iterdir()) == []

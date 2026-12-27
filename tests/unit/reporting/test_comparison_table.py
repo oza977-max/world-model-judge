@@ -5,7 +5,10 @@ In plain words: the table is the project's headline. These tests pin down:
 - that a tie is never called a disagreement;
 - that a fixture is never marked or named;
 - which pair the caption names;
-- that malformed input is refused, never drawn.
+- that malformed input is refused, never drawn;
+- MU-5 (P6-C02d): "equals" needs a skill difference strictly below the margin, and every column where the two
+  unrigged models are not accuracy-matched carries the mark on their two cells and in the table's footnote, with
+  every number unchanged and no fixture ever marked.
 """
 
 from __future__ import annotations
@@ -15,10 +18,12 @@ import copy
 import pytest
 
 from tests.unit.reporting._verdict_blocks import (
+    accuracy_for,
     full_envelope,
     run_envelopes,
     set_crps,
     set_horizon,
+    set_skill,
 )
 from wmj.reporting import comparison_table as ct
 from wmj.reporting import style
@@ -48,7 +53,7 @@ def _rows():
 def test_the_rank_comes_from_the_control_task_in_the_training_region_and_says_so():
     envelopes = _rows()
     set_crps(_named(envelopes)["linear"], 9.0, "lv-planning", "training")  # another task's error is ignored
-    comparison = ct.comparison_rows(envelopes, MARGIN)
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=())
     assert comparison.control_task == "lv-control"  # tolerance 0.1 against lv-planning's 0.3
     assert [r.name for r in comparison.rows] == ["persistence", "linear", "direct", "ensemble", "fx-brittle"]
     assert comparison.ranks == (1, 2, 3, 4, 5)
@@ -60,13 +65,13 @@ def test_the_rank_comes_from_the_control_task_in_the_training_region_and_says_so
 def test_equal_errors_share_a_rank():
     envelopes = _rows()
     set_crps(_named(envelopes)["direct"], 0.2)  # level with linear
-    comparison = ct.comparison_rows(envelopes, MARGIN)
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=())
     assert dict(zip([r.name for r in comparison.rows], comparison.ranks, strict=True)) == {
         "persistence": 1, "direct": 2, "linear": 2, "ensemble": 4, "fx-brittle": 5}
 
 
 def test_columns_put_training_first_in_each_task_then_the_other_regions():
-    comparison = ct.comparison_rows(_rows(), MARGIN)
+    comparison = ct.comparison_rows(_rows(), MARGIN, accuracy=())
     assert comparison.columns == (("lv-control", "training"), ("lv-control", "out-of-range"),
                                   ("lv-planning", "training"), ("lv-planning", "out-of-range"))
 
@@ -89,7 +94,7 @@ def test_a_row_is_marked_only_for_a_strict_disagreement(steps, crps, marked):
     for name, s, c in zip(("direct", "ensemble"), steps, crps, strict=True):
         set_crps(by[name], c)
         set_horizon(by[name], s, "lv-planning")
-    comparison = ct.comparison_rows(envelopes, MARGIN)
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=())
     assert {r.name for r, m in zip(comparison.rows, comparison.marked, strict=True) if m} == marked
     assert comparison.caption_pair == (("direct", "ensemble") if marked else None)
 
@@ -101,7 +106,7 @@ def test_a_fixture_is_never_marked_nor_named_however_it_ranks():
     set_horizon(fixture, 0, "lv-planning")
     for name, steps in (("persistence", 2), ("linear", 2), ("direct", 2), ("ensemble", 1)):  # real models concordant
         set_horizon(_named(envelopes)[name], steps, "lv-planning")
-    comparison = ct.comparison_rows(envelopes, MARGIN)
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=())
     assert not any(comparison.marked) and comparison.caption_pair is None
     chart = ct.build_comparison_figure(comparison)
     assert chart.caption == chart4_caption(None, fixtures_shown=True)
@@ -117,7 +122,7 @@ def test_the_caption_names_the_disagreeing_pair_closest_on_ordinary_error_better
     set_crps(by["ensemble"], 0.40)
     for name, steps in (("persistence", 2), ("linear", 2), ("direct", 2), ("ensemble", 1)):
         set_horizon(by[name], steps, "lv-planning")
-    comparison = ct.comparison_rows(envelopes, MARGIN)
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=())
     # ensemble disagrees with all three; it is closest to direct (0.41 / 0.40), and has the lower error
     assert comparison.caption_pair == ("ensemble", "direct")
     marked = {r.name for r, m in zip(comparison.rows, comparison.marked, strict=True) if m}
@@ -129,12 +134,12 @@ def test_a_world_with_no_natural_cycle_shows_a_dash_not_a_zero():
     for env in envelopes:
         for entry in env["verdict"]["trust_horizons"]["per_task"]:
             entry["natural_units"] = None
-    chart = ct.build_comparison_figure(ct.comparison_rows(envelopes, MARGIN))
+    chart = ct.build_comparison_figure(ct.comparison_rows(envelopes, MARGIN, accuracy=()))
     assert chart.table[1, 2].get_text().get_text().endswith("—")
 
 
 def test_fixture_rows_are_labelled_tinted_and_the_figure_carries_the_fixture_sentence():
-    chart = ct.build_comparison_figure(ct.comparison_rows(_rows(), MARGIN))
+    chart = ct.build_comparison_figure(ct.comparison_rows(_rows(), MARGIN, accuracy=()))
     names = [chart.table[r, 0].get_text().get_text() for r in range(1, 6)]
     fixture_row = names.index("FIXTURE: fx-brittle") + 1
     assert chart.table[fixture_row, 0].get_text().get_color() == style.FIXTURE_TEXT_COLOUR  # readable on the tint
@@ -144,7 +149,7 @@ def test_fixture_rows_are_labelled_tinted_and_the_figure_carries_the_fixture_sen
 
 def test_a_run_without_fixtures_carries_no_fixture_sentence(tmp_path):
     envelopes = [e for e in _rows() if not e["is_fixture"]]
-    paths = ct.render_comparison_chart(envelopes, tmp_path / "c", tmp_path / "t", MARGIN)
+    paths = ct.render_comparison_chart(envelopes, tmp_path / "c", tmp_path / "t", MARGIN, accuracy=())
     assert style.FIXTURE_LABEL not in paths.svg.read_text(encoding="utf-8")
 
 
@@ -183,12 +188,12 @@ def _spoil(change):
 )
 def test_input_that_does_not_add_up_is_refused(change, match):
     with pytest.raises(ct.ComparisonBlockError, match=match):
-        ct.comparison_rows(_spoil(change), MARGIN)
+        ct.comparison_rows(_spoil(change), MARGIN, accuracy=())
 
 
 def test_render_refuses_before_writing_anything(tmp_path):
     with pytest.raises(ct.ComparisonBlockError):
-        ct.render_comparison_chart([], tmp_path / "c", tmp_path / "t", MARGIN)
+        ct.render_comparison_chart([], tmp_path / "c", tmp_path / "t", MARGIN, accuracy=())
     assert not (tmp_path / "c").exists()
 
 
@@ -208,10 +213,10 @@ def test_a_realistic_world_three_regions_six_models_two_fixtures_and_long_names(
             {**template_h, "task": t, "region": r, "tolerance": 0.1 if t == "dp-control" else 0.3, "natural_units": None,
              "steps": i % 3, "world_time": (i % 3) * 0.02} for t in ("dp-control", "dp-planning") for r in regions]
         envelopes.append(env)
-    paths = ct.render_comparison_chart(envelopes, tmp_path / "c", tmp_path / "t", MARGIN)
+    paths = ct.render_comparison_chart(envelopes, tmp_path / "c", tmp_path / "t", MARGIN, accuracy=())
     svg = paths.svg.read_text(encoding="utf-8")
     assert "out-large-action" in svg and "FIXTURE: " + "f" * 40 in svg and "—" in svg
-    chart = ct.build_comparison_figure(ct.comparison_rows(envelopes, MARGIN))
+    chart = ct.build_comparison_figure(ct.comparison_rows(envelopes, MARGIN, accuracy=()))
     chart.figure.draw_without_rendering()
     for (r, c), cell in chart.table.get_celld().items():  # every cell's text fits inside its cell
         text, box = cell.get_text().get_window_extent(), cell.get_window_extent()
@@ -222,7 +227,7 @@ def test_a_skill_a_hair_below_zero_reads_as_zero_not_minus_zero():
     envelopes = _rows()
     for entry in _named(envelopes)["direct"]["verdict"]["skill"]["per_task_region"]:
         entry["vs_persistence"] = -0.001
-    chart = ct.build_comparison_figure(ct.comparison_rows(envelopes, MARGIN))
+    chart = ct.build_comparison_figure(ct.comparison_rows(envelopes, MARGIN, accuracy=()))
     texts = [cell.get_text().get_text() for cell in chart.table.get_celld().values()]
     assert not any("-0.00" in t for t in texts) and any("skill vs persistence 0.00" in t for t in texts)
 
@@ -247,7 +252,7 @@ def _discordant_pair(envelopes, a, b, crps, skill=None):
 def test_equals_is_said_only_of_a_pair_inside_the_pre_registered_margin():
     # review of P5-C04, I1: a pair 4.5 times apart on error was called "equals"
     envelopes = _discordant_pair(_rows(), "direct", "ensemble", (0.2, 0.9), skill=(0.9, 0.9))
-    chart = ct.build_comparison_figure(ct.comparison_rows(envelopes, MARGIN))
+    chart = ct.build_comparison_figure(ct.comparison_rows(envelopes, MARGIN, accuracy=()))
     assert chart.comparison.caption_pair == ("direct", "ensemble") and not chart.comparison.pair_matched
     assert "Ordinary error ranks direct ahead of ensemble; the judge trusts ensemble further ahead on lv-planning, training." in chart.caption
     assert "equals" not in chart.caption
@@ -259,7 +264,7 @@ def test_a_pair_equal_by_the_margin_says_equals():
     skills = next(e for e in by["ensemble"]["verdict"]["skill"]["per_task_region"] if (e["task"], e["region"]) == ("lv-control", "training"))
     for entry in by["direct"]["verdict"]["skill"]["per_task_region"]:
         entry.update(vs_persistence=skills["vs_persistence"] + 0.049, vs_linear=skills["vs_linear"] - 0.049)  # just inside
-    comparison = ct.comparison_rows(envelopes, MARGIN)
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=())
     assert comparison.pair_matched and "are equals; the judge does not" in ct.build_comparison_figure(comparison).caption
 
 
@@ -271,7 +276,7 @@ def test_a_pair_equal_by_the_margin_is_named_before_a_closer_unequal_one():
         entry.update(vs_persistence=-5.0)
     for entry in by["ensemble"]["verdict"]["skill"]["per_task_region"]:
         entry.update(vs_persistence=_skill(by["direct"])[0], vs_linear=_skill(by["direct"])[1])
-    comparison = ct.comparison_rows(envelopes, MARGIN)
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=())
     assert comparison.caption_pair == ("direct", "ensemble") and comparison.pair_matched
 
 
@@ -283,7 +288,7 @@ def _skill(env):
 @pytest.mark.parametrize("margin", [0.0, 1.0, -0.1, 0, "0.05", float("nan"), None])
 def test_the_matching_margin_must_be_a_number_between_0_and_1(margin):
     with pytest.raises(ct.ComparisonBlockError, match="matching margin"):
-        ct.comparison_rows(_rows(), margin)
+        ct.comparison_rows(_rows(), margin, accuracy=())
 
 
 def test_a_model_judged_with_another_tolerance_is_refused():
@@ -292,7 +297,7 @@ def test_a_model_judged_with_another_tolerance_is_refused():
         if entry["task"] == "lv-planning":
             entry["tolerance"] = 0.5
     with pytest.raises(ct.ComparisonBlockError, match="tolerances"):
-        ct.comparison_rows(envelopes, MARGIN)
+        ct.comparison_rows(envelopes, MARGIN, accuracy=())
 
 
 def test_ties_on_error_are_listed_by_name_and_the_caption_tie_breaks_by_name():
@@ -301,7 +306,7 @@ def test_ties_on_error_are_listed_by_name_and_the_caption_tie_breaks_by_name():
     set_crps(by["fx-brittle"], 0.9)
     for name in ("persistence", "linear", "direct", "ensemble"):
         set_crps(by[name], 0.5)
-    comparison = ct.comparison_rows(envelopes, MARGIN)
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=())
     assert [r.name for r in comparison.rows][:4] == ["direct", "ensemble", "linear", "persistence"]
     set_crps(by["direct"], 0.4)
     set_crps(by["ensemble"], 0.4)
@@ -312,7 +317,7 @@ def test_ties_on_error_are_listed_by_name_and_the_caption_tie_breaks_by_name():
     for env in (by["linear"], by["persistence"]):
         for entry in env["verdict"]["skill"]["per_task_region"]:
             entry.update(vs_persistence=9.0)  # unequal by skill: the caption ranks
-    comparison = ct.comparison_rows(envelopes, MARGIN)
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=())
     assert comparison.caption_pair == ("direct", "linear")
 
 
@@ -342,7 +347,7 @@ def test_the_apart_caption_names_the_column_where_the_second_model_leads_even_wh
     set_horizon(by["ensemble"], 1, "lv-planning", "training")  # direct leads in three columns, ensemble in one
     for entry in by["ensemble"]["verdict"]["skill"]["per_task_region"]:
         entry.update(vs_persistence=9.0)  # not equal by the margin
-    comparison = ct.comparison_rows(envelopes, MARGIN)
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=())
     assert comparison.caption_pair == ("direct", "ensemble") and comparison.lead_column == ("lv-planning", "training")
     assert ct.build_comparison_figure(comparison).caption.endswith(
         "the judge trusts ensemble further ahead on lv-planning, training.")
@@ -361,9 +366,9 @@ def test_the_lead_column_is_the_largest_lead_first_in_column_order_on_a_tie():
     set_horizon(by["ensemble"], 1, "lv-planning")  # two columns with the same one-step lead
     for entry in by["ensemble"]["verdict"]["skill"]["per_task_region"]:
         entry.update(vs_persistence=9.0)
-    assert ct.comparison_rows(envelopes, MARGIN).lead_column == ("lv-control", "training")
+    assert ct.comparison_rows(envelopes, MARGIN, accuracy=()).lead_column == ("lv-control", "training")
     set_horizon(by["ensemble"], 2, "lv-planning")  # now the planning lead is larger
-    assert ct.comparison_rows(envelopes, MARGIN).lead_column == ("lv-planning", "training")
+    assert ct.comparison_rows(envelopes, MARGIN, accuracy=()).lead_column == ("lv-planning", "training")
 
 
 def test_a_pair_exactly_at_the_margin_is_equal_as_mu5_counts_it():
@@ -391,7 +396,7 @@ def test_a_world_time_of_exactly_one_is_singular():
 
 def test_without_fixtures_the_agree_caption_keeps_the_spec_wording(tmp_path):
     envelopes = [e for e in _rows() if not e["is_fixture"]]
-    paths = ct.render_comparison_chart(envelopes, tmp_path / "c", tmp_path / "t", MARGIN)
+    paths = ct.render_comparison_chart(envelopes, tmp_path / "c", tmp_path / "t", MARGIN, accuracy=())
     assert paths.caption.read_text(encoding="utf-8") == chart4_caption(None)
 
 
@@ -409,7 +414,7 @@ def test_tc_ju7_03_the_table_shows_a_capped_cell_as_at_least_and_a_measured_cell
     by = _named(envelopes)
     set_horizon(by["direct"], 3, "lv-control", "training", capped=True)
     set_horizon(by["ensemble"], 2, "lv-control", "training", capped=False)
-    comparison = ct.comparison_rows(envelopes, MARGIN)
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=())
     chart = ct.build_comparison_figure(comparison)
     column = 2 + comparison.columns.index(("lv-control", "training"))
     cell = {r.name: chart.table[i + 1, column].get_text().get_text() for i, r in enumerate(comparison.rows)}
@@ -422,11 +427,135 @@ def test_a_trust_horizon_whose_capped_is_not_true_or_false_is_refused(bad):
     envelopes = _rows()
     envelopes[0]["verdict"]["trust_horizons"]["per_task"][0]["capped"] = bad
     with pytest.raises(ct.ComparisonBlockError, match="capped"):
-        ct.comparison_rows(envelopes, MARGIN)
+        ct.comparison_rows(envelopes, MARGIN, accuracy=())
 
 
 def test_a_trust_horizon_without_capped_is_refused():
     envelopes = _rows()
     envelopes[0]["verdict"]["trust_horizons"]["per_task"][0].pop("capped")
     with pytest.raises(ct.ComparisonBlockError, match="trust_horizons entry"):
-        ct.comparison_rows(envelopes, MARGIN)
+        ct.comparison_rows(envelopes, MARGIN, accuracy=())
+
+
+# ---- MU-5: the strict margin and the "not accuracy-matched" mark (P6-C02d, TC-MU5-06) ------------------------
+
+MARK = "not accuracy-matched; the headline comparison is not claimed here"
+
+
+def _bare(name, vs_persistence, vs_linear):
+    return ct.Row(name, False, 0.5, vs_persistence, vs_linear, ())
+
+
+def test_tc_mu5_06_matched_is_strict_exactly_the_margin_is_not_equal():
+    assert 0.1 - 0.05 == 0.05  # exactly the margin as a float
+    assert ct.matched(_bare("a", 0.1, 0.3), _bare("b", 0.05, 0.3), MARGIN) is False  # against persistence
+    assert ct.matched(_bare("a", 0.3, 0.05), _bare("b", 0.3, 0.1), MARGIN) is False  # against linear
+    assert ct.matched(_bare("a", 0.3, 0.3), _bare("b", 0.32, 0.29), MARGIN) is True  # well under, both
+
+
+def test_the_equals_caption_is_not_used_at_exactly_the_margin():
+    envelopes = _discordant_pair(_rows(), "direct", "ensemble", (0.40, 0.41))
+    by = _named(envelopes)
+    set_skill(by["direct"], "lv-control", "training", vs_persistence=0.1, vs_linear=0.3)
+    set_skill(by["ensemble"], "lv-control", "training", vs_persistence=0.05, vs_linear=0.3)
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=())
+    caption = ct.build_comparison_figure(comparison).caption
+    assert comparison.caption_pair == ("direct", "ensemble") and not comparison.pair_matched
+    assert "are equals" not in caption and "Ordinary error ranks direct ahead of ensemble" in caption
+
+
+# per (task, region): the two unrigged models' (vs_persistence, vs_linear); differences under, at and over 0.05
+MU5_SKILLS = {
+    ("lv-control", "training"): ((0.30, 0.62), (0.32, 0.60)),  # both under: matched
+    ("lv-control", "out-of-range"): ((0.1, -0.40), (0.05, -0.41)),  # exactly the margin against persistence
+    ("lv-planning", "training"): ((0.30, 0.5), (0.31, 0.4)),  # over against linear
+    ("lv-planning", "out-of-range"): ((0.2, 0.2), (0.2, 0.2)),  # equal: matched
+}
+UNMATCHED = {("lv-control", "out-of-range"): ("persistence",), ("lv-planning", "training"): ("linear",)}
+
+
+def _mu5_envelopes(skills=MU5_SKILLS):
+    envelopes = _rows()
+    by = _named(envelopes)
+    for (task, region), ((dp, dl), (ep, el)) in skills.items():
+        set_skill(by["direct"], task, region, vs_persistence=dp, vs_linear=dl)
+        set_skill(by["ensemble"], task, region, vs_persistence=ep, vs_linear=el)
+    return envelopes
+
+
+def _cells(chart):
+    return {(r, c): cell.get_text().get_text() for (r, c), cell in chart.table.get_celld().items()}
+
+
+def _footnote(chart):
+    return [t.get_text() for t in chart.figure.texts]
+
+
+def test_tc_mu5_06_chart4_marks_the_unrigged_cells_of_each_unmatched_column_and_changes_no_number():
+    envelopes = _mu5_envelopes()
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=accuracy_for(envelopes))
+    assert comparison.unmatched == (("lv-control", "out-of-range", ("persistence",)),
+                                    ("lv-planning", "training", ("linear",)))
+    marked, plain = ct.build_comparison_figure(comparison), ct.build_comparison_figure(
+        ct.comparison_rows(envelopes, MARGIN, accuracy=()))
+    names = [r.name for r in comparison.rows]
+    expected = {(1 + names.index(model), 2 + comparison.columns.index(column))
+                for model in ("direct", "ensemble") for column in UNMATCHED}
+    marked_cells, plain_cells = _cells(marked), _cells(plain)
+    assert marked_cells.keys() == plain_cells.keys()
+    differing = {key for key in marked_cells if marked_cells[key] != plain_cells[key]}
+    assert differing == expected  # only the two unrigged models' cells in the unmatched columns; no fixture
+    for key in differing:  # (d) the mark is added; every number stays as it was
+        first, _, rest = plain_cells[key].partition("\n")
+        assert marked_cells[key] == f"{first} {ct.MARK_SYMBOL}\n{rest}"
+    footnote = "\n".join(_footnote(marked))
+    assert f"{ct.MARK_SYMBOL} {MARK}" in footnote
+    assert "lv-control, out-of-range: against persistence" in footnote
+    assert "lv-planning, training: against linear" in footnote
+    assert "lv-control, training" not in footnote and "lv-planning, out-of-range" not in footnote
+    assert not any(MARK in t for t in _footnote(plain)) and ct.MARK_SYMBOL not in "".join(plain_cells.values())
+    assert marked.caption == plain.caption  # the caption's fixed sentence forms are untouched (A39 item 29)
+
+
+def test_an_unmatched_ordinary_error_column_marks_the_rank_cell_and_both_baselines_are_named():
+    # over against persistence (0.5 against 0.3) and exactly the margin against linear (0.1 against 0.05)
+    skills = {**MU5_SKILLS, ("lv-control", "training"): ((0.5, 0.1), (0.3, 0.05))}
+    envelopes = _mu5_envelopes(skills)
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=accuracy_for(envelopes))
+    chart = ct.build_comparison_figure(comparison)
+    names = [r.name for r in comparison.rows]
+    for model in ("direct", "ensemble"):
+        assert chart.table[1 + names.index(model), 1].get_text().get_text().split("\n")[0].endswith(f" {ct.MARK_SYMBOL}")
+    assert ct.MARK_SYMBOL not in chart.table[1 + names.index("linear"), 1].get_text().get_text()
+    assert "lv-control, training: against persistence and linear" in "\n".join(_footnote(chart))
+
+
+def test_when_every_cell_is_matched_chart4_carries_no_mark():
+    matched_skills = {key: ((0.3, 0.3), (0.31, 0.29)) for key in MU5_SKILLS}
+    envelopes = _mu5_envelopes(matched_skills)
+    chart = ct.build_comparison_figure(ct.comparison_rows(envelopes, MARGIN, accuracy=accuracy_for(envelopes)))
+    assert chart.comparison.unmatched == ()
+    assert ct.MARK_SYMBOL not in "".join(_cells(chart).values()) and not any(MARK in t for t in _footnote(chart))
+
+
+def test_the_mark_survives_into_the_saved_svg(tmp_path):
+    from tests.unit.reporting._svg import says
+
+    envelopes = _mu5_envelopes()
+    paths = ct.render_comparison_chart(envelopes, tmp_path / "c", tmp_path / "t", MARGIN, accuracy=accuracy_for(envelopes))
+    svg = paths.svg.read_text(encoding="utf-8")
+    assert says(svg, MARK) and says(svg, "lv-planning, training: against linear")
+
+
+@pytest.mark.parametrize("change, match", [
+    (lambda cells: [{**c, "model_a": "fx-brittle"} for c in cells], "fixture"),
+    (lambda cells: [{**c, "model_b": "nobody"} for c in cells], "nobody"),
+    (lambda cells: [{**c, "world": "pendulum"} for c in cells], "world"),
+    (lambda cells: [{**c, "region": "elsewhere"} for c in cells], "elsewhere"),
+    (lambda cells: [{**c, "matched": 1} for c in cells], "matched"),
+    (lambda cells: "not a list", "accuracy"),
+])
+def test_an_accuracy_record_chart4_cannot_place_is_refused(change, match):
+    envelopes = _mu5_envelopes()
+    with pytest.raises(ct.ComparisonBlockError, match=match):
+        ct.comparison_rows(envelopes, MARGIN, accuracy=change(accuracy_for(envelopes)))

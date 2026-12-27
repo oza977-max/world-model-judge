@@ -19,7 +19,7 @@ from tests.unit.harness._standin import (
     small_config,
     standin_roster,
 )
-from wmj.harness import trials
+from wmj.harness import run, trials
 from wmj.harness.training import TrainingDataError
 from wmj.reporting import writer
 
@@ -69,13 +69,15 @@ def test_a_stand_in_run_produces_envelopes_the_writer_accepts_and_writes(recorde
         assert all(e["meta"] == META for e in group)
         assert {e["model_name"] for e in group if e["is_fixture"]} == {n for n in names if n.startswith("fx-")}
         assert [e["model_ref"] for e in group] == [f"opaque-index-{i}" for i in range(len(names))]
-    # Drawing every chart of all twelve envelopes takes about a minute; one world's baselines, one fixture and
-    # the stand-in exercise every kind of section the page has.
+    # Drawing every chart of all fourteen envelopes takes about a minute; one world's baselines, one fixture and
+    # the two stand-ins exercise every kind of section the page has.
     some = [e for e in result.envelopes
-            if e["verdict"]["world"] == "lv" and e["model_name"] in ("linear", "persistence", "fx-brittle", "standin")]
+            if e["verdict"]["world"] == "lv"
+            and e["model_name"] in ("linear", "persistence", "fx-brittle", "standin", "standin-two")]
     writer.write_run(some, result.baseline_names, tmp_path / "out", 0.05, {"machine": "test"},
                      provenance={"code_commit": "0" * 40, "changed_since_freeze": [],
-                                 "environment_overrides_refused": ["NPY_*"]})
+                                 "environment_overrides_refused": ["NPY_*"]},
+                     accuracy_match=run.accuracy_match(some, ("standin", "standin-two"), 0.05))
     page = (tmp_path / "out" / "results.html").read_text(encoding="utf-8")
     assert "FIXTURE: fx-brittle" in page and "World: lv" in page
 

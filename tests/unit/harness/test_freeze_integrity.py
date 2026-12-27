@@ -32,6 +32,7 @@ from tests.unit.harness import _standin
 from tests.unit.harness.test_prereg import _git
 from tests.unit.harness.test_run_command import (
     COMMAND_ROSTER,
+    MODELS_LINE,
     PREDICTION,
     RECIPE,
     ROOT,
@@ -482,7 +483,7 @@ def test_a_missing_repeated_unknown_or_malformed_key_is_refused_naming_it(tmp_pa
 
 
 def test_a_measurement_key_written_outside_its_section_is_refused(tmp_path, monkeypatch, capsys, built):
-    recipe = RECIPE.replace("graded_step: 1\n", "").replace("\nmodels: standin\n", "\nmodels: standin\ngraded_step: 1\n")
+    recipe = RECIPE.replace("graded_step: 1\n", "").replace("\n" + MODELS_LINE, "\n" + MODELS_LINE + "graded_step: 1\n")
     repo, _sha = _frozen_repo(tmp_path, recipe=recipe)
     err = _refused(repo, monkeypatch, capsys)
     assert "graded_step" in err and "section" in err and built == []
@@ -527,12 +528,12 @@ def test_tc_mu6_11_an_unrigged_model_added_to_the_roster_is_refused_before_any_r
     rolled = []
     real_roll_out = trials.roll_out
     monkeypatch.setattr(trials, "roll_out", lambda *a, **k: rolled.append(1) or real_roll_out(*a, **k))
-    recipe = RECIPE.replace("\nmodels: standin\n", "\nmodels: standin, standin-two\n")
-    repo, _sha = _frozen_repo(tmp_path, recipe=recipe, prediction=PREDICTION + "And standin-two.\n")
+    recipe = RECIPE.replace("\n" + MODELS_LINE, "\nmodels: standin, standin-two, standin-three\n")
+    repo, _sha = _frozen_repo(tmp_path, recipe=recipe, prediction=PREDICTION + "And standin-three.\n")
     roster = trials.roster()
-    monkeypatch.setattr(trials, "roster", lambda: {**roster, "standin-two": roster["standin"]})
+    monkeypatch.setattr(trials, "roster", lambda: {**roster, "standin-three": roster["standin"]})
     err = _refused(repo, monkeypatch, capsys)
-    assert "standin-two" in err and "unrigged_models" in err
+    assert "standin-three" in err and "unrigged_models" in err
     assert rolled == []  # refused once the models were built, before a single forecast
     assert "standin" in built
 

@@ -5,7 +5,7 @@ pre-registration is frozen, and the four fixtures are built on `direct`'s traine
 either (backlog A42 item 2). These tests therefore run the real loop on a roster that contains:
 - the two real baselines;
 - the real fixture classes, wrapped round a stand-in core that is not a trained network;
-- one small test-only "honest" model.
+- two small test-only "honest" models (`standin`, `standin-two`): MU-5 compares exactly two unrigged models.
 Nothing here describes the real `direct` model.
 """
 
@@ -103,6 +103,15 @@ class StandInModel:
         return Prediction(mean=mean[0].copy(), spread=spread[0].copy())
 
 
+class StandInModelTwo(StandInModel):
+    """A second test-only unrigged model, so a run has the two unrigged models MU-5 compares (P6-C02d). Its guess
+    is the first stand-in's; its stated spread is half as wide again, so the two are judged differently."""
+
+    def predict_batch(self, states, actions):
+        mean, spread = self._core.predict_batch(states, actions)
+        return mean, 1.5 * spread
+
+
 def standin_roster() -> dict:
     return {
         "fx-action-blind": lambda ctx, seeds, training: FxActionBlind(ctx, StandInCore(ctx)),
@@ -114,6 +123,7 @@ def standin_roster() -> dict:
         "linear": linear_factory,
         "persistence": persistence_factory,
         "standin": lambda ctx, seeds, training: StandInModel(ctx),
+        "standin-two": lambda ctx, seeds, training: StandInModelTwo(ctx),
     }
 
 

@@ -69,18 +69,19 @@ def definitions(**values) -> str:
 SMALL_DEFINITIONS = {
     "trials_per_region": _standin.N_SMALL, "rollout_horizon": _standin.H_SMALL, "training_horizon": 60,
     "divergence_starts": 4, "climatology_starts": 4, "climatology_steps_per_start": 400, "climatology_bins": 4,
-    "climatology_min_samples_per_bin": 20, "action_response_probe_states": 4, "unrigged_models": "standin",
+    "climatology_min_samples_per_bin": 20, "action_response_probe_states": 4, "unrigged_models": "standin, standin-two",
 }
 TRAINING_LINES = "".join(  # the real recipe's training constants, which the run compares with the code
     re.search(rf"^{key}: .*\n", (ROOT / "prereg" / "recipe.md").read_text(encoding="utf-8"), re.MULTILINE).group(0)
     for key in ("epochs", "batch_size", "beta_nll", "lr_initial", "lr_final", "ensemble_members",
                 "sufficiency_tolerance", "sufficiency_seeds")
 )
+MODELS_LINE = "models: standin, standin-two\n"  # the two unrigged stand-ins MU-5 compares (P6-C02d)
 RECIPE_HEAD = (
     "# a small recipe for the command tests\n"
     "training_trajectories: 40\nsubsample_pairs: 400\nkick_pairs: 1\nheldout_pairs: 50\ngradcheck_pairs: 4\n"
     "heldout_kick_pairs: 1\nmatching_margin: 0.05\n"
-    f"run_seed: {SEED}\n" + KICK_KEYS + "models: standin\n" + TRAINING_LINES + "\n"
+    f"run_seed: {SEED}\n" + KICK_KEYS + MODELS_LINE + TRAINING_LINES + "\n"
 )
 
 
@@ -90,7 +91,7 @@ def recipe_with(**values) -> str:
 
 
 RECIPE = recipe_with()
-PREDICTION = "We predict the standin model is judged.\n"
+PREDICTION = "We predict the standin and standin-two models are judged.\n"
 SMALL = {"n_trials": _standin.N_SMALL, "horizon": _standin.H_SMALL, "training_horizon": 60, "divergence_starts": 4,
          "climatology_starts": 4, "climatology_steps": 400, "climatology_bins": 4, "climatology_min_samples": 20,
          "probe_states": 4}
@@ -136,7 +137,7 @@ def _switch_on_hooks(repo):
     subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", ".githooks"], check=True)
 
 
-COMMAND_ROSTER = ("fx-brittle", "linear", "persistence", "standin")  # small: drawing every chart is the slow part
+COMMAND_ROSTER = ("fx-brittle", "linear", "persistence", "standin", "standin-two")  # small: drawing every chart is the slow part
 
 
 def _counting(name, factory, built):
@@ -248,10 +249,36 @@ def test_tc_nf1_11_the_manifest_records_the_environment_and_the_overrides_it_ref
     assert manifest["environment_overrides_refused"] == ["NPY_*", "OPENBLAS_* (except OPENBLAS_NUM_THREADS=1)"]
 
 
+def test_tc_mu5_01_the_manifest_records_every_cell_of_the_two_unrigged_models_really_judged(one_run):
+    """TC-MU5-01, the manifest half, on skills the stand-in run really judged: one cell per (world, task, region,
+    baseline) of the pair's skill blocks, each with both skills, their difference and `matched`; the page prints
+    the same cells inside its own marked block. Whatever the cells say, the run wrote `out/` (exit 0)."""
+    repo = one_run["repo"]
+    manifest = json.loads((repo / "out" / "run-manifest.json").read_text(encoding="utf-8"))
+    cells = manifest["accuracy_match"]
+    verdicts = {(p.stem.split("-", 1)[0], json.loads(p.read_text())["model_name"]): json.loads(p.read_text())
+                for p in (repo / "out" / "verdicts").iterdir()}
+    expected_keys = [(world, entry["task"], entry["region"], baseline) for world in sorted(trials.WORLDS)
+                     for entry in sorted(verdicts[(world, "standin")]["verdict"]["skill"]["per_task_region"],
+                                         key=lambda e: (e["task"], e["region"]))
+                     for baseline in ("persistence", "linear")]
+    assert [(c["world"], c["task"], c["region"], c["baseline"]) for c in cells] == expected_keys
+    for cell in cells:
+        assert (cell["model_a"], cell["model_b"]) == ("standin", "standin-two")
+        for model, skill in ((cell["model_a"], cell["skill_a"]), (cell["model_b"], cell["skill_b"])):
+            entry = next(e for e in verdicts[(cell["world"], model)]["verdict"]["skill"]["per_task_region"]
+                         if (e["task"], e["region"]) == (cell["task"], cell["region"]))
+            assert skill == entry[f"vs_{cell['baseline']}"]
+        assert cell["difference"] == cell["skill_a"] - cell["skill_b"] and type(cell["matched"]) is bool
+    assert one_run["run"][0] == 0
+    page = (repo / "out" / "results.html").read_text(encoding="utf-8")
+    assert page.count("<!-- wmj:accuracy-match:begin -->") == 1 == page.count("<!-- wmj:accuracy-match:end -->")
+
+
 def test_wmj_verify_finds_a_fresh_run_identical_to_the_published_copy_and_writes_nothing(one_run):
     code, printed = one_run["verify"]
     assert code == 0
-    assert "identical: all 8 verdict files and the run manifest match" in printed and "differ" not in printed
+    assert "identical: all 10 verdict files and the run manifest match" in printed and "differ" not in printed
     assert one_run["after"] == one_run["before"]  # verify never writes into published/ or out/
 
 
@@ -296,7 +323,7 @@ def test_an_edit_to_the_frozen_recipe_is_refused_before_any_model_is_built(tmp_p
 
 
 def test_an_unrigged_model_without_a_preregistration_entry_is_refused_before_it_is_run(tmp_path, monkeypatch, stand_in, capsys):
-    repo, _sha = _frozen_repo(tmp_path, recipe=RECIPE.replace("\nmodels: standin\n", "\n"))
+    repo, _sha = _frozen_repo(tmp_path, recipe=RECIPE.replace("\n" + MODELS_LINE, "\n"))
     rolled = []
     real = trials.roll_out
     monkeypatch.setattr(trials, "roll_out", lambda model, *a, **k: rolled.append(type(model).__name__) or real(model, *a, **k))
@@ -357,7 +384,7 @@ def two_copies(one_run, tmp_path):
 
 def test_identical_copies_compare_identical(two_copies):
     report = run.compare_runs(*two_copies)
-    assert report.identical and report.lines[0].startswith("identical: all 8 verdict files")
+    assert report.identical and report.lines[0].startswith("identical: all 10 verdict files")
 
 
 def test_a_verdict_that_differs_by_one_byte_is_named(two_copies):

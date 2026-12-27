@@ -18,9 +18,13 @@ SCRIPT = """
 import sys
 from pathlib import Path
 sys.path.insert(0, {root!r})
-from tests.unit.reporting._verdict_blocks import FINGERPRINT, PROVENANCE, run_envelopes
+from tests.unit.reporting._verdict_blocks import FINGERPRINT, PROVENANCE, accuracy_for, run_envelopes, set_skill
 from wmj.reporting.writer import write_run
-write_run(run_envelopes(), frozenset({{"persistence", "linear"}}), Path({out!r}), 0.05, FINGERPRINT, provenance=PROVENANCE)
+envelopes = run_envelopes()
+set_skill(envelopes[2], "lv-control", "training", vs_persistence=0.1, vs_linear=0.3)  # direct
+set_skill(envelopes[3], "lv-control", "training", vs_persistence=0.05, vs_linear=0.3)  # ensemble: exactly the margin
+write_run(envelopes, frozenset({{"persistence", "linear"}}), Path({out!r}), 0.05, FINGERPRINT, provenance=PROVENANCE,
+          accuracy_match=accuracy_for(envelopes))  # Chart 4 then carries the MU-5 mark and its footnote
 """
 
 
