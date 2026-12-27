@@ -539,6 +539,9 @@ def _set(index, **values):
     (lambda: _spoil_accuracy(lambda cells: cells[0].update(matched=not cells[0]["matched"])), "matched"),
     (lambda: _spoil_accuracy(lambda cells: cells.append(dict(cells[0]))), "twice"),
     (lambda: _spoil_accuracy(lambda cells: cells.pop()), "missing"),
+    # a cell the verdicts do not have, the rest complete (review of P6-C02d, pass 2, 2A-3)
+    (lambda: _spoil_accuracy(lambda cells: cells.append(dict(cells[0], region="nowhere"))),
+     r"does not cover the verdicts' cells: missing \[\], extra \[\(.*'nowhere'"),
     (lambda: _spoil_accuracy(lambda cells: [c.update(model_b="fx-brittle") for c in cells]), "fixture"),
     (lambda: _spoil_accuracy(lambda cells: [c.update(model_b="linear") for c in cells]), "baseline"),
     (lambda: _spoil_accuracy(lambda cells: [c.update(model_b="direct") for c in cells]), "two different"),

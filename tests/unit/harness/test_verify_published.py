@@ -363,12 +363,53 @@ def test_a_code_commit_that_this_repository_holds_but_whose_code_differs_is_name
                              for line in _differ(lines)), lines
 
 
-def test_a_published_changed_since_freeze_that_git_does_not_bear_out_is_a_difference(reader, capsys):
+GIT_DISAGREES = "is not what git says changed between the freeze commit and code_commit"  # `_check_code`'s own line
+
+
+def test_a_published_changed_since_freeze_that_git_does_not_bear_out_is_a_difference(reader, rp7, capsys):
     """Set aside in the byte comparison, but not unchecked: the published list must be what git says changed
     between the freeze commit and the published `code_commit`, or an edit could hide a change after the freeze."""
-    _rewrite_manifest(reader["published"], lambda data: data.update(changed_since_freeze=["src/wmj/hidden.py"]))
+    false = ["src/wmj/hidden.py"]
+    _rewrite_manifest(reader["published"], lambda data: data.update(changed_since_freeze=false))
+    # the page's block printed for the same false list, so the block check (B-1) agrees with the manifest and only
+    # the git check is left to see it (review of P6-C02d, pass 2, B2-1)
+    block = page.code_record_block(page.CodeRecord(rp7["run_commit"], tuple(false))).encode("utf-8")
+    _edit_code_block(reader["published"] / "results.html", lambda inside: block)
     code, lines, _err = _verify(capsys)
-    assert code == 1 and any("changed_since_freeze" in line for line in _differ(lines)), lines
+    assert code == 1, lines
+    assert any(line.startswith("wmj verify: checked: the code-record block of results.html") for line in lines), lines
+    differ = _differ(lines)
+    assert len(differ) == 1 and GIT_DISAGREES in differ[0] and "src/wmj/hidden.py" in differ[0], lines
+
+
+@pytest.mark.parametrize("value", ["--output={out}", "HEAD", "not-a-commit", None],
+                         ids=["an-option", "a-ref-name", "not-a-hash", "null"])
+def test_a_published_prereg_commit_that_is_not_a_full_commit_id_is_a_difference_and_never_reaches_git(reader,
+                                                                                                    tmp_path, capsys,
+                                                                                                    value):
+    """The published `prereg_commit` is read from a file anyone can edit: like `code_commit`, it must be a full
+    commit id before git is asked anything with it, so `--output=<path>` is never an option to `git diff` (it would
+    write a file) (review of P6-C02d, pass 2, B2-2)."""
+    out = tmp_path / "written-by-git"
+    given = value.format(out=out) if isinstance(value, str) else value
+    _rewrite_manifest(reader["published"], lambda data: data.update(prereg_commit=given))
+    code, lines, _err = _verify(capsys)
+    assert code == 1, lines
+    assert any("prereg_commit" in line and "not a full commit id" in line for line in _differ(lines)), lines
+    assert not out.exists()
+
+
+def test_a_published_changed_since_freeze_holding_a_lone_surrogate_is_a_difference_not_a_traceback(rp7, tmp_path):
+    """A list JSON can hold but the page could never print (a lone UTF-16 surrogate cannot be written as UTF-8):
+    the block check names it as a difference (review of P6-C02d, pass 2, B2-3)."""
+    fresh, published = tmp_path / "fresh", tmp_path / "published"
+    shutil.copytree(rp7["fresh"], fresh)
+    shutil.copytree(rp7["repo"] / "published", published)
+    _rewrite_manifest(published, lambda data: data.update(changed_since_freeze=["\ud800"]))
+    report = run.compare_runs(fresh, published, rp7["repo"])
+    assert not report.identical
+    assert any(line.startswith("differ: the code-record block of results.html cannot be checked") for line in
+               report.lines), report.lines
 
 
 def test_a_changed_code_commit_and_changed_since_freeze_alone_are_only_reported(rp7, tmp_path):

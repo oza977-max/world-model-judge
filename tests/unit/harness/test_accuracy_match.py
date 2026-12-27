@@ -261,3 +261,19 @@ def test_a_recipe_that_does_not_name_exactly_two_unrigged_models_is_refused_befo
     assert cli.main(["run"]) == 1
     err = capsys.readouterr().err
     assert "refused" in err and "unrigged_models" in err and "exactly two" in err and stand_in == []
+
+
+def test_a_recipe_naming_three_unrigged_models_all_in_the_roster_is_refused_by_the_count_itself(
+        tmp_path, monkeypatch, capsys, stand_in):  # noqa: F811
+    """Three names, every one of them in the roster, so no later check can be what refuses it: the count check
+    itself must, before any model is built, with its own words (review of P6-C02d, pass 2, 2A-2)."""
+    names = "standin, standin-two, persistence"
+    assert {"standin", "standin-two", "persistence"} <= set(trials.roster())
+    repo, _sha = _frozen_repo(tmp_path, recipe=recipe_with(unrigged_models=names))
+    monkeypatch.chdir(repo)
+    assert cli.main(["run"]) == 1
+    err = capsys.readouterr().err
+    assert "names ['persistence', 'standin', 'standin-two']" in err, err  # sorted, as the recipe parser returns them
+    assert ("MU-5's accuracy match compares exactly two unrigged models, so the recipe must name exactly two"
+            in err), err
+    assert stand_in == []

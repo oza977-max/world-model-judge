@@ -320,6 +320,66 @@ def test_a_clean_annotated_tag_on_a_commit_still_goes_through(tmp_path):
     assert _git(remote, "rev-parse", "v1").strip() == _git(work, "rev-parse", "v1").strip()
 
 
+# ---- review of P6-C02d, pass 2, B2-4: a quoted signature marker hides nothing ------------------------------------
+
+
+@pytest.mark.parametrize("message", [f"subject\n\n-----BEGIN PGP SIGNATURE-----\nthanks to {TERM}",
+                                     f"subject\n\ngpgsig quoted\n {TERM} on the next line"],
+                         ids=["a-quoted-begin-marker", "a-line-starting-gpgsig"])
+def test_a_term_after_a_quoted_signature_marker_in_a_commit_message_stops_the_push(tmp_path, message):
+    remote, work = _clone(tmp_path)
+    before = _remote_main(remote)
+    sha = _commit(work, {"b.txt": "harmless\n"}, message)
+    result = _push(work, TERM)
+    assert result.returncode != 0 and f"message of commit {sha[:12]}" in result.stderr, result.stderr
+    assert TERM not in result.stderr.lower()
+    assert _remote_main(remote) == before
+
+
+def test_a_term_after_a_quoted_signature_marker_in_a_tag_message_stops_the_push(tmp_path):
+    remote, work = _clone(tmp_path)
+    _git(work, "tag", "-a", "v1", "-m", f"release\n-----BEGIN PGP SIGNATURE-----\nthanks to {TERM}")
+    tag = _git(work, "rev-parse", "v1").strip()
+    result = _push(work, TERM, "refs/tags/v1")
+    assert result.returncode != 0 and f"message of tag {tag[:12]}" in result.stderr, result.stderr
+    assert _git(remote, "tag", "--list").strip() == ""
+
+
+def _hand_built(work, kind, text):
+    """An object written as given (`git hash-object -w`): a signed commit or tag, built by hand so no signing key is
+    needed. The "signature" holds the term: a signature is not words, so it must not be searched."""
+    result = subprocess.run(["git", "-C", str(work), "hash-object", "-t", kind, "-w", "--stdin"], input=text.encode(),
+                            capture_output=True, check=True)
+    return result.stdout.decode().strip()
+
+
+SIGNATURE = f"-----BEGIN PGP SIGNATURE-----\n\niQEz{TERM}AAAA\n=abcd\n-----END PGP SIGNATURE-----\n"
+
+
+def test_a_clean_signed_commit_goes_through_and_its_signature_is_not_searched(tmp_path):
+    remote, work = _clone(tmp_path)
+    head = _git(work, "rev-parse", "HEAD").strip()
+    tree = _git(work, "rev-parse", "HEAD^{tree}").strip()
+    signed = "".join(" " + line + "\n" for line in SIGNATURE.splitlines())[1:]  # git's continuation lines
+    sha = _hand_built(work, "commit", f"tree {tree}\nparent {head}\nauthor t <t@example.com> 1700000000 +0000\n"
+                                       f"committer t <t@example.com> 1700000000 +0000\ngpgsig {signed}\n"
+                                       "a clean signed commit\n")
+    result = _push(work, TERM, f"{sha}:refs/heads/main")
+    assert result.returncode == 0, result.stderr
+    assert _remote_main(remote) == sha
+
+
+def test_a_clean_signed_tag_goes_through_and_its_signature_is_not_searched(tmp_path):
+    remote, work = _clone(tmp_path)
+    head = _git(work, "rev-parse", "HEAD").strip()
+    sha = _hand_built(work, "tag", f"object {head}\ntype commit\ntag v1\ntagger t <t@example.com> 1700000000 +0000\n"
+                                    f"\na clean signed release\n{SIGNATURE}")
+    _git(work, "update-ref", "refs/tags/v1", sha)
+    result = _push(work, TERM, "refs/tags/v1")
+    assert result.returncode == 0, result.stderr
+    assert _git(remote, "rev-parse", "v1").strip() == sha
+
+
 def test_the_hook_reads_a_local_ref_that_holds_spaces():
     """git writes the local side as given on the command line, so `git push origin 'HEAD@{1 second ago}:old'` gives
     a local ref with spaces; the line is read from the right, where the three other fields cannot hold one (review

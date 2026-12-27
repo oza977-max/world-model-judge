@@ -10,7 +10,13 @@ first). Then other code would run under a clean folder's commit. So before any m
 - no module loaded may come from anywhere else inside the checkout (outside `src/wmj/` and outside the Python
   installation itself); a planted root-level `numpy.py` that quietly passes the real numpy through is refused,
   naming the module and its path;
-- the normal case passes: the run goes on to its later checks.
+- the normal case passes: the run goes on to its later checks;
+- a stray file never runs before the code lock can refuse it (review of P6-C02d, pass 2, 2A-1): the check imports
+  only the modules git tracks under `src/wmj/`, and in `wmj run` it comes after the code lock. An untracked
+  `src/wmj/zz_scratch.py` (a syntax error, a silent `SystemExit(0)`, a marker written, or the code lock replaced)
+  is refused by the lock in `wmj run`, naming it, and never runs; in `wmj verify` (no lock) it never runs and
+  verify goes on as without it. A tracked module that fails to import (or is missing from disk) is a refusal
+  naming it, never a traceback, never an exit 0.
 
 These tests copy this checkout's whole `src/wmj/` into a frozen throwaway repository (the private terms file is
 never copied or read) and run the real `python -m wmj run` and `python -m wmj verify` there, in a subprocess whose
@@ -169,7 +175,97 @@ def test_this_checkout_with_its_own_virtual_environment_inside_it_passes_the_che
 
 
 def test_the_check_is_in_the_documented_order_for_both_commands():
+    """After the code lock (review of P6-C02d, pass 2, 2A-1): the lock reads git only and runs no code, so an
+    untracked file is refused before the loaded-code check imports anything."""
     names = [name for name, _who in run.CHECK_ORDER]
     position = next(i for i, name in enumerate(names) if name.startswith("the code Python loaded"))
     assert run.CHECK_ORDER[position][1] == "both"
-    assert names[position + 1].startswith("the code lock") and names[position - 1].startswith("at least one private")
+    assert names[position - 1].startswith("the code lock") and names[position + 1].startswith("the freeze commit")
+
+
+# ---- review of P6-C02d, pass 2, 2A-1: a stray file is never run before the code lock can refuse it -------------
+
+STRAY = "src/wmj/zz_scratch.py"  # untracked: never committed in the throwaway checkout
+
+
+def _strays(marker):
+    """Four untracked files that would each do harm if imported: a syntax error (a raw traceback), a silent
+    `SystemExit(0)` (`wmj run` exiting 0 having done nothing; `wmj verify` exiting 0 having compared nothing), a
+    marker written (code that ran), and the code lock itself replaced before it runs."""
+    mark = f"open({str(marker)!r}, 'w', encoding='utf-8').write('ran')\n"
+    return {
+        "a-syntax-error": "def broken(:\n",
+        "a-silent-exit": mark + "raise SystemExit(0)\n",
+        "a-marker": mark,
+        "the-lock-replaced": "from wmj.harness import freeze_integrity\n"
+                             "freeze_integrity.check_code_lock = lambda repo: None\n" + mark,
+    }
+
+
+STRAY_KINDS = ["a-syntax-error", "a-silent-exit", "a-marker", "the-lock-replaced"]
+
+
+@pytest.mark.parametrize("kind", STRAY_KINDS)
+def test_wmj_run_refuses_an_untracked_file_by_the_code_lock_without_running_it(tmp_path, code_files, kind):
+    """`wmj run`: the code lock comes first and names the untracked file; the file never ran (no marker)."""
+    repo = _checkout(tmp_path, code_files)
+    marker = tmp_path / "it-ran"
+    (repo / STRAY).write_text(_strays(marker)[kind], encoding="utf-8")
+    result = _wmj(repo, "run", pythonpath=repo / "src")
+    assert result.returncode == 1 and "wmj run: refused" in result.stderr, (result.returncode, result.stderr)
+    assert "the code lock" in result.stderr and f"{STRAY} (untracked)" in result.stderr, result.stderr
+    assert "Traceback" not in result.stderr, result.stderr
+    assert not marker.exists()
+    assert not (repo / "out").exists()
+
+
+@pytest.mark.parametrize("kind", STRAY_KINDS)
+def test_wmj_verify_never_runs_an_untracked_file_and_goes_on_as_without_it(tmp_path, code_files, kind):
+    """`wmj verify` has no code lock (its code check comes after the run): the loaded-code check imports only what
+    git tracks, so the stray file never runs, and verify goes on to its later checks as it would without it."""
+    repo = _checkout(tmp_path, code_files, published=True)
+    marker = tmp_path / "it-ran"
+    (repo / STRAY).write_text(_strays(marker)[kind], encoding="utf-8")
+    result = _wmj(repo, "verify", pythonpath=repo / "src")
+    assert result.returncode == 1 and "wmj verify: refused" in result.stderr, (result.returncode, result.stderr)
+    assert LOADED not in result.stderr and LATER in result.stderr, result.stderr
+    assert "Traceback" not in result.stderr, result.stderr
+    assert not marker.exists()
+
+
+TRACKED = "src/wmj/zz_tracked.py"
+
+
+def _commit_tracked(repo, text):
+    """A module committed after the freeze (the commit hooks bypassed: no term is configured for them)."""
+    (repo / TRACKED).write_text(text, encoding="utf-8")
+    for args in (("add", TRACKED), ("commit", "-q", "-m", "a tracked module")):
+        subprocess.run(["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", *args], check=True,
+                       capture_output=True)
+
+
+@pytest.mark.parametrize("command", ["run", "verify"])
+@pytest.mark.parametrize("text", ["def broken(:\n", "raise SystemExit(0)\n", "raise RuntimeError('no')\n"],
+                         ids=["a-syntax-error", "a-silent-exit", "an-error"])
+def test_a_tracked_module_that_fails_to_import_is_a_named_refusal_never_a_traceback(tmp_path, code_files, command,
+                                                                                   text):
+    """Committed, so the code lock passes; the loaded-code check imports it and it fails: a refusal in plain words
+    naming the module, never a traceback, and never an exit 0 that looks like success."""
+    repo = _checkout(tmp_path, code_files, published=command == "verify")
+    _commit_tracked(repo, text)
+    result = _wmj(repo, command, pythonpath=repo / "src")
+    assert result.returncode == 1 and f"wmj {command}: refused" in result.stderr, (result.returncode, result.stderr)
+    assert "wmj.zz_tracked" in result.stderr and "failed to import" in result.stderr, result.stderr
+    assert "Traceback" not in result.stderr, result.stderr
+
+
+def test_a_tracked_module_missing_from_disk_is_a_named_refusal_in_verify(tmp_path, code_files):
+    """`wmj verify` has no code lock to name it first: the import of a module git tracks but the disk lacks fails,
+    and that is a refusal naming it."""
+    repo = _checkout(tmp_path, code_files, published=True)
+    _commit_tracked(repo, '"""A module git tracks."""\n')
+    (repo / TRACKED).unlink()
+    result = _wmj(repo, "verify", pythonpath=repo / "src")
+    assert result.returncode == 1 and "wmj verify: refused" in result.stderr, result.stderr
+    assert "wmj.zz_tracked" in result.stderr and "failed to import" in result.stderr, result.stderr
+    assert "Traceback" not in result.stderr, result.stderr

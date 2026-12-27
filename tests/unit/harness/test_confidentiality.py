@@ -289,8 +289,47 @@ def test_signatures_on_commits_and_tags_are_not_read_as_words():
               b" U1NIU0lHzorbaquixAAAA\n -----END SSH SIGNATURE-----\n\nthe message\n")
     text = conf.readable_text("commit", commit)
     assert "the message" in text and TERM not in text and "author A" in text
-    tag = b"object 0123\ntype commit\ntag v1\ntagger A <a@x> 1 +0000\n\nrelease\n-----BEGIN PGP SIGNATURE-----\nzorbaquix\n"
+    tag = (b"object 0123\ntype commit\ntag v1\ntagger A <a@x> 1 +0000\n\nrelease\n-----BEGIN PGP SIGNATURE-----\n"
+           b"zorbaquix\n-----END PGP SIGNATURE-----\n")
     assert conf.readable_text("tag", tag).rstrip().endswith("release")
+
+
+# ---- review of P6-C02d, pass 2, B2-4: only a real signature is skipped, never message text ----------------------
+
+HEADER = b"tree 0123\nauthor A <a@x> 1 +0000\ncommitter A <a@x> 1 +0000\n"
+TAG_HEADER = b"object 0123\ntype commit\ntag v1\ntagger A <a@x> 1 +0000\n"
+REAL_SIGNATURE = b"-----BEGIN PGP SIGNATURE-----\n\niQEzBAABCAAdFiEE\n=abcd\n-----END PGP SIGNATURE-----\n"
+
+
+@pytest.mark.parametrize("kind, content", [
+    ("commit", HEADER + b"\nsubject\n\n-----BEGIN PGP SIGNATURE-----\nthanks to zorbaquix\n"),
+    ("commit", HEADER + b"\nsubject\n\ngpgsig quoted here\n zorbaquix on a line that looks like a continuation\n"),
+    ("commit", HEADER + b"\nsubject\n\n-----BEGIN SSH SIGNATURE-----\nzorbaquix\n-----END SSH SIGNATURE-----\n"),
+    ("tag", TAG_HEADER + b"\nrelease\n-----BEGIN PGP SIGNATURE-----\nthanks to zorbaquix\n"),
+    ("tag", TAG_HEADER + b"\nrelease\n-----BEGIN PGP SIGNATURE-----\nzorbaquix\n-----END PGP SIGNATURE-----\nmore\n"),
+    ("tag", TAG_HEADER + b"\nrelease\n-----BEGIN PGP SIGNATURE-----\nzorbaquix\n" + REAL_SIGNATURE),
+], ids=["commit-quoted-begin", "commit-gpgsig-line", "commit-quoted-block", "tag-quoted-begin",
+        "tag-block-not-at-the-end", "tag-quoted-begin-then-a-real-signature"])
+def test_a_quoted_signature_marker_in_a_message_hides_nothing_after_it(kind, content):
+    """A commit's signature is its `gpgsig` header, so nothing in its message is skipped; a tag's is a block that
+    ends its message, so only that block is skipped. Text a person wrote after a quoted marker is searched."""
+    assert TERM in conf.readable_text(kind, content)
+    _header, message = conf._header_and_message(kind, content, 20)
+    assert TERM in message
+
+
+@pytest.mark.parametrize("kind, content", [
+    ("commit", HEADER + b"gpgsig -----BEGIN PGP SIGNATURE-----\n zorbaquix\n -----END PGP SIGNATURE-----\n"
+     b"\nsigned and clean\n"),
+    ("commit", HEADER + b"gpgsig-sha256 -----BEGIN SSH SIGNATURE-----\n zorbaquix\n -----END SSH SIGNATURE-----\n"
+     b"\nsigned and clean\n"),
+    ("tag", TAG_HEADER + b"\nsigned and clean\n-----BEGIN PGP SIGNATURE-----\nzorbaquix\n-----END PGP SIGNATURE-----\n"),
+], ids=["commit-gpgsig", "commit-gpgsig-sha256", "tag-signature-at-the-end"])
+def test_a_real_signature_is_still_not_read_as_words(kind, content):
+    text = conf.readable_text(kind, content)
+    assert "signed and clean" in text and TERM not in text
+    header, message = conf._header_and_message(kind, content, 20)
+    assert TERM not in header and TERM not in message and "signed and clean" in message
 
 
 def test_a_tree_is_read_for_its_names_never_its_binary_hashes():
@@ -499,7 +538,7 @@ def test_an_amended_away_commit_is_marked_as_kept_by_the_reflog_with_the_stash_w
 
 
 def test_a_merged_tags_signature_inside_a_commit_is_not_read_as_words():
-    commit = (b"tree 0123\nauthor A <a@x> 1 +0000\nmergetag object 4567\n type commit\n tag v1\n\n release\n"
+    commit = (b"tree 0123\nauthor A <a@x> 1 +0000\nmergetag object 4567\n type commit\n tag v1\n \n release\n"
               b" -----BEGIN PGP SIGNATURE-----\n zorbaquix\n -----END PGP SIGNATURE-----\n\nmerge it\n")
     text = conf.readable_text("commit", commit)
     assert "merge it" in text and "release" in text and TERM not in text
