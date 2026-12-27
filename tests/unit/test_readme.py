@@ -66,7 +66,10 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
     "Three checks guard that:",
     "**The pre-push hook** (`.githooks/pre-push`, the third hook layer) searches everything a push would publish,",
     "every commit in each pushed range, with its message, its author and committer,\n"
-    "  and every file and file name in its tree, and the name of each pushed branch or tag.",
+    "  and every file and file name in its tree, and the name of each pushed branch or tag, with the name, tagger and\n"
+    "  message of each annotated tag.",
+    "A tag that points at a file or a folder instead of a commit is refused, because\n"
+    "  its content is in no commit and so could not be searched: the hook publishes only tags on commits.",
     "It names where a match is, never the term, and it too\n  refuses to run with no terms configured. "
     "`git push --no-verify` skips it.",
     "`wmj verify` runs with no terms configured, so that anyone can\n  check a published run; then only the generic "
@@ -135,6 +138,12 @@ def test_the_code_paths_and_overrides_the_readme_names_are_the_ones_the_code_che
     assert freeze_integrity.LOCKED_PATHS == ("src", "pyproject.toml", "requirements.lock")
     assert freeze_integrity.OVERRIDES_REFUSED == ("NPY_*", "OPENBLAS_* (except OPENBLAS_NUM_THREADS=1)")
     assert len(freeze_integrity.REFERENCE_FIELDS) == 5  # "all five fields"
+
+
+def test_the_pre_push_hooks_own_header_says_what_it_refuses():
+    text = (Path(__file__).resolve().parents[2] / ".githooks" / "pre-push").read_text(encoding="utf-8")
+    assert "A tag that points at a file or a folder instead of a commit is refused" in text
+    assert "the hook publishes only tags on commits" in text
 
 
 def test_the_hooks_the_readme_names_are_the_ones_the_startup_gates_require():

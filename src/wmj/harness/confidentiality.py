@@ -427,6 +427,8 @@ def _commit_identity(repo: Path, terms: tuple[str, ...]) -> list[Match]:
     return matches
 
 
+NOT_A_COMMIT = ("a tag on a file or a folder, not on a commit: this hook searches commits, so it publishes only "
+                "tags on commits; delete the tag, or tag a commit instead")
 ZERO_SHA = re.compile(r"0+")  # how git writes "no object": the local side of a deletion, the remote side of a new ref
 _SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
@@ -434,12 +436,14 @@ _SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 def pushed_updates(text: str) -> list[tuple[str, str, str, str]]:
     """git's pre-push input: one `<local ref> <local sha> <remote ref> <remote sha>` line per ref being pushed.
 
-    A line of any other shape is refused (`ConfidentialityError`): the hook cannot know what is being pushed."""
+    The line is read from the right: the local ref is written as it was given on the command line, so it can hold
+    spaces (`git push origin 'HEAD@{1 second ago}:old'`), and the other three fields cannot. A line of any other
+    shape is refused (`ConfidentialityError`): the hook cannot know what is being pushed."""
     updates = []
     for line in text.splitlines():
         if not line.strip():
             continue
-        fields = line.split()
+        fields = line.rsplit(" ", 3)
         if len(fields) != 4 or not (_SHA.fullmatch(fields[1]) and _SHA.fullmatch(fields[3])):
             raise ConfidentialityError(
                 "the pre-push hook was given a line that is not `<local ref> <local sha> <remote ref> <remote sha>`, "
@@ -500,6 +504,8 @@ def scan_push(repo: Path, remote: str, updates: list[tuple[str, str, str, str]],
     way to the commit (its name, tagger and message); and every commit the ref sends (`pushed_commits`), each
     searched whole: its message, its author and committer, and every file name and file in its tree. A file the
     remote already has is searched again while a pushed commit's tree still holds it. A deletion sends nothing.
+    A ref that points, directly or through annotated tags, at a file or a folder (a blob or a tree) rather than a
+    commit is refused (`NOT_A_COMMIT`): its content is in no commit, so nothing above would search it.
     Each match names the commit or tag and the place, never the text."""
     repo = Path(repo)
     hash_size = 32 if _git(repo, "rev-parse", "--show-object-format").strip() == b"sha256" else 20
@@ -516,6 +522,9 @@ def scan_push(repo: Path, remote: str, updates: list[tuple[str, str, str, str]],
             matches += [Match(f"name or tagger of tag {sha[:12]}", k) for k in _found(header, terms)]
             matches += [Match(f"message of tag {sha[:12]}", k) for k in _found(message, terms)]
             sha = content.split(b"\n", 1)[0].split(b" ", 1)[1].decode("ascii").strip()  # "object <sha>"
+        if _git(repo, "cat-file", "-t", sha).strip() != b"commit":  # a blob or a tree: nothing here searches it
+            matches.append(Match(f"the pushed ref {withhold(remote_ref, terms)}", NOT_A_COMMIT))
+            continue
         listed = set(commits)
         commits += [c for c in pushed_commits(repo, remote, local_sha, remote_sha) if c not in listed]
     names_seen: set[str] = set()

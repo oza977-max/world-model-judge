@@ -151,8 +151,10 @@ appear in it. Three checks guard that:
   with no terms configured.
 - **The pre-push hook** (`.githooks/pre-push`, the third hook layer) searches everything a push would publish,
   before it leaves the machine: every commit in each pushed range, with its message, its author and committer,
-  and every file and file name in its tree, and the name of each pushed branch or tag. So a commit that skipped
-  the commit hooks is still searched when it is pushed. It names where a match is, never the term, and it too
+  and every file and file name in its tree, and the name of each pushed branch or tag, with the name, tagger and
+  message of each annotated tag. A tag that points at a file or a folder instead of a commit is refused, because
+  its content is in no commit and so could not be searched: the hook publishes only tags on commits. So a commit
+  that skipped the commit hooks is still searched when it is pushed. It names where a match is, never the term, and it too
   refuses to run with no terms configured. `git push --no-verify` skips it.
 - **`wmj run` and `wmj verify`** repeat the whole search, history included, every time, even if the hooks were
   never switched on. They say what they searched: "startup checks passed — the confidentiality scan used N

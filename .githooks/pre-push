@@ -2,10 +2,12 @@
 # In plain words: before git pushes anything, search everything the push would publish for the owner's private
 # forbidden terms: every commit in each pushed range (its message, its author and committer, every file name and
 # file in its tree), any annotated tag, and the name of each branch or tag being pushed. Refuse the push if any is
-# found, naming where it is, never the term. This is the third hook layer (NF-4): it also sees commits that never
-# ran the commit hooks (`--no-verify`, a rebase, a cherry-pick). With no term configured it refuses too: a scan
-# with nothing to look for would always say clean. git gives it the remote's name and address as arguments and
-# one line per pushed ref on standard input; the scan is the same module the other hooks use.
+# found, naming where it is, never the term. A tag that points at a file or a folder instead of a commit is refused
+# too: its content is in no commit, so it could not be searched, and the hook publishes only tags on commits.
+# This is the third hook layer (NF-4): it also sees commits that never ran the commit hooks (`--no-verify`, a
+# rebase, a cherry-pick). With no term configured it refuses too: a scan with nothing to look for would always say
+# clean. git gives it the remote's name and address as arguments and one line per pushed ref on standard input;
+# the scan is the same module the other hooks use.
 # Switched on once per clone with:  git config core.hooksPath .githooks
 PY="${WMJ_PYTHON:-.venv/bin/python}"
 [ -x "$PY" ] || PY=python3

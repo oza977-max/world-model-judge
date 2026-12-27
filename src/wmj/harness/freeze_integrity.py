@@ -348,8 +348,13 @@ def _blobs(repo: Path, shas: list[str]) -> list[bytes]:
     """The committed bytes of each blob, read in one `git cat-file --batch` call, by git's own size headers."""
     if not shas:
         return []
-    done = subprocess.run(_git_argv(repo, "cat-file", "--batch"), input="".join(f"{s}\n" for s in shas).encode(),
-                          capture_output=True, env=_git_env(), check=False, timeout=GIT_TIMEOUT_SECONDS)
+    try:
+        done = subprocess.run(_git_argv(repo, "cat-file", "--batch"), input="".join(f"{s}\n" for s in shas).encode(),
+                              capture_output=True, env=_git_env(), check=False, timeout=GIT_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired as error:  # in words, as `_run_git` does for every other git call
+        raise FreezeIntegrityError(f"git did not finish within {GIT_TIMEOUT_SECONDS} s while reading the committed code "
+                                   "(cat-file --batch), so the code cannot be checked: a repository that does not "
+                                   "answer cannot vouch for the code") from error
     if done.returncode != 0:
         raise FreezeIntegrityError(f"git could not read the committed code: {done.stderr.decode(errors='replace')[:300]}")
     out, position, contents = done.stdout, 0, []
