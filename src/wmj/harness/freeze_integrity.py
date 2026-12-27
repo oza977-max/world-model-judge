@@ -10,6 +10,9 @@ built, `wmj run` also checks (cross-cutting ADR-003 "Freeze integrity", ADR-002 
 2. **The reference machine.** The recipe's `reference_environment` names the machine set-up of the published run;
    `wmj run` refuses on any other, naming each field that differs (`wmj verify` only reports them).
 3. **The private confidentiality terms are loaded.** A scan with nothing to look for passes everything.
+3a. **The code that runs is this checkout's** (`check_loaded_code`, `wmj verify` too). The `wmj` package Python
+   loaded is the one in this checkout's `src/wmj/`, and no module loaded comes from anywhere else inside the
+   checkout (a stray `numpy.py` at its top, which `python -m` would find first), the Python installation aside.
 4. **The code lock.** Nothing under `src/`, `pyproject.toml` or `requirements.lock` is uncommitted or untracked.
 5. **The freeze is witnessed.** The freeze commit has been pushed: it is in the history of a branch of `origin`
    as this clone last saw it. Nothing is fetched.
@@ -19,14 +22,18 @@ built, `wmj run` also checks (cross-cutting ADR-003 "Freeze integrity", ADR-002 
    recipe's `unrigged_models`.
 Each refusal names what failed: the variable, the field, the path, the key, with both values.
 
-`wmj verify` shares two of these: the override check (it refuses the same variables), and the code lock's looks,
+`wmj verify` shares three of these: the override check (it refuses the same variables), the loaded-code check (it
+refuses the same way), and the code lock's looks,
 with the published run's `code_commit` in place of HEAD (`code_differences`): a reader verifies from a later commit,
 so verify asks whether the code on disk is the code that made the published run, and reports every path that is
 not, never refusing for it.
 
 What these checks cannot do, disclosed: they read only this clone. A `refs/remotes/origin/...` ref can be written
-by hand without any push, and history before the push is the owner's (judge ADR-J7). The code lock looks at the
-checkout given to `wmj run`; it cannot tell whether the Python that runs was imported from somewhere else.
+by hand without any push, and history before the push is the owner's (judge ADR-J7). The loaded-code check reads
+what Python has loaded when it runs (it first imports every module of `wmj`, numpy and matplotlib, so the run's
+own code is all loaded by then); it does not vouch for the Python installation itself (its standard library and
+installed libraries, `.venv/` included, are recorded by the runtime fingerprint, not locked), for a module first
+imported after the check, or for a module that took itself out of Python's list of loaded modules.
 """
 
 from __future__ import annotations
@@ -36,12 +43,15 @@ import importlib
 import inspect
 import json
 import os
+import pkgutil
 import re
 import subprocess
+import sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+import wmj
 from wmj.errors import WmjError
 from wmj.harness import action_response, confidentiality, trials
 from wmj.harness.prereg import (
@@ -217,6 +227,55 @@ def check_private_terms(terms: Iterable[str]) -> None:
         )
 
 
+# ---- 3a. the code that runs is this checkout's --------------------------------------------------------------
+
+RUN_LIBRARIES = ("numpy", "matplotlib")  # the two libraries the run uses (NF-3), imported before the check looks
+
+
+def check_loaded_code(repo: Path) -> None:
+    """Refuse unless the code Python loaded is this checkout's (`wmj run` and `wmj verify`, before any model).
+
+    In plain words: the code lock and the recorded commit look at the folder given; this checks that the code
+    really running comes from it. First every module of the loaded `wmj` package (but `wmj.__main__`, the entry
+    point) and the two libraries the run uses are imported, so what the run will use is loaded before anything is
+    looked at. Then two rules:
+    1. `wmj` itself must be `src/wmj/__init__.py` of this checkout (paths compared after resolving links). A `wmj`
+       from a second checkout, through `PYTHONPATH` or an install that points elsewhere, is refused, naming both.
+    2. No loaded module may have its file inside this checkout but outside `src/wmj/`, unless it lies inside the
+       Python installation that is running (`sys.prefix` and its relatives: a virtual environment kept in the
+       checkout, `.venv/`, holds the installed libraries). This catches a root-level `numpy.py` shadowing the
+       library, or any other module planted in the checkout and loaded. Each is named with its path, nothing else."""
+    root = Path(repo).resolve()
+    package = root / "src" / "wmj"
+    expected, loaded = package / "__init__.py", Path(wmj.__file__).resolve()
+    if loaded != expected:
+        raise FreezeIntegrityError(
+            f"the code Python loaded is not this checkout's: the wmj package was loaded from {loaded}, but this "
+            f"checkout's is {expected}. The code lock and the recorded commit describe this checkout, so the code "
+            "that runs must come from it: run from the checkout with its own src first on the path (its editable "
+            "install, or PYTHONPATH=src), not another copy (ADR-003 'Freeze integrity')"
+        )
+    for name in (*RUN_LIBRARIES, *(m.name for m in pkgutil.walk_packages(wmj.__path__, "wmj.")
+                                   if m.name != "wmj.__main__")):
+        importlib.import_module(name)
+    installation = {Path(p).resolve() for p in (sys.prefix, sys.exec_prefix, sys.base_prefix, sys.base_exec_prefix)}
+    planted = []
+    for name, module in sorted(list(sys.modules.items()), key=lambda item: item[0]):
+        file = getattr(module, "__file__", None)
+        if type(file) is not str:
+            continue  # a built-in module, or a namespace package: no file of its own
+        path = Path(file).resolve()
+        if path.is_relative_to(root) and not path.is_relative_to(package) \
+                and not any(path.is_relative_to(place) for place in installation):
+            planted.append(f"{name} ({path})")
+    if planted:
+        raise FreezeIntegrityError(
+            "the code Python loaded is not this checkout's: these modules were loaded from inside this checkout but "
+            f"outside src/wmj/, so the code lock does not cover them: {'; '.join(planted)}. Remove them, or run "
+            "with nothing but the checkout's own src on the path (ADR-003 'Freeze integrity')"
+        )
+
+
 # ---- 4. the code lock -----------------------------------------------------------------------------------------
 
 
@@ -352,9 +411,9 @@ def _blobs(repo: Path, shas: list[str]) -> list[bytes]:
         done = subprocess.run(_git_argv(repo, "cat-file", "--batch"), input="".join(f"{s}\n" for s in shas).encode(),
                               capture_output=True, env=_git_env(), check=False, timeout=GIT_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired as error:  # in words, as `_run_git` does for every other git call
-        raise FreezeIntegrityError(f"git did not finish within {GIT_TIMEOUT_SECONDS} s while reading the committed code "
-                                   "(cat-file --batch), so the code cannot be checked: a repository that does not "
-                                   "answer cannot vouch for the code") from error
+        raise FreezeIntegrityError(f"git did not finish within {GIT_TIMEOUT_SECONDS} s while reading the committed "
+                                   "code (cat-file --batch), so the code cannot be checked: a repository that does "
+                                   "not answer cannot vouch for the code") from error
     if done.returncode != 0:
         raise FreezeIntegrityError(f"git could not read the committed code: {done.stderr.decode(errors='replace')[:300]}")
     out, position, contents = done.stdout, 0, []

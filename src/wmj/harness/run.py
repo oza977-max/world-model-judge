@@ -4,8 +4,9 @@ In plain words: `wmj run` is the real run, in five steps:
 1. It checks, before anything else, everything the result depends on (`CHECK_ORDER`, below): the
    confidentiality scan; no override of the maths library; the pre-registration (the freeze exists, the frozen
    files are unchanged, the freeze came before this run); the machine is the recipe's reference set-up; the
-   private confidentiality terms are loaded; no uncommitted code; the freeze has been pushed to `origin`; every
-   setting the recipe pins equals the code (`harness.freeze_integrity`). If any check fails it stops, naming
+   private confidentiality terms are loaded; the code Python loaded is this checkout's own (`wmj` from its
+   `src/wmj/`, no module from anywhere else in it); no uncommitted code; the freeze has been pushed to `origin`;
+   every setting the recipe pins equals the code (`harness.freeze_integrity`). If any check fails it stops, naming
    what failed, and nothing has been trained or measured (backlog A42).
 2. It takes the recipe, the thresholds, the matching margin and the run seed from the exact bytes that were
    just checked. Nothing in `prereg/` is read twice.
@@ -21,8 +22,8 @@ In plain words: `wmj run` is the real run, in five steps:
    results page; each cell that is not matched is also marked in Chart 4.
 
 `wmj verify` is the sceptic's command (reporting ADR-R5). It refuses the same maths-library overrides as `wmj run`,
-does the same run into a fresh temporary folder, and compares what it made with the published copies in
-`published/`, byte for byte: every verdict file, the run manifest, `results.html`, every caption and every SVG chart
+and the same code loaded from anywhere but this checkout, does the same run into a fresh temporary folder, and
+compares what it made with the published copies in `published/`, byte for byte: every verdict file, the run manifest, `results.html`, every caption and every SVG chart
 (PNG charts are not compared: their encoding is not byte-reproducible). A file in one set and not the other is
 named. Three manifest fields are set aside and reported with both values: the machine description (identical bytes
 are promised only on the same CPU family and library build, backlog A29), and `code_commit` and
@@ -158,6 +159,7 @@ CHECK_ORDER = (
     ("the pre-registration certified: the freeze, the four files byte-equal, the order (models ADR-M5)", "both"),
     ("this machine is the recipe's reference_environment (ADR-002 rule 1)", "run"),
     ("at least one private confidentiality term loaded (NF-4)", "run"),
+    ("the code Python loaded is this checkout's: wmj from its src/wmj/, no module from elsewhere in it", "both"),
     ("the code lock: nothing uncommitted or untracked under src/, pyproject.toml, requirements.lock", "run"),
     ("the freeze commit witnessed on origin", "run"),
     ("the output folder usable", "both"),
@@ -206,6 +208,8 @@ def judged_run(repo: Path, out_dir: Path, *, now: int | None = None, gated: bool
         if command == "run":
             freeze_integrity.check_reference_environment(recipe, fingerprint)
             freeze_integrity.check_private_terms(confidentiality.load_terms(repo / confidentiality.LOCAL_TERMS))
+        freeze_integrity.check_loaded_code(repo)  # both commands: the code running is this checkout's
+        if command == "run":
             freeze_integrity.check_code_lock(repo)
             freeze_integrity.check_freeze_witnessed(repo, certified.freeze_sha)
         commit = freeze_integrity.code_commit(repo)

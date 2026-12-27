@@ -31,7 +31,7 @@ from tests.unit.harness.test_prereg import (
     _freeze,
     _init_repo,
 )
-from wmj.harness import cli, run, trials
+from wmj.harness import cli, freeze_integrity, run, trials
 from wmj.harness.serialize import canonical_serialize
 
 SEED = 424242  # not the project's usual seed, so a run that ignored the recipe's line would be caught
@@ -163,6 +163,11 @@ def _patch_stand_in(patch, built):
     patch.setattr(trials, "roster", lambda: dict(roster))
     real_config = run.RunConfig
     patch.setattr(run, "RunConfig", lambda **kw: real_config(**{**kw, **SMALL}))
+    # These runs happen inside this test process, whose `wmj` is this checkout's, not the throwaway repository's
+    # (which holds only a placeholder file under src/), so the loaded-code check would rightly refuse every one.
+    # It is replaced here, for the test only; the check itself is tested on real copies of the code, in subprocesses
+    # that import the copy's own src (test_loaded_code.py).
+    patch.setattr(freeze_integrity, "check_loaded_code", lambda _repo: None)
 
 
 @pytest.fixture
