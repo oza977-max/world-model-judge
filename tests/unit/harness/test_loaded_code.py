@@ -1,0 +1,175 @@
+"""The code that runs is the code that was locked (review of P6-C02d, pass 1, A-1; ADR-003 "Freeze integrity" 1).
+
+In plain words: the code lock, the recorded `code_commit` and `wmj verify`'s code check all look at the folder
+`wmj` is run from. But Python can load its code from somewhere else: an install pointing at another copy of the
+repository, a `PYTHONPATH`, or a stray file such as `numpy.py` at the top of the checkout (`python -m` looks there
+first). Then other code would run under a clean folder's commit. So before any model is built, `wmj run` and
+`wmj verify` check what Python really loaded (`freeze_integrity.check_loaded_code`):
+- the `wmj` package itself must be the one in this checkout's `src/wmj/`; a `wmj` from a second checkout (through
+  `PYTHONPATH`, or through the editable install, which points at the main checkout) is refused, naming both paths;
+- no module loaded may come from anywhere else inside the checkout (outside `src/wmj/` and outside the Python
+  installation itself); a planted root-level `numpy.py` that quietly passes the real numpy through is refused,
+  naming the module and its path;
+- the normal case passes: the run goes on to its later checks.
+
+These tests copy this checkout's whole `src/wmj/` into a frozen throwaway repository (the private terms file is
+never copied or read) and run the real `python -m wmj run` and `python -m wmj verify` there, in a subprocess whose
+`PYTHONPATH` names the copy's own `src`, which is how a real run in that checkout imports its code. "The normal case
+passes" is shown by the run going past this check and stopping at a later one, the measurement definitions (the
+throwaway recipe pins the tests' small sizes, the copied code its real ones): every check before it has passed,
+and no model is built. The invented private term, "qwvmplxt", is set in each subprocess's environment only (not
+the usual "zorbaquix": the copied scanner names that one in its own comments, and the startup scan would find it).
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from tests.unit.harness.test_run_command import ROOT, _frozen_repo
+from wmj.harness import confidentiality, run
+
+TERM = "qwvmplxt"  # invented; not "zorbaquix", which the copied scanner's own comments name
+LOADED = "the code Python loaded is not this checkout's"  # the start of both refusals
+LATER = "the recipe pins trials_per_region"  # the measurement-definitions refusal: past every earlier check
+SHADOW = '''"""A planted shadow of numpy: `python -m` puts the current folder first on sys.path, so this file is found
+first. It loads the real numpy under its own name and passes everything through, so nothing visibly breaks."""
+import importlib.machinery
+import importlib.util
+import os
+import sys
+
+_here = os.path.dirname(os.path.abspath(__file__))
+_spec = importlib.machinery.PathFinder.find_spec(
+    "numpy", [p for p in sys.path if os.path.abspath(p or os.curdir) != _here])
+_shadow = sys.modules["numpy"]
+_real = importlib.util.module_from_spec(_spec)
+sys.modules["numpy"] = _real
+_spec.loader.exec_module(_real)
+sys.modules["numpy"] = _shadow
+globals().update({k: v for k, v in vars(_real).items()
+                  if k not in ("__name__", "__file__", "__spec__", "__loader__", "__cached__")})
+'''
+
+
+def _code_files():
+    """This checkout's `src/wmj/`, file by file: no byte-code cache, and never the private terms file (not read)."""
+    files = {}
+    for path in sorted((ROOT / "src" / "wmj").rglob("*")):
+        relative = path.relative_to(ROOT).as_posix()
+        if relative == confidentiality.LOCAL_TERMS.as_posix() or "__pycache__" in path.parts or path.suffix == ".pyc":
+            continue
+        if path.is_file():
+            files[relative] = path.read_bytes().decode("utf-8")
+    return files
+
+
+@pytest.fixture(scope="module")
+def code_files():
+    return _code_files()
+
+
+def _checkout(tmp_path, code_files, *, published=False):
+    """A frozen throwaway repository holding a full copy of this checkout's code, its freeze pushed to `origin`."""
+    repo, _sha = _frozen_repo(tmp_path, files=code_files)
+    if published:  # the smallest published set `wmj verify` accepts before its run
+        for folder in ("verdicts", "charts", "captions"):
+            (repo / "published" / folder).mkdir(parents=True)
+        (repo / "published" / "run-manifest.json").write_text("{}")
+        (repo / "published" / "results.html").write_text("")
+    return repo
+
+
+def _wmj(repo, command, *, pythonpath):
+    """`python -m wmj <command>` run in `repo`, importing its code from `pythonpath` (None: no PYTHONPATH at all,
+    so `wmj` comes from wherever the installed package points)."""
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", confidentiality.TERMS_ENV)}
+    env[confidentiality.TERMS_ENV] = TERM
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    if pythonpath is not None:
+        env["PYTHONPATH"] = str(pythonpath)
+    return subprocess.run([sys.executable, "-m", "wmj", command], cwd=repo, env=env, capture_output=True, text=True,
+                          check=False, timeout=600)
+
+
+@pytest.mark.parametrize("command", ["run", "verify"])
+def test_the_normal_case_passes_the_check_and_goes_on_to_the_later_ones(tmp_path, code_files, command):
+    repo = _checkout(tmp_path, code_files, published=command == "verify")
+    result = _wmj(repo, command, pythonpath=repo / "src")
+    assert result.returncode == 1 and f"wmj {command}: refused" in result.stderr, result.stderr
+    assert LOADED not in result.stderr and LATER in result.stderr, result.stderr
+    assert not (repo / "out").exists()
+
+
+@pytest.mark.parametrize("command", ["run", "verify"])
+def test_a_wmj_loaded_from_a_second_checkout_is_refused_naming_both_paths(tmp_path, code_files, command):
+    repo = _checkout(tmp_path, code_files, published=command == "verify")
+    other = tmp_path / "second-checkout"
+    shutil.copytree(repo / "src", other / "src")  # the same code, byte for byte, but not this checkout's
+    result = _wmj(repo, command, pythonpath=other / "src")
+    assert result.returncode == 1 and f"wmj {command}: refused" in result.stderr, result.stderr
+    assert LOADED in result.stderr, result.stderr
+    assert str((other / "src" / "wmj" / "__init__.py").resolve()) in result.stderr
+    assert str((repo / "src" / "wmj" / "__init__.py").resolve()) in result.stderr
+    assert not (repo / "out").exists()
+
+
+def test_a_wmj_from_the_editable_install_of_another_checkout_is_refused(tmp_path, code_files):
+    """No PYTHONPATH: the installed package is an editable install of the main checkout, so that is the `wmj` that
+    loads, not the throwaway checkout's: refused, naming both."""
+    repo = _checkout(tmp_path, code_files)
+    result = _wmj(repo, "run", pythonpath=None)
+    assert result.returncode == 1 and LOADED in result.stderr, result.stderr
+    assert str((ROOT / "src" / "wmj" / "__init__.py").resolve()) in result.stderr
+    assert str((repo / "src" / "wmj" / "__init__.py").resolve()) in result.stderr
+
+
+@pytest.mark.parametrize("command", ["run", "verify"])
+def test_a_planted_root_level_numpy_shadow_is_refused_naming_the_module_and_its_path(tmp_path, code_files, command):
+    """`numpy.py` at the top of the checkout, untracked and outside the code lock: `python -m` finds it first, and it
+    passes the real numpy through, so the run would work, on code nobody locked."""
+    repo = _checkout(tmp_path, code_files, published=command == "verify")
+    (repo / "numpy.py").write_text(SHADOW, encoding="utf-8")
+    result = _wmj(repo, command, pythonpath=repo / "src")
+    assert result.returncode == 1 and f"wmj {command}: refused" in result.stderr, result.stderr
+    assert "loaded from inside this checkout but outside src/wmj" in result.stderr, result.stderr
+    assert f"numpy ({(repo / 'numpy.py').resolve()})" in result.stderr, result.stderr
+    assert not (repo / "out").exists()
+
+
+def test_a_module_planted_anywhere_in_the_checkout_and_loaded_is_refused(tmp_path, code_files):
+    """Any planted module, not only a shadow: a `sitecustomize.py` in a folder of the checkout that `PYTHONPATH`
+    names is loaded by Python itself at startup, before `wmj` runs."""
+    repo = _checkout(tmp_path, code_files)
+    (repo / "tools").mkdir()
+    (repo / "tools" / "sitecustomize.py").write_text('"""Loaded by Python at startup."""\n', encoding="utf-8")
+    result = _wmj(repo, "run", pythonpath=os.pathsep.join([str(repo / "src"), str(repo / "tools")]))
+    assert result.returncode == 1 and "outside src/wmj" in result.stderr, result.stderr
+    assert f"sitecustomize ({(repo / 'tools' / 'sitecustomize.py').resolve()})" in result.stderr, result.stderr
+
+
+def test_this_checkout_with_its_own_virtual_environment_inside_it_passes_the_check():
+    """The real checkout keeps its libraries in `.venv/`, inside the checkout: the Python installation's own modules
+    are not code the lock covers, so they are not refused. Only the check runs here, never `wmj run`."""
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    probe = ("import sys, numpy, matplotlib\nfrom pathlib import Path\nfrom wmj.harness import freeze_integrity\n"
+             "freeze_integrity.check_loaded_code(Path.cwd())\n"
+             "print('passed', Path(numpy.__file__).resolve().is_relative_to(Path.cwd().resolve()))\n")
+    result = subprocess.run([sys.executable, "-c", probe], cwd=ROOT, env=env, capture_output=True, text=True,
+                            check=False, timeout=300)
+    assert result.returncode == 0, result.stderr
+    in_checkout = Path(sys.prefix).resolve().is_relative_to(ROOT.resolve())  # true here: the case worth testing
+    assert result.stdout.split() == ["passed", str(in_checkout)]
+
+
+def test_the_check_is_in_the_documented_order_for_both_commands():
+    names = [name for name, _who in run.CHECK_ORDER]
+    position = next(i for i, name in enumerate(names) if name.startswith("the code Python loaded"))
+    assert run.CHECK_ORDER[position][1] == "both"
+    assert names[position + 1].startswith("the code lock") and names[position - 1].startswith("at least one private")

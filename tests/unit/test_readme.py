@@ -58,8 +58,11 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
     "- the models found that are neither a baseline nor a fixture are exactly the recipe's two unrigged models;",
     "- no maths-library override is set: any `NPY_*` or `OPENBLAS_*` variable, except the `OPENBLAS_NUM_THREADS=1`\n"
     "  that `python -m wmj` sets itself.",
-    "`wmj verify` refuses the same maths-library overrides. It never refuses another machine: it says which of the\n"
-    "five fields differ from the recipe's `reference_environment`.",
+    # review of P6-C02d, pass 1, A-1: the code Python loaded must be this checkout's, for both commands
+    "- the code Python loaded is this checkout's: the `wmj` package from its own `src/wmj/`, and no module from\n"
+    "  anywhere else inside the checkout (a stray `numpy.py` at its top, say), the Python installation aside;",
+    "`wmj verify` refuses the same maths-library overrides, and code loaded from anywhere but this checkout. It never\n"
+    "refuses another machine: it says which of the five fields differ from the recipe's `reference_environment`.",
     "which turns on the commit,\n  merge and push hooks.",
     "**For `wmj run` only: the owner's private confidentiality terms**",
     "build is meant to give byte-identical verdict files, run manifest, results page, captions and SVG charts.\n"
