@@ -1,0 +1,8 @@
+Frozen on 2026-12-28.
+
+The commit that adds this file locks recipe.md, prediction.md and thresholds.json exactly as they stand in it.
+They never change after this. No evaluation trial of either real model (direct, ensemble) had been judged when it
+was made.
+
+In plain words: the prediction, the recipe and the pass marks are now fixed in public, before the one judged run.
+Whatever that run shows is published, whether it agrees with the prediction or not.
