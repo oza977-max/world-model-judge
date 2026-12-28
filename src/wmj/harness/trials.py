@@ -18,9 +18,10 @@ In plain words: this is the exam. For each world, in a fixed order, it:
 
 It writes nothing: the writer (`wmj.reporting.writer`) does, and `wmj run` joins the two.
 
-Models are found by scanning the `wmj.models` package (owner decision D7: discovery lives here, so the models
-package keeps its narrow import rules). The worlds are a fixed pair named here, a disclosed asymmetry
-(ADR-004): adding a world is not a one-file change.
+Models are found here (owner decision D7: discovery lives here, so the models package keeps its narrow import
+rules): `roster()` scans the `wmj.models` folder, for `wmj list-models`, the previews and the tests; a judged run
+(`wmj run`, `wmj verify`) uses `roster_of` over the modules git tracks only (review of P6-C02d, pass 4, Rule 1).
+The worlds are a fixed pair named here, a disclosed asymmetry (ADR-004): adding a world is not a one-file change.
 """
 
 from __future__ import annotations

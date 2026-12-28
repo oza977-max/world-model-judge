@@ -189,8 +189,8 @@ def test_the_check_is_in_the_documented_order_for_both_commands():
     position = next(i for i, name in enumerate(names) if name.startswith("the code Python loaded"))
     assert run.CHECK_ORDER[position][1] == "both"
     assert names[position - 1].startswith("the code lock") and names[position + 1].startswith("the freeze commit")
-    # before the roster is built, in both commands: the roster imports every module in wmj.models, tracked or not,
-    # so the untracked-file refusal must come first (review of P6-C02d, pass 3, A3-1)
+    # before the roster is built, in both commands: the untracked-path refusal comes first (review of P6-C02d,
+    # pass 3, A3-1); since pass 4 the judged roster imports only tracked modules too (Rule 1), so each guards alone
     roster = next(i for i, name in enumerate(names) if name.startswith("every model the recipe names as unrigged"))
     assert position < roster and run.CHECK_ORDER[roster][1] == "both"
     assert "untracked" in names[position]

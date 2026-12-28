@@ -594,7 +594,9 @@ def compare_runs(fresh: Path, published: Path, repo: Path, *, notes: tuple[str, 
     if fresh_manifest != published_manifest:
         fresh_data, published_data = json.loads(fresh_manifest), json.loads(published_manifest)
         keys = sorted(k for k in set(fresh_data) | set(published_data) if fresh_data.get(k, ...) != published_data.get(k, ...))
-        lines.append(f"differ: {MANIFEST} in {', '.join(keys)} (everything but the set-aside fields is compared: "
+        # a key no terminal can print (a lone surrogate) is named escaped (review of P6-C02d, pass 5, 5B-1)
+        printable = (key.encode("utf-8", "backslashreplace").decode("utf-8") for key in keys)
+        lines.append(f"differ: {MANIFEST} in {', '.join(printable)} (everything but the set-aside fields is compared: "
                      "seed, platform, freeze commit, thresholds file, library versions, the overrides refused and "
                      "accuracy_match)")
     _compare_page(fresh, published, lines, reported, published_aside)
