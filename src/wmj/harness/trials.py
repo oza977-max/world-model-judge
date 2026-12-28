@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import importlib
 import pkgutil
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -101,10 +102,26 @@ def roster() -> dict[str, Any]:
     """Every registered model, found by importing each module of the `wmj.models` package (D7, MU-9).
 
     A module registers its model when it is imported, so adding a model is one new file there. The result is
-    the registry's sorted-name table."""
+    the registry's sorted-name table. This walks the folder, so it is for `wmj list-models`, the previews and the
+    tests; a judged run (`wmj run`, `wmj verify`) uses `roster_of`, which imports only what git tracks."""
     importlib.invalidate_caches()
     for info in pkgutil.iter_modules(wmj.models.__path__):
         importlib.import_module(f"{wmj.models.__name__}.{info.name}")
+    return registry.all_models()
+
+
+def roster_of(modules: Iterable[str]) -> dict[str, Any]:
+    """The roster a judged run uses: every registered model once the named `wmj.models` modules are imported.
+
+    In plain words: `roster()` finds the models by walking the models folder, so it would import a file nobody
+    committed. `wmj run` and `wmj verify` call this instead, with the model modules git tracks
+    (`freeze_integrity.model_modules`), so finding the models never walks a folder in a judged run (review of
+    P6-C02d, pass 4). `roster()` stays for `wmj list-models`, the previews and the tests. A name that is not a
+    direct child of `wmj.models` is refused."""
+    for name in modules:
+        if type(name) is not str or name.rpartition(".")[0] != wmj.models.__name__:
+            raise TrialsError(f"{name!r} is not a module of {wmj.models.__name__}: the roster imports only those")
+        importlib.import_module(name)
     return registry.all_models()
 
 
@@ -390,7 +407,8 @@ def _roll_all(model: Any, name: str, shared: WorldTrials) -> dict:
 def run_trials(
     config: RunConfig, meta: dict, *, models: dict | None = None, admit: Any = None, admit_roster: Any = None
 ) -> RunResult:
-    """Run every model on every world and return the envelopes. `models` replaces the discovered roster (tests).
+    """Run every model on every world and return the envelopes. `models` replaces the discovered roster: tests pass
+    a stand-in one, and `wmj run` passes the roster its names check saw (`roster_of`, never a folder walk).
 
     For each world every model is built first (each through `admit`), then `admit_roster(flags)` is called with
     every model's flags, by name, and only then is anything rolled out, the baselines first (ADR-004; `wmj run`

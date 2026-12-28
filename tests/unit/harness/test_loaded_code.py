@@ -16,12 +16,14 @@ first). Then other code would run under a clean folder's commit. So before any m
   `src/wmj/zz_scratch.py` (a syntax error, a silent `SystemExit(0)`, a marker written, or the code lock replaced)
   is refused by the lock in `wmj run`, naming it, and never runs. A tracked module that fails to import (or is
   missing from disk) is a refusal naming it, never a traceback, never an exit 0;
-- `wmj verify` has no code lock, and the run finds its models by importing every module in `src/wmj/models/`,
-  tracked or not. So before importing anything the check refuses any file under `src/wmj/` that git does not
-  track and that Python could import as code (a source file, a compiled `.pyc`, an extension module; a byte-code
-  cache in a `__pycache__` folder aside), naming it (review of P6-C02d, pass 3, A3-1). These tests reach past
-  the roster: the copied code's `run_trials` is stopped before any model is built (`STOP`), and the recipe,
-  prediction and thresholds are the real ones, so every check before the run passes on a clean copy.
+- `wmj verify` has no code lock. So before importing anything the check refuses any file under `src/wmj/` that
+  git does not track and that Python could import as code, naming it (review of P6-C02d, pass 3, A3-1). These
+  tests reach past the roster: the copied code's `run_trials` is stopped before any model is built (`STOP`), and
+  the recipe, prediction and thresholds are the real ones, so every check before the run passes on a clean copy;
+- pass 4 closed the class with two rules, each tested on its own. Rule 1: a judged run finds its models by
+  importing only the `wmj.models` modules git tracks, never by walking the folder. Rule 2: every path under
+  `src/wmj/` that git does not track is refused, whatever its shape (a link to a folder, a nested repository, a
+  package named `__pycache__`, a note), but a real byte-code cache and the private terms file.
 
 These tests copy this checkout's whole `src/wmj/` into a frozen throwaway repository (the private terms file is
 never copied or read) and run the real `python -m wmj run` and `python -m wmj verify` there, in a subprocess whose
@@ -48,7 +50,7 @@ from wmj.harness import confidentiality, run
 TERM = "qwvmplxt"  # invented; not "zorbaquix", which the copied scanner's own comments name
 LOADED = "the code Python loaded is not this checkout's"  # the start of both refusals
 LATER = "the recipe pins trials_per_region"  # the measurement-definitions refusal: past every earlier check
-UNTRACKED = "files under src/wmj/ that git does not track"  # the untracked-file refusal (pass 3, A3-1)
+UNTRACKED = "under src/wmj/ that git does not track"  # the untracked-path refusal (passes 3 and 4)
 SHADOW = '''"""A planted shadow of numpy: `python -m` puts the current folder first on sys.path, so this file is found
 first. It loads the real numpy under its own name and passes everything through, so nothing visibly breaks."""
 import importlib.machinery
@@ -418,10 +420,11 @@ def test_wmj_run_refuses_an_untracked_file_in_the_models_folder_by_the_code_lock
 
 
 def test_a_byte_code_cache_file_is_not_refused(tmp_path, stopped_files):
-    """A file inside a `__pycache__` folder is accepted (backlog A51 item 6 records the limit): verify goes on to
-    the stopped run."""
+    """A real byte-code cache inside a `__pycache__` folder (named for this interpreter's tag) is accepted (backlog
+    A51 item 6 records the limit; since pass 4 nothing else in a `__pycache__` folder is): verify goes on to the
+    stopped run."""
     repo = _reaching_checkout(tmp_path, stopped_files, published=True)
-    _compiled(tmp_path, '"""cache"""\n', repo / "src" / "wmj" / "models" / "__pycache__" / "zz_cache.cpython-311.pyc")
+    _compiled(tmp_path, '"""cache"""\n', repo / "src" / "wmj" / "models" / "__pycache__" / f"zz_cache.{TAG}.pyc")
     result = _wmj(repo, "verify", pythonpath=repo / "src")
     assert result.returncode == 1 and STOP in result.stderr, (result.returncode, result.stderr)
     assert UNTRACKED not in result.stderr, result.stderr
@@ -544,7 +547,8 @@ def test_rule_2_any_untracked_path_under_src_wmj_is_refused_naming_it_and_nothin
     assert result.returncode == 1 and f"wmj {command}: refused" in result.stderr, (result.returncode, result.stderr)
     assert planted in result.stderr, result.stderr
     if command == "verify":
-        assert UNTRACKED in result.stderr, result.stderr
+        assert UNTRACKED in result.stderr and "two exceptions only" in result.stderr, result.stderr
+        assert "Commit it or remove it, or verify in a fresh clone" in result.stderr, result.stderr
     assert "Traceback" not in result.stderr and STOP not in result.stderr, result.stderr
     assert not marker.exists()
 

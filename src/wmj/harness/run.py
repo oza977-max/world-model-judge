@@ -5,14 +5,15 @@ In plain words: `wmj run` is the real run, in five steps:
    confidentiality scan; no override of the maths library; the pre-registration (the freeze exists, the frozen
    files are unchanged, the freeze came before this run); the machine is the recipe's reference set-up; the
    private confidentiality terms are loaded; no uncommitted code (the code lock, which runs nothing); the code
-   Python loaded is this checkout's own (no untracked file under `src/wmj/` that Python could import, `wmj` from
-   its `src/wmj/`, no module from anywhere else in it; only the modules git tracks are imported to check it, so a
-   stray file never runs); the freeze has been pushed to `origin`;
+   Python loaded is this checkout's own (nothing under `src/wmj/` that git does not track, but a real byte-code
+   cache and the private terms file; `wmj` from its `src/wmj/`; no module from anywhere else in it; only the
+   modules git tracks are imported to check it); the freeze has been pushed to `origin`;
    every setting the recipe pins equals the code (`harness.freeze_integrity`). If any check fails it stops, naming
    what failed, and nothing has been trained or measured (backlog A42).
 2. It takes the recipe, the thresholds, the matching margin and the run seed from the exact bytes that were
    just checked. Nothing in `prereg/` is read twice.
-3. It runs every model on every world (`harness.trials`). Each model's own pre-registration entry is checked
+3. It runs every model on every world (`harness.trials`), the models found by importing only the `wmj.models`
+   modules git tracks, never by walking the folder. Each model's own pre-registration entry is checked
    after it is built and before it is run, and once every model of a world is built the unrigged ones must be
    exactly the recipe's `unrigged_models`.
 4. Once every verdict exists, it measures MU-5's accuracy match (`accuracy_match`): for every world, task,
@@ -24,9 +25,11 @@ In plain words: `wmj run` is the real run, in five steps:
    results page; each cell that is not matched is also marked in Chart 4.
 
 `wmj verify` is the sceptic's command (reporting ADR-R5). It refuses the same maths-library overrides as `wmj run`,
-the same code loaded from anywhere but this checkout and any untracked file under `src/wmj/` that Python could
-import (verify has no code lock, and finding the models imports every module in `src/wmj/models/`), does the same
-run into a fresh temporary folder, and
+the same code loaded from anywhere but this checkout and anything under `src/wmj/` that git does not track (but a
+real byte-code cache and the private terms file: verify has no code lock). That keeps an untracked file from
+running when the judge looks for its models or loads the rest of its own modules; it cannot stop a file shadowing
+one of the modules the command line loads at start-up, so a reader verifies in a fresh clone of the published
+commit. It does the same run into a fresh temporary folder, and
 compares what it made with the published copies in `published/`, byte for byte: every verdict file, the run manifest, `results.html`, every caption and every SVG chart
 (PNG charts are not compared: their encoding is not byte-reproducible; the pictures `results.html` shows are these
 PNGs, checked for presence only, and their SVG twins are what is compared). A file in one set and not the other is
@@ -167,15 +170,16 @@ CHECK_ORDER = (
     # the code lock reads git and the files' bytes and runs nothing, so it comes before the loaded-code check, which
     # imports every module git tracks (review of P6-C02d, pass 2, 2A-1)
     ("the code lock: nothing uncommitted or untracked under src/, pyproject.toml, requirements.lock", "run"),
-    # before importing anything it refuses an untracked file under src/wmj/ that Python could import: verify has no
-    # code lock, and the roster (below) imports every module in wmj.models (review of P6-C02d, pass 3, A3-1)
-    ("the code Python loaded is this checkout's: no untracked code under src/wmj/, wmj from its src/wmj/, no module "
+    # before importing anything it refuses every untracked path under src/wmj/ but a real byte-code cache and the
+    # private terms file: verify has no code lock (review of P6-C02d, passes 3 and 4)
+    ("the code Python loaded is this checkout's: nothing untracked under src/wmj/, wmj from its src/wmj/, no module "
      "from elsewhere in it", "both"),
     ("the freeze commit witnessed on origin", "run"),
     ("the output folder usable", "both"),
     ("prereg/thresholds.json: one JSON object, no key repeated, usable for every world", "both"),
     ("every measurement definition and training constant equals the code (ADR-003 'Freeze integrity')", "both"),
     ("the recipe names exactly two unrigged models, the pair MU-5's accuracy match compares (models ADR-M3)", "both"),
+    # the roster: the wmj.models modules git tracks, imported by name, never a folder walk (pass 4, Rule 1)
     ("every model the recipe names as unrigged is in the roster", "both"),
 )
 # ... and once every model of a world is built, before any rollout: the unrigged models are exactly the recipe's.
@@ -255,7 +259,10 @@ def judged_run(repo: Path, out_dir: Path, *, now: int | None = None, gated: bool
                 f"the recipe's {freeze_integrity.UNRIGGED_KEY} names {list(unrigged)}: MU-5's accuracy match "
                 "compares exactly two unrigged models, so the recipe must name exactly two (models ADR-M3)"
             )
-        freeze_integrity.check_roster_names(unrigged, trials.roster())
+        # the model modules git tracks, imported by name: finding the models never walks a folder here, so a file
+        # nobody committed is never found (review of P6-C02d, pass 4, Rule 1); the run gets this same roster
+        roster = trials.roster_of(freeze_integrity.model_modules(repo))
+        freeze_integrity.check_roster_names(unrigged, roster)
     except freeze_integrity.FreezeIntegrityError as error:
         raise RunCommandError(str(error)) from error
     meta = {"seed": seed, "platform": platform_name(), "prereg_commit": certified.freeze_sha,
@@ -272,7 +279,7 @@ def judged_run(repo: Path, out_dir: Path, *, now: int | None = None, gated: bool
         except freeze_integrity.FreezeIntegrityError as error:
             raise RunCommandError(str(error)) from error
 
-    result = trials.run_trials(config, meta, admit=admit, admit_roster=admit_roster)
+    result = trials.run_trials(config, meta, models=roster, admit=admit, admit_roster=admit_roster)
     provenance = {"code_commit": commit, "changed_since_freeze": changed,
                   "environment_overrides_refused": list(freeze_integrity.OVERRIDES_REFUSED)}
     matches = accuracy_match(result.envelopes, unrigged, margin)  # after every verdict exists; never a refusal

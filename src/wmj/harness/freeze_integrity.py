@@ -12,15 +12,20 @@ built, `wmj run` also checks (cross-cutting ADR-003 "Freeze integrity", ADR-002 
 3. **The private confidentiality terms are loaded.** A scan with nothing to look for passes everything.
 4. **The code lock.** Nothing under `src/`, `pyproject.toml` or `requirements.lock` is uncommitted or untracked.
    It reads git and the files' bytes only, and runs none of them, so it comes before the next check, which imports.
-4a. **The code that runs is this checkout's** (`check_loaded_code`, `wmj verify` too). Before it imports anything,
-   it refuses any file under `src/wmj/` that git does not track and that Python could import as code (a source
-   file, a compiled `.pyc`, an extension module), naming each; only a byte-code cache inside a `__pycache__` folder
-   is accepted (backlog A51 item 6). Then it imports only the modules git tracks, and checks that the `wmj` package
-   Python loaded is the one in this checkout's `src/wmj/` and that no module loaded comes from anywhere else inside
-   the checkout (a stray `numpy.py` at its top, which `python -m` would find first), the Python installation aside.
-   So an untracked file under `src/wmj/` never runs, though finding the models later imports every module in
-   `src/wmj/models/`: in `wmj run` the code lock refuses it first; in `wmj verify`, which has no code lock, this
-   check refuses it, before the models are found.
+4a. **The code that runs is this checkout's** (`check_loaded_code`, `wmj verify` too). First it refuses every
+   path under `src/wmj/` that git does not track, whatever it is (a source or compiled file, a link to a folder,
+   a nested repository, a note), naming each, with two exceptions only: a real byte-code cache (a
+   `<module>.<tag>.pyc` file inside a `__pycache__` folder, for this interpreter's tag) and the private terms file
+   (backlog A51 item 6; review of P6-C02d, pass 4). Then it imports only the modules git tracks, and checks that
+   the `wmj` package Python loaded is the one in this checkout's `src/wmj/` and that no module loaded comes from
+   anywhere else inside the checkout (a stray `numpy.py` at its top, which `python -m` would find first), the
+   Python installation aside. Finding the models never walks a folder either: the judged run imports only the
+   `wmj.models` modules git tracks (`model_modules`). So an untracked file never runs when the judge loads the
+   rest of its own modules or looks for its models: in `wmj run` the code lock refuses most such paths first
+   and this check the rest (an ignored file in a `__pycache__` folder, say); in `wmj verify`, which has no code
+   lock, this check refuses them all. What it cannot stop is a file that shadows one of the modules the
+   command line loads at start-up (most of `wmj`, imported before any check can look); that file has run already.
+   So a reader runs `wmj verify` in a fresh clone of the published commit.
 5. **The freeze is witnessed.** The freeze commit has been pushed: it is in the history of a branch of `origin`
    as this clone last saw it. Nothing is fetched.
 6. **The measurement definitions.** Every line of the recipe's "Measurement definitions" section, and every
@@ -47,7 +52,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
-import importlib.machinery
+import importlib.util
 import inspect
 import json
 import os
@@ -238,24 +243,50 @@ def check_private_terms(terms: Iterable[str]) -> None:
 
 RUN_LIBRARIES = ("numpy", "matplotlib")  # the two libraries the run uses (NF-3), imported before the check looks
 PACKAGE_DIR = "src/wmj"  # where the tracked modules of `wmj` live, relative to the checkout
+MODELS_PACKAGE = "wmj.models"  # the package whose tracked modules a judged run imports to find its models
+
+
+def _real_cache(path: str) -> bool:
+    """A byte-code cache Python itself writes: a `.pyc` file directly inside a `__pycache__` folder, named
+    `<module>.<this interpreter's tag>.pyc` (optionally `.opt-N` before `.pyc`), which `source_from_cache` reads."""
+    folder, _slash, name = path.rpartition("/")
+    tag = sys.implementation.cache_tag
+    if tag is None or folder.rpartition("/")[2] != "__pycache__":
+        return False
+    if not re.fullmatch(rf"[^./]+\.{re.escape(tag)}(?:\.opt-[0-9]+)?\.pyc", name):
+        return False
+    try:
+        importlib.util.source_from_cache(path)
+    except (ValueError, NotImplementedError):
+        return False
+    return True
 
 
 def untracked_code(repo: Path) -> list[str]:
-    """Every file under `src/wmj/` that git does not track and that Python could import as code, sorted.
+    """Every path under `src/wmj/` that git does not track, sorted, but the two exceptions.
 
-    In plain words: `git ls-files --others` lists the files git does not track, ignored ones included (there is no
-    `--exclude-standard`: a `.pyc` hidden by `.gitignore` can still be imported). Of those, a file counts as code if
-    its name ends in a suffix Python imports (`importlib.machinery.all_suffixes()`: source, a sourceless `.pyc`, an
-    extension module). A file inside a `__pycache__` folder is accepted, as the code lock accepts it (backlog A51
-    item 6). A folder that shadows a tracked module (`models/baselines/` beside `models/baselines.py`) is caught by
-    its untracked `__init__.py` (review of P6-C02d, pass 3, A3-1)."""
+    In plain words: `git ls-files --others` lists what git does not track, ignored paths included (there is no
+    `--exclude-standard`). Every row counts, whatever it is: a source file, a compiled file, a note, a link to a
+    folder (listed as one row), a nested git repository (listed as its folder, ending in `/`). Only two are let
+    through: a real byte-code cache (`_real_cache`: a `<module>.<tag>.pyc` file inside a `__pycache__` folder, for
+    this interpreter's tag; nothing else in a `__pycache__` folder) and the private terms file at its one exact path,
+    `src/wmj/harness/confidentiality_terms.local.txt`, which is never read here. Patching one file shape at a time took three review passes, so the rule
+    is a whole class: nothing untracked, two named exceptions (review of P6-C02d, pass 4, owner decision)."""
     listing = _run_git(Path(repo), "ls-files", "-z", "--full-name", "--others", "--", PACKAGE_DIR)
     if listing.returncode != 0:
         raise FreezeIntegrityError(f"`git ls-files` failed in {repo}, so the code that runs cannot be checked: "
                                    f"{listing.stderr.strip()[:300]}")
-    suffixes = tuple(importlib.machinery.all_suffixes())
+    terms = confidentiality.LOCAL_TERMS.as_posix()
     return sorted(path for path in listing.stdout.split("\0")
-                  if path and path.endswith(suffixes) and "__pycache__" not in path.split("/")[:-1])
+                  if path and path != terms and not _real_cache(path))
+
+
+def model_modules(repo: Path) -> tuple[str, ...]:
+    """The model modules a judged run may import: the direct children of `wmj.models` that git tracks, sorted.
+
+    In plain words: the judged run finds its models from this list, read from git, never by walking the models
+    folder, so a file nobody committed is never found there, whatever its shape (review of P6-C02d, pass 4)."""
+    return tuple(name for name in tracked_modules(repo) if name.rpartition(".")[0] == MODELS_PACKAGE)
 
 
 def tracked_modules(repo: Path) -> dict[str, str]:
@@ -302,13 +333,15 @@ def check_loaded_code(repo: Path) -> None:
     """Refuse unless the code Python loaded is this checkout's (`wmj run` and `wmj verify`, before any model).
 
     In plain words: the code lock and the recorded commit look at the folder given; this checks that the code
-    really running comes from it. First every module of `wmj` that git tracks (`tracked_modules`: read from git,
-    not from the folder, so an untracked file is never run; `wmj run` makes this check after its code lock) and
-    the two libraries the run uses are imported, so what the run will use is loaded before anything is looked at.
-    Before that import, any untracked file under `src/wmj/` that Python could import (`untracked_code`) is a
-    refusal naming it: `wmj verify` has no code lock, and finding the models imports every module in
-    `src/wmj/models/`, tracked or not, so such a file would otherwise run there (review of P6-C02d, pass 3, A3-1).
-    A module that fails to import, or exits, is a refusal naming it. Then two rules:
+    really running comes from it. First, any path under `src/wmj/` that git does not track (`untracked_code`:
+    whatever it is, but a real byte-code cache and the private terms file) is a refusal naming it: `wmj verify` has
+    no code lock, so this is what keeps a file nobody committed from running when the judge loads the rest of its
+    own modules or looks for its models (review of P6-C02d, passes 3 and 4). It cannot stop a file that shadows one
+    of the modules the command line loaded at start-up (most of `wmj`, imported before any check can look): that
+    one has run already, which is why a reader verifies in a fresh clone of the published commit. Then every module
+    of `wmj` that git tracks (`tracked_modules`: read from git, not from the folder; `wmj run` makes this check
+    after its code lock) and the two libraries the run uses are imported, so what the run will use is loaded
+    before anything is looked at. A module that fails to import, or exits, is a refusal naming it. Then two rules:
     1. `wmj` itself must be `src/wmj/__init__.py` of this checkout (paths compared after resolving links). A `wmj`
        from a second checkout, through `PYTHONPATH` or an install that points elsewhere, is refused, naming both.
     2. No loaded module may have its file inside this checkout but outside `src/wmj/`, unless it lies inside the
@@ -319,10 +352,15 @@ def check_loaded_code(repo: Path) -> None:
     stray = untracked_code(root)
     if stray:
         raise FreezeIntegrityError(
-            f"the code that runs cannot be checked: these files under {PACKAGE_DIR}/ that git does not track are code "
-            f"Python could import: {'; '.join(stray)}. Nothing has been imported yet. Finding the models "
-            f"imports every module in {PACKAGE_DIR}/models/, so a file nobody committed would run unchecked; commit "
-            "it or remove it (only byte-code caches in __pycache__ folders are accepted; ADR-003 'Freeze integrity')"
+            f"the code that runs cannot be checked: these paths under {PACKAGE_DIR}/ that git does not track are "
+            f"refused: {'; '.join(stray)}. Every untracked path there is refused, whatever it is (a source or compiled "
+            "file, a link to a folder, a nested repository, a note), with two exceptions only: a byte-code cache "
+            f"Python writes itself (a <module>.{sys.implementation.cache_tag}.pyc file inside a __pycache__ folder) "
+            f"and the private terms file {confidentiality.LOCAL_TERMS.as_posix()}. The judge has not yet looked for "
+            "its models or loaded the rest of its own modules, so none of these ran there; but the modules the "
+            "command line loads at start-up were imported before any check could look, so a path shadowing one of "
+            "them may already have run. Commit it or remove it, or verify in a fresh clone (ADR-003 'Freeze "
+            "integrity')"
         )
     package = root / "src" / "wmj"
     expected, loaded = package / "__init__.py", Path(wmj.__file__).resolve()

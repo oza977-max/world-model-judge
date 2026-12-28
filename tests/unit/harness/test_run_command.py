@@ -161,6 +161,9 @@ def _patch_stand_in(patch, built):
     patch.setenv(confidentiality.TERMS_ENV, TERM)  # one invented term, whatever this machine has (TC-NF4-05)
     roster = _stand_in_roster(built)
     patch.setattr(trials, "roster", lambda: dict(roster))
+    # the judged run finds its models through `roster_of` (the tracked model modules, review of P6-C02d, pass 4);
+    # here it hands back whatever `trials.roster` is at that moment, so a test that replaces `roster` still steers it
+    patch.setattr(trials, "roster_of", lambda _modules: trials.roster())
     real_config = run.RunConfig
     patch.setattr(run, "RunConfig", lambda **kw: real_config(**{**kw, **SMALL}))
     # These runs happen inside this test process, whose `wmj` is this checkout's, not the throwaway repository's

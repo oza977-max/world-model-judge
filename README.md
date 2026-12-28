@@ -116,10 +116,13 @@ Once the freeze exists, `wmj run` still refuses, before any model is built and n
 - no maths-library override is set: any `NPY_*` or `OPENBLAS_*` variable, except the `OPENBLAS_NUM_THREADS=1`
   that `python -m wmj` sets itself.
 
-`wmj verify` refuses the same maths-library overrides, code loaded from anywhere but this checkout, and any file
-under `src/wmj/` that git does not track and Python could import as code (finding the models imports every
-module in `src/wmj/models/`, so it would run). It never refuses another machine: it says which of the five
-fields differ from the recipe's `reference_environment`.
+`wmj verify` refuses the same maths-library overrides, code loaded from anywhere but this checkout, and anything
+under `src/wmj/` that git does not track, with two exceptions only: the byte-code caches Python writes itself in
+`__pycache__` folders, and the private terms file. That stops an untracked file from running when the judge looks
+for its models or loads the rest of its own modules. It cannot stop a file that shadows one of the modules the
+command line loads at start-up, which runs before any check can look, so run `wmj verify` in a fresh clone of the
+published commit. It never refuses another machine: it says which of the five fields differ from the recipe's
+`reference_environment`.
 
 ### What you need
 
