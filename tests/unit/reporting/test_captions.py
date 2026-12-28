@@ -228,7 +228,7 @@ def test_chart4_has_a_fixed_form_for_a_disagreement_only_where_the_models_are_no
     # code fix-check pass 1, R2-1 (owner decision 2026-12-28, "claim only matched")
     text = c.chart4_caption(None, unclaimed=("direct", "ensemble"))
     assert text == (c.CHART4_HEAD + " Ordinary error and the judge disagree on direct and ensemble only in columns "
-                    "marked † (not accuracy-matched), so no headline comparison is claimed on this run.")
+                    "marked † (not accuracy-matched), so no headline comparison is claimed in this table.")
     assert c.sentence_count(text) == 2 and "{" not in text
     assert c.chart4_caption(None, unclaimed=("direct", "ensemble"), fixtures_shown=True) == text
     for bad in (("direct",), ("direct", "direct"), ("a. B", "c"), "de"):

@@ -574,7 +574,7 @@ COLUMNS = (("lv-control", "training"), ("lv-control", "out-of-range"), ("lv-plan
 SKILLS_MATCHED = ((0.30, 0.60), (0.31, 0.59))  # under the margin against both baselines
 SKILLS_APART = ((0.30, 0.60), (0.40, 0.59))  # over the margin against persistence
 UNCLAIMED = ("Ordinary error and the judge disagree on direct and ensemble only in columns marked † (not "
-             "accuracy-matched), so no headline comparison is claimed on this run.")
+             "accuracy-matched), so no headline comparison is claimed in this table.")
 
 
 SWITCH = {("lv-control", "training"): 1, ("lv-control", "out-of-range"): 1, ("lv-planning", "training"): 2,
@@ -678,5 +678,24 @@ def test_r2_1_the_results_page_prints_the_unclaimed_caption(tmp_path):
     write_run(envelopes, frozenset({"persistence", "linear"}), tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE,
               accuracy_match=accuracy_for(envelopes))
     page = (tmp_path / "out" / "results.html").read_text(encoding="utf-8")
-    assert "only in columns marked † (not accuracy-matched), so no headline comparison is claimed on this run." in page
+    assert "only in columns marked † (not accuracy-matched), so no headline comparison is claimed in this table." in page
     assert "are equals; the judge does not" not in page
+
+
+def test_one_worlds_unclaimed_caption_says_nothing_about_the_other_world(tmp_path):
+    """Chart 4 is drawn once per world, and a run has two: one world's "nothing claimed" sentence must speak of its own
+    table only, or it contradicts the headline claim the other world's table may make (code fix-check pass 2, N-1)."""
+    from tests.unit.reporting._verdict_blocks import FINGERPRINT, PROVENANCE
+    from wmj.reporting.writer import write_run
+
+    lead = ("lv-planning", "training")
+    unclaimed, claimed = _headline({lead: 1}, apart={lead}), _headline({lead: 1})
+    for envelope in claimed:
+        envelope["verdict"]["world"] = "pend"
+    envelopes = unclaimed + claimed
+    write_run(envelopes, frozenset({"persistence", "linear"}), tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE,
+              accuracy_match=accuracy_for(envelopes))
+    page = (tmp_path / "out" / "results.html").read_text(encoding="utf-8")
+    assert "are equals; the judge does not" in page  # the second world's table does claim it
+    assert "no headline comparison is claimed in this table." in page
+    assert "claimed on this run" not in page
