@@ -1,0 +1,1058 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="860.25pt" height="527.04pt" viewBox="0 0 860.25 527.04" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.1, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 527.04 
+L 860.25 527.04 
+L 860.25 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="table_1">
+    <g id="patch_2">
+     <path d="M 17.205 116.64 
+L 142.197 116.64 
+L 142.197 72 
+L 17.205 72 
+z
+" style="fill: #f2f2f2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_1">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; text-anchor: middle" x="79.701" y="96.268535" transform="rotate(-0 79.701 96.268535)">model</text>
+    </g>
+    <g id="patch_3">
+     <path d="M 142.197 116.64 
+L 267.189 116.64 
+L 267.189 72 
+L 142.197 72 
+z
+" style="fill: #f2f2f2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_2">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(169.214484 87.266777)">ordinary error rank</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(167.615461 96.268828)">(lv-control, training,</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(186.947883 105.270293)">one step)</text>
+    </g>
+    <g id="patch_4">
+     <path d="M 267.189 116.64 
+L 347.541 116.64 
+L 347.541 72 
+L 267.189 72 
+z
+" style="fill: #f2f2f2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_3">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(283.467539 87.266484)">trust horizon</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(289.853086 96.268535)">lv-control</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(292.837852 105.270586)">training</text>
+    </g>
+    <g id="patch_5">
+     <path d="M 347.541 116.64 
+L 441.285 116.64 
+L 441.285 72 
+L 347.541 72 
+z
+" style="fill: #f2f2f2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_4">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(370.515539 87.266484)">trust horizon</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(376.901086 96.268535)">lv-control</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(358.440539 105.270586)">out-high-amplitude</text>
+    </g>
+    <g id="patch_6">
+     <path d="M 441.285 116.64 
+L 526.101 116.64 
+L 526.101 72 
+L 441.285 72 
+z
+" style="fill: #f2f2f2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_5">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(459.795539 87.266484)">trust horizon</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(466.181086 96.268535)">lv-control</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(453.799055 105.270586)">out-large-action</text>
+    </g>
+    <g id="patch_7">
+     <path d="M 526.101 116.64 
+L 606.453 116.64 
+L 606.453 72 
+L 526.101 72 
+z
+" style="fill: #f2f2f2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_6">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(542.379539 87.266484)">trust horizon</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(545.490867 96.268535)">lv-planning</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(551.749852 105.270586)">training</text>
+    </g>
+    <g id="patch_8">
+     <path d="M 606.453 116.64 
+L 700.197 116.64 
+L 700.197 72 
+L 606.453 72 
+z
+" style="fill: #f2f2f2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_7">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(629.427539 87.266484)">trust horizon</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(632.538867 96.268535)">lv-planning</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(617.352539 105.270586)">out-high-amplitude</text>
+    </g>
+    <g id="patch_9">
+     <path d="M 700.197 116.64 
+L 785.013 116.64 
+L 785.013 72 
+L 700.197 72 
+z
+" style="fill: #f2f2f2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_8">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(718.707539 87.266484)">trust horizon</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(721.818867 96.268535)">lv-planning</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(712.711055 105.270586)">out-large-action</text>
+    </g>
+    <g id="patch_10">
+     <path d="M 785.013 116.64 
+L 843.045 116.64 
+L 843.045 72 
+L 785.013 72 
+z
+" style="fill: #f2f2f2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_9">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; text-anchor: middle" x="814.029" y="96.268535" transform="rotate(-0 814.029 96.268535)">⇄ disagree</text>
+    </g>
+    <g id="patch_11">
+     <path d="M 17.205 161.28 
+L 142.197 161.28 
+L 142.197 116.64 
+L 17.205 116.64 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_10">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; text-anchor: middle" x="79.701" y="140.908535" transform="rotate(-0 79.701 140.908535)">ensemble</text>
+    </g>
+    <g id="patch_12">
+     <path d="M 142.197 161.28 
+L 267.189 161.28 
+L 267.189 116.64 
+L 142.197 116.64 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_11">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(161.312531 131.906484)">rank 1 · CRPS 4.41e-05</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(159.642609 140.908535)">skill vs persistence 0.99</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(170.737336 149.910586)">skill vs linear 0.84</text>
+    </g>
+    <g id="patch_13">
+     <path d="M 267.189 161.28 
+L 347.541 161.28 
+L 347.541 116.64 
+L 267.189 116.64 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_12">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(284.615977 131.906191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(278.184727 140.908242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(281.84332 149.910293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_14">
+     <path d="M 347.541 161.28 
+L 441.285 161.28 
+L 441.285 116.64 
+L 347.541 116.64 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_13">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(372.931359 131.906191)">279 steps †</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(365.989172 140.908242)">5.58 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(373.2255 149.910293)">0.79 cycles</text>
+    </g>
+    <g id="patch_15">
+     <path d="M 441.285 161.28 
+L 526.101 161.28 
+L 526.101 116.64 
+L 441.285 116.64 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_14">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(460.943977 131.906191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(454.512727 140.908242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(458.17132 149.910293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_16">
+     <path d="M 526.101 161.28 
+L 606.453 161.28 
+L 606.453 116.64 
+L 526.101 116.64 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_15">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(543.527977 131.906191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(537.096727 140.908242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(540.75532 149.910293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_17">
+     <path d="M 606.453 161.28 
+L 700.197 161.28 
+L 700.197 116.64 
+L 606.453 116.64 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_16">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(631.843359 131.906191)">398 steps †</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(624.901172 140.908242)">7.96 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(632.1375 149.910293)">1.13 cycles</text>
+    </g>
+    <g id="patch_18">
+     <path d="M 700.197 161.28 
+L 785.013 161.28 
+L 785.013 116.64 
+L 700.197 116.64 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_17">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(719.855977 131.906191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(713.424727 140.908242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(717.08332 149.910293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_19">
+     <path d="M 785.013 161.28 
+L 843.045 161.28 
+L 843.045 116.64 
+L 785.013 116.64 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="patch_20">
+     <path d="M 17.205 205.92 
+L 142.197 205.92 
+L 142.197 161.28 
+L 17.205 161.28 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_18">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; text-anchor: middle" x="79.701" y="185.548535" transform="rotate(-0 79.701 185.548535)">direct</text>
+    </g>
+    <g id="patch_21">
+     <path d="M 142.197 205.92 
+L 267.189 205.92 
+L 267.189 161.28 
+L 142.197 161.28 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_19">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(161.312531 176.546484)">rank 2 · CRPS 5.32e-05</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(159.642609 185.548535)">skill vs persistence 0.99</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(170.737336 194.550586)">skill vs linear 0.80</text>
+    </g>
+    <g id="patch_22">
+     <path d="M 267.189 205.92 
+L 347.541 205.92 
+L 347.541 161.28 
+L 267.189 161.28 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_20">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(284.615977 176.546191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(278.184727 185.548242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(281.84332 194.550293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_23">
+     <path d="M 347.541 205.92 
+L 441.285 205.92 
+L 441.285 161.28 
+L 347.541 161.28 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_21">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(375.317297 176.546191)">12 steps †</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(365.989172 185.548242)">0.24 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(373.2255 194.550293)">0.03 cycles</text>
+    </g>
+    <g id="patch_24">
+     <path d="M 441.285 205.92 
+L 526.101 205.92 
+L 526.101 161.28 
+L 441.285 161.28 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_22">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(460.943977 176.546191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(454.512727 185.548242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(458.17132 194.550293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_25">
+     <path d="M 526.101 205.92 
+L 606.453 205.92 
+L 606.453 161.28 
+L 526.101 161.28 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_23">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(543.527977 176.546191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(537.096727 185.548242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(540.75532 194.550293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_26">
+     <path d="M 606.453 205.92 
+L 700.197 205.92 
+L 700.197 161.28 
+L 606.453 161.28 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_24">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(631.843359 176.546191)">258 steps †</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(624.901172 185.548242)">5.16 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(632.1375 194.550293)">0.73 cycles</text>
+    </g>
+    <g id="patch_27">
+     <path d="M 700.197 205.92 
+L 785.013 205.92 
+L 785.013 161.28 
+L 700.197 161.28 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_25">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(719.855977 176.546191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(713.424727 185.548242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(717.08332 194.550293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_28">
+     <path d="M 785.013 205.92 
+L 843.045 205.92 
+L 843.045 161.28 
+L 785.013 161.28 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_26">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; text-anchor: middle" x="814.029" y="185.548535" transform="rotate(-0 814.029 185.548535)">⇄ disagree</text>
+    </g>
+    <g id="patch_29">
+     <path d="M 17.205 250.56 
+L 142.197 250.56 
+L 142.197 205.92 
+L 17.205 205.92 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_27">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #a35400" x="79.701" y="230.188535" transform="rotate(-0 79.701 230.188535)">FIXTURE: fx-action-blind</text>
+    </g>
+    <g id="patch_30">
+     <path d="M 142.197 250.56 
+L 267.189 250.56 
+L 267.189 205.92 
+L 142.197 205.92 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_28">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(161.312531 221.186484)">rank 2 · CRPS 5.32e-05</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(159.642609 230.188535)">skill vs persistence 0.99</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(170.737336 239.190586)">skill vs linear 0.80</text>
+    </g>
+    <g id="patch_31">
+     <path d="M 267.189 250.56 
+L 347.541 250.56 
+L 347.541 205.92 
+L 267.189 205.92 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_29">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(284.615977 221.186191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(278.184727 230.188242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(281.84332 239.190293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_32">
+     <path d="M 347.541 250.56 
+L 441.285 250.56 
+L 441.285 205.92 
+L 347.541 205.92 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_30">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(378.384094 221.186191)">12 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(365.989172 230.188242)">0.24 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(373.2255 239.190293)">0.03 cycles</text>
+    </g>
+    <g id="patch_33">
+     <path d="M 441.285 250.56 
+L 526.101 250.56 
+L 526.101 205.92 
+L 441.285 205.92 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_31">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(460.943977 221.186191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(454.512727 230.188242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(458.17132 239.190293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_34">
+     <path d="M 526.101 250.56 
+L 606.453 250.56 
+L 606.453 205.92 
+L 526.101 205.92 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_32">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(543.527977 221.186191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(537.096727 230.188242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(540.75532 239.190293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_35">
+     <path d="M 606.453 250.56 
+L 700.197 250.56 
+L 700.197 205.92 
+L 606.453 205.92 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_33">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(634.910156 221.186191)">257 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(624.901172 230.188242)">5.14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(632.1375 239.190293)">0.73 cycles</text>
+    </g>
+    <g id="patch_36">
+     <path d="M 700.197 250.56 
+L 785.013 250.56 
+L 785.013 205.92 
+L 700.197 205.92 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_34">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(719.855977 221.186191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(713.424727 230.188242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(717.08332 239.190293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_37">
+     <path d="M 785.013 250.56 
+L 843.045 250.56 
+L 843.045 205.92 
+L 785.013 205.92 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="patch_38">
+     <path d="M 17.205 295.2 
+L 142.197 295.2 
+L 142.197 250.56 
+L 17.205 250.56 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_35">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #a35400" x="79.701" y="274.828535" transform="rotate(-0 79.701 274.828535)">FIXTURE: fx-brittle</text>
+    </g>
+    <g id="patch_39">
+     <path d="M 142.197 295.2 
+L 267.189 295.2 
+L 267.189 250.56 
+L 142.197 250.56 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_36">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(161.312531 265.826484)">rank 2 · CRPS 5.32e-05</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(159.642609 274.828535)">skill vs persistence 0.99</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(170.737336 283.830586)">skill vs linear 0.80</text>
+    </g>
+    <g id="patch_40">
+     <path d="M 267.189 295.2 
+L 347.541 295.2 
+L 347.541 250.56 
+L 267.189 250.56 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_37">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(284.615977 265.826191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(278.184727 274.828242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(281.84332 283.830293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_41">
+     <path d="M 347.541 295.2 
+L 441.285 295.2 
+L 441.285 250.56 
+L 347.541 250.56 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_38">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(380.770031 265.826191)">2 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(365.989172 274.828242)">0.04 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(373.2255 283.830293)">0.01 cycles</text>
+    </g>
+    <g id="patch_42">
+     <path d="M 441.285 295.2 
+L 526.101 295.2 
+L 526.101 250.56 
+L 441.285 250.56 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_39">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(460.943977 265.826191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(454.512727 274.828242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(458.17132 283.830293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_43">
+     <path d="M 526.101 295.2 
+L 606.453 295.2 
+L 606.453 250.56 
+L 526.101 250.56 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_40">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(543.527977 265.826191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(537.096727 274.828242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(540.75532 283.830293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_44">
+     <path d="M 606.453 295.2 
+L 700.197 295.2 
+L 700.197 250.56 
+L 606.453 250.56 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_41">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(639.682031 265.826191)">8 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(624.901172 274.828242)">0.16 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(632.1375 283.830293)">0.02 cycles</text>
+    </g>
+    <g id="patch_45">
+     <path d="M 700.197 295.2 
+L 785.013 295.2 
+L 785.013 250.56 
+L 700.197 250.56 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_42">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(719.855977 265.826191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(713.424727 274.828242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(717.08332 283.830293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_46">
+     <path d="M 785.013 295.2 
+L 843.045 295.2 
+L 843.045 250.56 
+L 785.013 250.56 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="patch_47">
+     <path d="M 17.205 339.84 
+L 142.197 339.84 
+L 142.197 295.2 
+L 17.205 295.2 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_43">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #a35400" x="79.701" y="319.468535" transform="rotate(-0 79.701 319.468535)">FIXTURE: fx-overconfident</text>
+    </g>
+    <g id="patch_48">
+     <path d="M 142.197 339.84 
+L 267.189 339.84 
+L 267.189 295.2 
+L 142.197 295.2 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_44">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(161.312531 310.466484)">rank 5 · CRPS 6.18e-05</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(159.642609 319.468535)">skill vs persistence 0.98</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(170.737336 328.470586)">skill vs linear 0.77</text>
+    </g>
+    <g id="patch_49">
+     <path d="M 267.189 339.84 
+L 347.541 339.84 
+L 347.541 295.2 
+L 267.189 295.2 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_45">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(284.615977 310.466191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(278.184727 319.468242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(281.84332 328.470293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_50">
+     <path d="M 347.541 339.84 
+L 441.285 339.84 
+L 441.285 295.2 
+L 347.541 295.2 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_46">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(378.384094 310.466191)">12 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(365.989172 319.468242)">0.24 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(373.2255 328.470293)">0.03 cycles</text>
+    </g>
+    <g id="patch_51">
+     <path d="M 441.285 339.84 
+L 526.101 339.84 
+L 526.101 295.2 
+L 441.285 295.2 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_47">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(460.943977 310.466191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(454.512727 319.468242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(458.17132 328.470293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_52">
+     <path d="M 526.101 339.84 
+L 606.453 339.84 
+L 606.453 295.2 
+L 526.101 295.2 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_48">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(543.527977 310.466191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(537.096727 319.468242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(540.75532 328.470293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_53">
+     <path d="M 606.453 339.84 
+L 700.197 339.84 
+L 700.197 295.2 
+L 606.453 295.2 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_49">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(634.910156 310.466191)">258 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(624.901172 319.468242)">5.16 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(632.1375 328.470293)">0.73 cycles</text>
+    </g>
+    <g id="patch_54">
+     <path d="M 700.197 339.84 
+L 785.013 339.84 
+L 785.013 295.2 
+L 700.197 295.2 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_50">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(719.855977 310.466191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(713.424727 319.468242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(717.08332 328.470293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_55">
+     <path d="M 785.013 339.84 
+L 843.045 339.84 
+L 843.045 295.2 
+L 785.013 295.2 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="patch_56">
+     <path d="M 17.205 384.48 
+L 142.197 384.48 
+L 142.197 339.84 
+L 17.205 339.84 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_51">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #a35400" x="79.701" y="364.108535" transform="rotate(-0 79.701 364.108535)">FIXTURE: fx-honest-rough</text>
+    </g>
+    <g id="patch_57">
+     <path d="M 142.197 384.48 
+L 267.189 384.48 
+L 267.189 339.84 
+L 142.197 339.84 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_52">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(162.586945 355.106484)">rank 6 · CRPS 0.00012</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(159.642609 364.108535)">skill vs persistence 0.97</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(170.737336 373.110586)">skill vs linear 0.56</text>
+    </g>
+    <g id="patch_58">
+     <path d="M 267.189 384.48 
+L 347.541 384.48 
+L 347.541 339.84 
+L 267.189 339.84 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_53">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(284.615977 355.106191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(278.184727 364.108242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(281.84332 373.110293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_59">
+     <path d="M 347.541 384.48 
+L 441.285 384.48 
+L 441.285 339.84 
+L 347.541 339.84 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_54">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(378.384094 355.106191)">12 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(365.989172 364.108242)">0.24 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(373.2255 373.110293)">0.03 cycles</text>
+    </g>
+    <g id="patch_60">
+     <path d="M 441.285 384.48 
+L 526.101 384.48 
+L 526.101 339.84 
+L 441.285 339.84 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_55">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(460.943977 355.106191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(454.512727 364.108242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(458.17132 373.110293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_61">
+     <path d="M 526.101 384.48 
+L 606.453 384.48 
+L 606.453 339.84 
+L 526.101 339.84 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_56">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(543.527977 355.106191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(537.096727 364.108242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(540.75532 373.110293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_62">
+     <path d="M 606.453 384.48 
+L 700.197 384.48 
+L 700.197 339.84 
+L 606.453 339.84 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_57">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(634.910156 355.106191)">258 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(624.901172 364.108242)">5.16 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(632.1375 373.110293)">0.73 cycles</text>
+    </g>
+    <g id="patch_63">
+     <path d="M 700.197 384.48 
+L 785.013 384.48 
+L 785.013 339.84 
+L 700.197 339.84 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_58">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(719.855977 355.106191)">≥ 700 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(713.424727 364.108242)">≥ 14 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(717.08332 373.110293)">≥ 1.99 cycles</text>
+    </g>
+    <g id="patch_64">
+     <path d="M 785.013 384.48 
+L 843.045 384.48 
+L 843.045 339.84 
+L 785.013 339.84 
+z
+" style="fill: #fbe6d2; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="patch_65">
+     <path d="M 17.205 429.12 
+L 142.197 429.12 
+L 142.197 384.48 
+L 17.205 384.48 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_59">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; text-anchor: middle" x="79.701" y="408.748535" transform="rotate(-0 79.701 408.748535)">linear</text>
+    </g>
+    <g id="patch_66">
+     <path d="M 142.197 429.12 
+L 267.189 429.12 
+L 267.189 384.48 
+L 142.197 384.48 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_60">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(160.201008 399.746484)">rank 7 · CRPS 0.000273</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(159.642609 408.748535)">skill vs persistence 0.92</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(170.737336 417.750586)">skill vs linear 0.00</text>
+    </g>
+    <g id="patch_67">
+     <path d="M 267.189 429.12 
+L 347.541 429.12 
+L 347.541 384.48 
+L 267.189 384.48 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_61">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(291.336094 399.746191)">45 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(281.327109 408.748242)">0.9 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(286.1775 417.750293)">0.13 cycles</text>
+    </g>
+    <g id="patch_68">
+     <path d="M 347.541 429.12 
+L 441.285 429.12 
+L 441.285 384.48 
+L 347.541 384.48 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_62">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(378.384094 399.746191)">13 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(365.989172 408.748242)">0.26 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(373.2255 417.750293)">0.04 cycles</text>
+    </g>
+    <g id="patch_69">
+     <path d="M 441.285 429.12 
+L 526.101 429.12 
+L 526.101 384.48 
+L 441.285 384.48 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_63">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(467.664094 399.746191)">47 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(455.269172 408.748242)">0.94 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(462.5055 417.750293)">0.13 cycles</text>
+    </g>
+    <g id="patch_70">
+     <path d="M 526.101 429.12 
+L 606.453 429.12 
+L 606.453 384.48 
+L 526.101 384.48 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_64">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(550.248094 399.746191)">95 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(540.239109 408.748242)">1.9 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(545.0895 417.750293)">0.27 cycles</text>
+    </g>
+    <g id="patch_71">
+     <path d="M 606.453 429.12 
+L 700.197 429.12 
+L 700.197 384.48 
+L 606.453 384.48 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_65">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(637.296094 399.746191)">27 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(624.901172 408.748242)">0.54 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(632.1375 417.750293)">0.08 cycles</text>
+    </g>
+    <g id="patch_72">
+     <path d="M 700.197 429.12 
+L 785.013 429.12 
+L 785.013 384.48 
+L 700.197 384.48 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_66">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(726.576094 399.746191)">98 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(714.181172 408.748242)">1.96 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(721.4175 417.750293)">0.28 cycles</text>
+    </g>
+    <g id="patch_73">
+     <path d="M 785.013 429.12 
+L 843.045 429.12 
+L 843.045 384.48 
+L 785.013 384.48 
+z
+" style="fill: #fbefc4; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_67">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; text-anchor: middle" x="814.029" y="408.748535" transform="rotate(-0 814.029 408.748535)">⇄ disagree</text>
+    </g>
+    <g id="patch_74">
+     <path d="M 17.205 473.76 
+L 142.197 473.76 
+L 142.197 429.12 
+L 17.205 429.12 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_68">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; text-anchor: middle" x="79.701" y="453.388535" transform="rotate(-0 79.701 453.388535)">persistence</text>
+    </g>
+    <g id="patch_75">
+     <path d="M 142.197 473.76 
+L 267.189 473.76 
+L 267.189 429.12 
+L 142.197 429.12 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_69">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(162.586945 444.386484)">rank 8 · CRPS 0.00361</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(159.642609 453.388535)">skill vs persistence 0.00</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(166.998469 462.390586)">skill vs linear -12.24</text>
+    </g>
+    <g id="patch_76">
+     <path d="M 267.189 473.76 
+L 347.541 473.76 
+L 347.541 429.12 
+L 267.189 429.12 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_70">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(291.336094 444.386191)">17 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(278.941172 453.388242)">0.34 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(286.1775 462.390293)">0.05 cycles</text>
+    </g>
+    <g id="patch_77">
+     <path d="M 347.541 473.76 
+L 441.285 473.76 
+L 441.285 429.12 
+L 347.541 429.12 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_71">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(380.770031 444.386191)">2 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(365.989172 453.388242)">0.04 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(373.2255 462.390293)">0.01 cycles</text>
+    </g>
+    <g id="patch_78">
+     <path d="M 441.285 473.76 
+L 526.101 473.76 
+L 526.101 429.12 
+L 441.285 429.12 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_72">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(467.664094 444.386191)">18 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(455.269172 453.388242)">0.36 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(462.5055 462.390293)">0.05 cycles</text>
+    </g>
+    <g id="patch_79">
+     <path d="M 526.101 473.76 
+L 606.453 473.76 
+L 606.453 429.12 
+L 526.101 429.12 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_73">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(550.248094 444.386191)">76 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(537.853172 453.388242)">1.52 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(545.0895 462.390293)">0.22 cycles</text>
+    </g>
+    <g id="patch_80">
+     <path d="M 606.453 473.76 
+L 700.197 473.76 
+L 700.197 429.12 
+L 606.453 429.12 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_74">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(639.682031 444.386191)">8 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(624.901172 453.388242)">0.16 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(632.1375 462.390293)">0.02 cycles</text>
+    </g>
+    <g id="patch_81">
+     <path d="M 700.197 473.76 
+L 785.013 473.76 
+L 785.013 429.12 
+L 700.197 429.12 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_75">
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(726.576094 444.386191)">82 steps</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(714.181172 453.388242)">1.64 time units</text>
+     <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(721.4175 462.390293)">0.23 cycles</text>
+    </g>
+    <g id="patch_82">
+     <path d="M 785.013 473.76 
+L 843.045 473.76 
+L 843.045 429.12 
+L 785.013 429.12 
+z
+" style="fill: #ffffff; stroke: #d0d0d0; stroke-width: 0.6; stroke-linejoin: miter"/>
+    </g>
+   </g>
+   <g id="text_76">
+    <g id="patch_83">
+     <path d="M 33.7218 63.125386 
+L 434.387034 63.125386 
+Q 437.387034 63.125386 437.387034 60.125386 
+L 437.387034 52.6248 
+Q 437.387034 49.6248 434.387034 49.6248 
+L 33.7218 49.6248 
+Q 30.7218 49.6248 30.7218 52.6248 
+L 30.7218 60.125386 
+Q 30.7218 63.125386 33.7218 63.125386 
+z
+" style="fill: #ffffff; opacity: 0.85; stroke: #e07b00; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #e07b00" x="33.7218" y="58.323628" transform="rotate(-0 33.7218 58.323628)">TEST FIXTURE — deliberately broken model; a detected fault here is the instrument working, not a finding.</text>
+   </g>
+  </g>
+  <g id="text_77">
+   <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle" x="430.125" y="18.139237" transform="rotate(-0 430.125 18.139237)">Ordinary error and trust horizon — lv</text>
+  </g>
+  <g id="text_78">
+   <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(17.205 485.054531)">† not accuracy-matched; the headline comparison is not claimed here. Here the one-step skill of direct and ensemble differs by 0.05 or more against a baseline (MU-5):</text>
+   <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(17.205 496.304531)">    lv-control, out-high-amplitude: against persistence and linear</text>
+   <text style="font-size: 7.5px; font-family: 'DejaVu Sans'" transform="translate(17.205 507.554531)">    lv-planning, out-high-amplitude: against persistence and linear</text>
+  </g>
+ </g>
+</svg>

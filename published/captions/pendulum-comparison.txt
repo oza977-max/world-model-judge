@@ -1,0 +1,1 @@
+Ordinary accuracy and the judge's trust horizon, side by side. Ordinary error ranks linear ahead of persistence; the judge trusts persistence further ahead on dp-planning, training.

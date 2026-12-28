@@ -1,0 +1,1 @@
+How wrong the model gets as it predicts further ahead. The dashed black line is how fast the world drifts away from itself — only the gap above that line is the model's fault.

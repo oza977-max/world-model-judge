@@ -1,0 +1,1 @@
+Ordinary accuracy and the judge's trust horizon, side by side. Ordinary error ranks direct ahead of linear; the judge trusts linear further ahead on lv-control, out-high-amplitude.
