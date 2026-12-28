@@ -28,10 +28,13 @@ be forgotten.
 
 ## Standing gates — read before doing anything
 
-- **The build is approved and under way.** The requirements were approved on
-  2026-08-25 (the old "no build until approved" gate is satisfied). Build
-  with `/gvm-build`, one chunk at a time, independent review loop to zero
-  Critical/Important on every chunk.
+- **The build is finished and published (2026-12-28).** The one judged run
+  has been made. `prereg/` never changes again, nothing is re-run to get a
+  better result, and `published/` (verdicts, manifest, results, charts) is
+  never edited. Code under `src/` changes only for a logged crash fix that
+  alters no measurement. Any new build work goes through `/gvm-build`, one
+  chunk at a time, with the independent review loop to zero
+  Critical/Important.
 - **This judge can have no margin of error** (the owner's words). Verify by
   running things, not by reasoning about them.
 - **Every step must be explained in plain English, inside the artefacts.** The
@@ -87,10 +90,10 @@ a toy world validates the harness, not the field (Derman).
 
 ```
 REMEMBER.md                     the project's memory — read every session
-requirements/requirements.md    requirements (v1.4, approved; NF-2 purpose added 2026-09-28)
+requirements/requirements.md    requirements (v1.5, approved)
 requirements/wordsareamenu.html the essay, draft v2.7 (the build must keep its promises)
 risks/risk-assessment.md        four product risks, written before requirements
-test-cases/test-cases.md        test cases (v1.7)
+test-cases/test-cases.md        test cases (v1.8)
 specs/                          the technical spec suite + implementation guide
 design-review/, code-review/    review reports; reviews/calibration.md tracks them
 build/prompts/, build/handovers/  one prompt + one handover per built chunk
@@ -134,12 +137,13 @@ exist specifically to give that risk a chance to resolve honestly.
 
 Built with the Grounded Vibe Methodology (`/gvm-*` skills, committed at
 `.claude/skills/` — project-scoped, so any session on this repo has them).
-Pipeline so far: risk assessment → requirements (v1.3, approved) → test
-cases → tech spec → nine design-review rounds (Round 9, 2026-09-04: "Build
-with caveats", the first verdict that cleared the build) → build (Phases 1–2
-done, Phase 3 in progress) with code-review round 1 closed, and Round 10 (2026-09-28, the training-recipe
-revision: "Do not build from the proposal as written" until its accepted fixes
-pass an independent fix-check — see `REMEMBER.md` §3).
+The pipeline, end to end: risk assessment → requirements → test cases → tech
+spec → eleven design-review rounds (Round 9, 2026-09-04: "Build with caveats",
+the first verdict that cleared the build; Round 10, 2026-09-28, on the
+training-recipe revision; Round 11, 2026-12-26, before the freeze) → build
+(Phases 1–6, each chunk reviewed to zero Critical/Important, with four
+independent code reviews) → the freeze → one judged run → publication
+(2026-12-28). The detail is in the build state above and in `REMEMBER.md`.
 
 The five project-specific expert-scoring files (`model-risk-world-model-judge.md`,
 `forecast-verification.md`, `ai-evaluation.md`, `world-models.md`,

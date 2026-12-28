@@ -1871,3 +1871,20 @@ the region instead, same total size (200 starts × 1,000 steps = 200,000 samples
 4. **Ariq and Ahmad, arXiv 2611.01139.** Numbers confirmed (Kendall 0.962 and 0.800; paired audit-error correlations 0.007 and 0.090). **Correction:** "audit" there means a few real test runs used to check a ranking, not an institutional audit. Do not cite it as support for an independent auditor.
 5. **Wang et al., "Towards Safe World Models" (arXiv 2610.13372).** The phrases A44 quoted are there, but only as one-line lists in its future-work section, and "oracle" means a reference answer, not an organisation. It does not say who should own evaluation. It does say: "Acceptance thresholds should be declared before final results are inspected."
 6. **Not read:** the other papers in A44 item 2 and item 4. They stay summary-only.
+
+## A55. Privacy and tidiness check of the public repository (2026-12-28)
+
+**In plain words:** before the follow-up post goes out, the whole public repository was checked for anything private and for leftovers. Nothing private was found. Two stale notes in `CLAUDE.md` were brought up to date. No code, spec, locked rule or published number changed.
+
+What was checked, and what came back:
+
+1. **The private term, across all history.** Every one of the 348 commits was searched whole (message, author and committer, every file name and every file) with the project's own scanner: no match. The private terms file has never been committed, and it is ignored by git.
+2. **Secrets.** No keys, tokens or passwords in any file or in any past change.
+3. **Machine details.** No home-folder paths or machine names in any file. The charts carry only the plotting library's name in their metadata.
+4. **Email addresses.** None, other than the assistant's no-reply address on commits and two made-up addresses in tests.
+5. **The owner's name.** It appears four times in `risks/risk-assessment.md` (as the person who asked the questions) and as the author of the first four commits (18 and 23 August 2026), together with the name of the computer those commits were made on. **Left as it is:** removing it from history would rewrite every commit after it, including the freeze commit `12de591`, and the freeze is only worth something if that commit never changes. Owner decision if ever wanted.
+6. **Private links.** `REMEMBER.md` §4 holds two links to pages only the owner can open, and most commit messages end with a link to the working session, which is also owner-only. They show nothing to anyone else.
+7. **Outside requests.** The essay page loads its fonts from Google when opened in a browser. Nothing else in the repository calls out.
+8. **The imported method files (`.claude/skills/`).** They are other people's work and `NOTICE` says so. One of them states its licence two ways (its package file says "Proprietary", its README says MIT and points to the method's own repository). **Owed by the owner:** confirm the method's licence allows it to be shared here, and add its licence text or a credit line if it asks for one.
+9. **The GitHub page itself.** Public, Apache 2.0 recognised, two branches (`main` and the working branch, identical), no pull requests, issues, releases or tags. It has no description and no topics yet (owner decision).
+10. **Stale text fixed:** `CLAUDE.md` said the build was "under way" and "Phase 3 in progress", and gave old version numbers for the requirements and test cases. The known stale text in reviewed specs (`REMEMBER.md` §5) is unchanged: it waits for the next design review, as the standing rule says.
