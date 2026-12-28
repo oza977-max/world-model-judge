@@ -220,7 +220,8 @@ def _finite_float(value: object) -> bool:
 def check_accuracy_match(accuracy_match: object, worlds: dict[str, list[dict]], margin: float) -> list[dict]:
     """MU-5's record, refused unless it is exactly what the run's verdicts say (P6-C02d; TC-MU5-01, TC-MU5-06).
 
-    It decides nothing: it checks that every (world, task, region, baseline) of the pair's skill blocks has exactly
+    It decides nothing: it checks that the two models' skill blocks cover the same (task, region) cells on every
+    world (review of P6-C02d, pass 3, A3-2); that every (world, task, region, baseline) of those blocks has exactly
     one cell; that each cell's two skills are the verdicts' own numbers; that its difference is the first skill
     minus the second; and that `matched` agrees with the strict margin it reports (as a MU-3 result must add up,
     `_check_action`). A record that disagrees with itself or with the verdicts is refused, never printed."""
@@ -264,6 +265,12 @@ def check_accuracy_match(accuracy_match: object, worlds: dict[str, list[dict]], 
             if name in ACCURACY_BASELINES:
                 raise VerdictSchemaError(f"accuracy_match compares {name!r}, a baseline; MU-5 is about the unrigged models")
             skills.append({(e["task"], e["region"]): e for e in by_name[name]["verdict"]["skill"]["per_task_region"]})
+        if set(skills[0]) != set(skills[1]):  # the expected cells come from both blocks, never the first alone
+            raise VerdictSchemaError(
+                f"accuracy_match: on world {world!r}, {pair[0]!r} and {pair[1]!r} were judged on different (task, "
+                f"region) cells (only {pair[0]!r}: {sorted(set(skills[0]) - set(skills[1]))}; only {pair[1]!r}: "
+                f"{sorted(set(skills[1]) - set(skills[0]))}), so their skill cannot be compared cell by cell"
+            )
         for (task, region), entry in skills[0].items():
             for baseline in ACCURACY_BASELINES:
                 other = skills[1].get((task, region))

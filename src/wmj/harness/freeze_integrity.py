@@ -12,10 +12,15 @@ built, `wmj run` also checks (cross-cutting ADR-003 "Freeze integrity", ADR-002 
 3. **The private confidentiality terms are loaded.** A scan with nothing to look for passes everything.
 4. **The code lock.** Nothing under `src/`, `pyproject.toml` or `requirements.lock` is uncommitted or untracked.
    It reads git and the files' bytes only, and runs none of them, so it comes before the next check, which imports.
-4a. **The code that runs is this checkout's** (`check_loaded_code`, `wmj verify` too). The `wmj` package Python
-   loaded is the one in this checkout's `src/wmj/`, and no module loaded comes from anywhere else inside the
-   checkout (a stray `numpy.py` at its top, which `python -m` would find first), the Python installation aside.
-   It imports only the modules git tracks, so a stray untracked file is never run, by `wmj run` or `wmj verify`.
+4a. **The code that runs is this checkout's** (`check_loaded_code`, `wmj verify` too). Before it imports anything,
+   it refuses any file under `src/wmj/` that git does not track and that Python could import as code (a source
+   file, a compiled `.pyc`, an extension module), naming each; only a byte-code cache inside a `__pycache__` folder
+   is accepted (backlog A51 item 6). Then it imports only the modules git tracks, and checks that the `wmj` package
+   Python loaded is the one in this checkout's `src/wmj/` and that no module loaded comes from anywhere else inside
+   the checkout (a stray `numpy.py` at its top, which `python -m` would find first), the Python installation aside.
+   So an untracked file under `src/wmj/` never runs, though finding the models later imports every module in
+   `src/wmj/models/`: in `wmj run` the code lock refuses it first; in `wmj verify`, which has no code lock, this
+   check refuses it, before the models are found.
 5. **The freeze is witnessed.** The freeze commit has been pushed: it is in the history of a branch of `origin`
    as this clone last saw it. Nothing is fetched.
 6. **The measurement definitions.** Every line of the recipe's "Measurement definitions" section, and every
@@ -42,6 +47,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import importlib.machinery
 import inspect
 import json
 import os
@@ -234,6 +240,24 @@ RUN_LIBRARIES = ("numpy", "matplotlib")  # the two libraries the run uses (NF-3)
 PACKAGE_DIR = "src/wmj"  # where the tracked modules of `wmj` live, relative to the checkout
 
 
+def untracked_code(repo: Path) -> list[str]:
+    """Every file under `src/wmj/` that git does not track and that Python could import as code, sorted.
+
+    In plain words: `git ls-files --others` lists the files git does not track, ignored ones included (there is no
+    `--exclude-standard`: a `.pyc` hidden by `.gitignore` can still be imported). Of those, a file counts as code if
+    its name ends in a suffix Python imports (`importlib.machinery.all_suffixes()`: source, a sourceless `.pyc`, an
+    extension module). A file inside a `__pycache__` folder is accepted, as the code lock accepts it (backlog A51
+    item 6). A folder that shadows a tracked module (`models/baselines/` beside `models/baselines.py`) is caught by
+    its untracked `__init__.py` (review of P6-C02d, pass 3, A3-1)."""
+    listing = _run_git(Path(repo), "ls-files", "-z", "--full-name", "--others", "--", PACKAGE_DIR)
+    if listing.returncode != 0:
+        raise FreezeIntegrityError(f"`git ls-files` failed in {repo}, so the code that runs cannot be checked: "
+                                   f"{listing.stderr.strip()[:300]}")
+    suffixes = tuple(importlib.machinery.all_suffixes())
+    return sorted(path for path in listing.stdout.split("\0")
+                  if path and path.endswith(suffixes) and "__pycache__" not in path.split("/")[:-1])
+
+
 def tracked_modules(repo: Path) -> dict[str, str]:
     """The modules of `wmj` that git tracks, `{module name: path}`, sorted: every `.py` file `git ls-files` lists
     under `src/wmj/` (`src/wmj/harness/run.py` is `wmj.harness.run`; a package's `__init__.py` is the package), but
@@ -281,6 +305,9 @@ def check_loaded_code(repo: Path) -> None:
     really running comes from it. First every module of `wmj` that git tracks (`tracked_modules`: read from git,
     not from the folder, so an untracked file is never run; `wmj run` makes this check after its code lock) and
     the two libraries the run uses are imported, so what the run will use is loaded before anything is looked at.
+    Before that import, any untracked file under `src/wmj/` that Python could import (`untracked_code`) is a
+    refusal naming it: `wmj verify` has no code lock, and finding the models imports every module in
+    `src/wmj/models/`, tracked or not, so such a file would otherwise run there (review of P6-C02d, pass 3, A3-1).
     A module that fails to import, or exits, is a refusal naming it. Then two rules:
     1. `wmj` itself must be `src/wmj/__init__.py` of this checkout (paths compared after resolving links). A `wmj`
        from a second checkout, through `PYTHONPATH` or an install that points elsewhere, is refused, naming both.
@@ -289,6 +316,14 @@ def check_loaded_code(repo: Path) -> None:
        checkout, `.venv/`, holds the installed libraries). This catches a root-level `numpy.py` shadowing the
        library, or any other module planted in the checkout and loaded. Each is named with its path, nothing else."""
     root = Path(repo).resolve()
+    stray = untracked_code(root)
+    if stray:
+        raise FreezeIntegrityError(
+            f"the code that runs cannot be checked: these files under {PACKAGE_DIR}/ that git does not track are code "
+            f"Python could import: {'; '.join(stray)}. Nothing has been imported yet. Finding the models "
+            f"imports every module in {PACKAGE_DIR}/models/, so a file nobody committed would run unchecked; commit "
+            "it or remove it (only byte-code caches in __pycache__ folders are accepted; ADR-003 'Freeze integrity')"
+        )
     package = root / "src" / "wmj"
     expected, loaded = package / "__init__.py", Path(wmj.__file__).resolve()
     if loaded != expected:

@@ -5,8 +5,9 @@ In plain words: `wmj run` is the real run, in five steps:
    confidentiality scan; no override of the maths library; the pre-registration (the freeze exists, the frozen
    files are unchanged, the freeze came before this run); the machine is the recipe's reference set-up; the
    private confidentiality terms are loaded; no uncommitted code (the code lock, which runs nothing); the code
-   Python loaded is this checkout's own (`wmj` from its `src/wmj/`, no module from anywhere else in it; only the
-   modules git tracks are imported to check it, so a stray file never runs); the freeze has been pushed to `origin`;
+   Python loaded is this checkout's own (no untracked file under `src/wmj/` that Python could import, `wmj` from
+   its `src/wmj/`, no module from anywhere else in it; only the modules git tracks are imported to check it, so a
+   stray file never runs); the freeze has been pushed to `origin`;
    every setting the recipe pins equals the code (`harness.freeze_integrity`). If any check fails it stops, naming
    what failed, and nothing has been trained or measured (backlog A42).
 2. It takes the recipe, the thresholds, the matching margin and the run seed from the exact bytes that were
@@ -23,9 +24,12 @@ In plain words: `wmj run` is the real run, in five steps:
    results page; each cell that is not matched is also marked in Chart 4.
 
 `wmj verify` is the sceptic's command (reporting ADR-R5). It refuses the same maths-library overrides as `wmj run`,
-and the same code loaded from anywhere but this checkout, does the same run into a fresh temporary folder, and
+the same code loaded from anywhere but this checkout and any untracked file under `src/wmj/` that Python could
+import (verify has no code lock, and finding the models imports every module in `src/wmj/models/`), does the same
+run into a fresh temporary folder, and
 compares what it made with the published copies in `published/`, byte for byte: every verdict file, the run manifest, `results.html`, every caption and every SVG chart
-(PNG charts are not compared: their encoding is not byte-reproducible). A file in one set and not the other is
+(PNG charts are not compared: their encoding is not byte-reproducible; the pictures `results.html` shows are these
+PNGs, checked for presence only, and their SVG twins are what is compared). A file in one set and not the other is
 named. Three manifest fields are set aside and reported with both values: the machine description (identical bytes
 are promised only on the same CPU family and library build, backlog A29), and `code_commit` and
 `changed_since_freeze` (a reader verifies from the later commit that publishes the results, so this run's commit is
@@ -163,7 +167,10 @@ CHECK_ORDER = (
     # the code lock reads git and the files' bytes and runs nothing, so it comes before the loaded-code check, which
     # imports every module git tracks (review of P6-C02d, pass 2, 2A-1)
     ("the code lock: nothing uncommitted or untracked under src/, pyproject.toml, requirements.lock", "run"),
-    ("the code Python loaded is this checkout's: wmj from its src/wmj/, no module from elsewhere in it", "both"),
+    # before importing anything it refuses an untracked file under src/wmj/ that Python could import: verify has no
+    # code lock, and the roster (below) imports every module in wmj.models (review of P6-C02d, pass 3, A3-1)
+    ("the code Python loaded is this checkout's: no untracked code under src/wmj/, wmj from its src/wmj/, no module "
+     "from elsewhere in it", "both"),
     ("the freeze commit witnessed on origin", "run"),
     ("the output folder usable", "both"),
     ("prereg/thresholds.json: one JSON object, no key repeated, usable for every world", "both"),
@@ -599,8 +606,10 @@ def compare_runs(fresh: Path, published: Path, repo: Path, *, notes: tuple[str, 
         reported.append(f"set aside: the machine description ({FINGERPRINT_KEY}) in {MANIFEST}: the same in both")
     published_data, _raw = _read_manifest(published / MANIFEST)
     _check_code(repo, published_data, lines, reported)
+    # review of P6-C02d, pass 3, 3B-1 (owner decision: disclose): the page shows the PNGs, so say so plainly
     reported.append(f"not compared: the {n_png} PNG charts, byte for byte (PNG encoding is not byte-reproducible, "
-                    "reporting §7); each one's SVG twin was compared, and every PNG's presence was checked")
+                    f"reporting §7): the pictures {PAGE} shows are these PNGs, checked for presence only; their SVG "
+                    "twins (the same charts, written by the same code) were compared byte for byte")
     same = not lines
     if same:
         lines.insert(0, f"identical: all {n_verdicts} verdict files, the run manifest, {PAGE}, all {n_captions} caption "
@@ -608,7 +617,8 @@ def compare_runs(fresh: Path, published: Path, repo: Path, *, notes: tuple[str, 
                         "this checkout is the code that made the published run. Set aside, each reported below: the "
                         "manifest's machine description, code_commit and changed_since_freeze, and the code-record "
                         f"block of {PAGE} against this run (it is checked against the published manifest instead). "
-                        "Not compared: the PNG charts")
+                        f"Not compared: the PNG charts, which are the pictures {PAGE} shows (checked for presence "
+                        "only; their SVG twins were compared)")
     return VerifyReport(same, tuple(lines + reported + list(notes)))
 
 

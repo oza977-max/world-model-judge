@@ -116,8 +116,10 @@ Once the freeze exists, `wmj run` still refuses, before any model is built and n
 - no maths-library override is set: any `NPY_*` or `OPENBLAS_*` variable, except the `OPENBLAS_NUM_THREADS=1`
   that `python -m wmj` sets itself.
 
-`wmj verify` refuses the same maths-library overrides, and code loaded from anywhere but this checkout. It never
-refuses another machine: it says which of the five fields differ from the recipe's `reference_environment`.
+`wmj verify` refuses the same maths-library overrides, code loaded from anywhere but this checkout, and any file
+under `src/wmj/` that git does not track and Python could import as code (finding the models imports every
+module in `src/wmj/models/`, so it would run). It never refuses another machine: it says which of the five
+fields differ from the recipe's `reference_environment`.
 
 ### What you need
 
@@ -137,8 +139,10 @@ refuses another machine: it says which of the five fields differ from the recipe
   That is what `wmj verify` checks. The ten-run check of this with the real models can only happen after the
   freeze; until then it has been checked on the smaller pipelines the tests run.
 - **Charts.** The SVG charts are byte-identical across runs too.
-- **PNG images are excluded** from the byte-for-byte promise. They are the same pictures, but image encoders
-  are not guaranteed to write the same bytes.
+- **PNG images are excluded** from the byte-for-byte promise: image encoders are not guaranteed to write the
+  same bytes. The pictures `results.html` shows are these PNGs, and `wmj verify` checks them for presence only.
+  Their SVG twins, the same charts written by the same code, are checked byte for byte, so a reader who doubts
+  a picture on the page should compare it with its SVG.
 - **Another machine.** On a different processor or library build the numbers can differ in the last digits.
   The run manifest records the machine (`runtime_fingerprint`), and `wmj verify` says when the machines
   differ. The published run is the first one completed on the recipe's `reference_environment`, the only

@@ -538,8 +538,9 @@ def scan_push(repo: Path, remote: str, updates: list[tuple[str, str, str, str]],
 
     In plain words: for each ref being pushed (`pushed_updates`), its name on the remote; any annotated tag on the
     way to the commit (its name, tagger and message); and every commit the ref sends (`pushed_commits`), each
-    searched whole: its message, its author and committer, and every file name and file in its tree. A file the
-    remote already has is searched again while a pushed commit's tree still holds it. A deletion sends nothing.
+    searched whole: its message, its header (author, committer and any merged tag), and every file name and file
+    in its tree. A file the remote already has is searched again while a pushed commit's tree still holds it. A
+    deletion sends nothing.
     A ref that points, directly or through annotated tags, at a file or a folder (a blob or a tree) rather than a
     commit is refused (`NOT_A_COMMIT`): its content is in no commit, so nothing above would search it.
     Each match names the commit or tag and the place, never the text."""
@@ -566,7 +567,10 @@ def scan_push(repo: Path, remote: str, updates: list[tuple[str, str, str, str]],
     blobs: dict[str, tuple[str, str]] = {}  # blob -> (the first path it was seen at, the newest commit holding it)
     for commit, (kind, content) in _read(repo, commits).items():
         header, message = _header_and_message(kind, content)
-        matches += [Match(f"author or committer of commit {commit[:12]}", k) for k in _found(header, terms)]
+        # the header holds the author, the committer and any merged tag (`mergetag`, a whole tag): the place named
+        # says all three, so a term in a merged tag is never reported as the author's (review of P6-C02d, pass 3, 3B-2)
+        matches += [Match(f"header (author, committer or merged tag) of commit {commit[:12]}", k)
+                    for k in _found(header, terms)]
         matches += [Match(f"message of commit {commit[:12]}", k) for k in _found(message, terms)]
         for entry in _git(repo, "ls-tree", "-r", "-t", "-z", "--full-tree", commit).split(b"\0"):
             if not entry:
