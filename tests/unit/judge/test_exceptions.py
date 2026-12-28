@@ -153,7 +153,9 @@ def test_the_chart_arrays_are_each_trials_whole_answer_miss_in_its_stated_sizes_
     assert t["outcome_distance"] == [pytest.approx(math.sqrt((9 + 16) / 2)), 0.0, pytest.approx(math.sqrt((36 + 64) / 2))]
     assert t["band_hi"] == [pytest.approx(HALF2)] * 3  # sqrt(chi-square 90% point / d): one fixed line per entry
     assert t["band_lo"] == [0.0] * 3
-    assert t["distance_unit"].startswith("stated-size")
+    # judge spec §5, copied from specs/judge.md (code fix-check pass 1, R1-1), not from the module's own constant
+    assert t["distance_unit"] == (
+        "stated-size: root-mean-square over the quantities of each miss divided by the model's own stated spread")
     assert all(type(x) is float for x in t["outcome_distance"] + t["band_hi"]) and all(type(f) is bool for f in t["is_exception"])
     assert [d > b for d, b in zip(t["outcome_distance"], t["band_hi"], strict=True)] == t["is_exception"] == [True, False, True]
 

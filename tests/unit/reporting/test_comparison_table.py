@@ -562,3 +562,121 @@ def test_an_accuracy_record_chart4_cannot_place_is_refused(change, match):
     envelopes = _mu5_envelopes()
     with pytest.raises(ct.ComparisonBlockError, match=match):
         ct.comparison_rows(envelopes, MARGIN, accuracy=change(accuracy_for(envelopes)))
+
+
+# ---- Code fix-check pass 1, R2-1 (owner decision 2026-12-28, "claim only matched") ---------------------------
+# The caption may make the headline claim about the two unrigged models only from a column that is accuracy-
+# matched: a column marked † says "the headline comparison is not claimed here", so the caption must not claim it
+# there. Synthetic verdict blocks only (stand-ins, never a measurement of a real model).
+
+COLUMNS = (("lv-control", "training"), ("lv-control", "out-of-range"), ("lv-planning", "training"),
+           ("lv-planning", "out-of-range"))
+SKILLS_MATCHED = ((0.30, 0.60), (0.31, 0.59))  # under the margin against both baselines
+SKILLS_APART = ((0.30, 0.60), (0.40, 0.59))  # over the margin against persistence
+UNCLAIMED = ("Ordinary error and the judge disagree on direct and ensemble only in columns marked † (not "
+             "accuracy-matched), so no headline comparison is claimed on this run.")
+
+
+SWITCH = {("lv-control", "training"): 1, ("lv-control", "out-of-range"): 1, ("lv-planning", "training"): 2,
+          ("lv-planning", "out-of-range"): 1}  # each region's switch step in these blocks: the longest valid horizon
+
+
+def _headline(leads, apart=()):
+    """direct a hair ahead on ordinary error; ensemble trusted further ahead in each `leads` column, by its number
+    of steps; the two unrigged models accuracy-matched everywhere except the `apart` columns. The baselines are
+    ahead on error and as long as a horizon can be on every column, so they never disagree with anyone. Every
+    horizon stays within its region's switch step, so each block is one the judge's own check accepts."""
+    envelopes = _rows()
+    by = _named(envelopes)
+    for name in ("persistence", "linear"):
+        for column in COLUMNS:
+            set_horizon(by[name], SWITCH[column], *column)
+    set_crps(by["direct"], 0.40)
+    set_crps(by["ensemble"], 0.41)
+    for (task, region), steps in leads.items():
+        set_horizon(by["ensemble"], steps, task, region)
+    for column in COLUMNS:
+        (dp, dl), (ep, el) = SKILLS_APART if column in apart else SKILLS_MATCHED
+        set_skill(by["direct"], *column, vs_persistence=dp, vs_linear=dl)
+        set_skill(by["ensemble"], *column, vs_persistence=ep, vs_linear=el)
+    return envelopes
+
+
+def test_r2_1_a_disagreement_only_in_unmatched_columns_is_never_called_equals_and_says_so():
+    # the reviewer's case: matched at (control, training), the judge's disagreement only in a † column
+    envelopes = _headline({("lv-planning", "training"): 1}, apart={("lv-planning", "training"), ("lv-planning", "out-of-range")})
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=accuracy_for(envelopes))
+    assert ("lv-planning", "training") in {(t, r) for t, r, _ in comparison.unmatched}
+    caption = ct.build_comparison_figure(comparison).caption
+    assert "equals" not in caption and "the judge does not" not in caption
+    assert caption == "Ordinary accuracy and the judge's trust horizon, side by side. " + UNCLAIMED
+    assert comparison.caption_pair is None and comparison.lead_column is None
+    assert comparison.unclaimed_pair == ("direct", "ensemble")
+    names = [r.name for r in comparison.rows]  # the table itself is unchanged: both rows still marked "⇄ disagree"
+    assert comparison.marked[names.index("direct")] and comparison.marked[names.index("ensemble")]
+
+
+def test_r2_1_with_a_disagreement_in_a_matched_column_too_the_lead_names_the_matched_column():
+    leads = {("lv-planning", "training"): 2, ("lv-control", "out-of-range"): 1}  # the larger lead is in the † column
+    envelopes = _headline(leads, apart={("lv-planning", "training")})
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=accuracy_for(envelopes))
+    assert comparison.caption_pair == ("direct", "ensemble") and comparison.lead_column == ("lv-control", "out-of-range")
+    assert comparison.pair_matched  # matched at (control, training), and the claim rests on a matched column
+    # the apart form, with the ordinary-error column itself not matched: the lead still names the matched column
+    envelopes = _headline(leads, apart={("lv-planning", "training"), ("lv-control", "training")})
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=accuracy_for(envelopes))
+    assert comparison.lead_column == ("lv-control", "out-of-range") and not comparison.pair_matched
+    assert ct.build_comparison_figure(comparison).caption.endswith(
+        "Ordinary error ranks direct ahead of ensemble; the judge trusts ensemble further ahead on lv-control, out-of-range.")
+
+
+def test_r2_1_the_ordinary_error_column_not_matched_never_allows_equals_for_the_accuracy_pair():
+    # Chart 4 reads `wmj run`'s cells and computes none: when they say the ordinary-error column is not matched,
+    # the caption never says "equals", even if the skill scores on the table sit inside the margin
+    envelopes = _headline({("lv-control", "out-of-range"): 1})
+    cells = [{**c, "matched": False} if (c["task"], c["region"]) == ("lv-control", "training") else c
+             for c in accuracy_for(envelopes)]
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=cells)
+    assert ("lv-control", "training", ("persistence", "linear")) in comparison.unmatched
+    caption = ct.build_comparison_figure(comparison).caption
+    assert comparison.caption_pair == ("direct", "ensemble") and not comparison.pair_matched
+    assert "equals" not in caption
+    assert caption.endswith("the judge trusts ensemble further ahead on lv-control, out-of-range.")
+    # the same blocks with the ordinary-error column matched say "equals": the condition is what changed it
+    assert ct.comparison_rows(envelopes, MARGIN, accuracy=accuracy_for(envelopes)).pair_matched
+
+
+def test_r2_1_a_pair_other_than_the_accuracy_pair_is_named_as_before():
+    # direct and ensemble disagree only in a † column; linear and direct disagree there too, and that pair makes no
+    # MU-5 claim, so it is named exactly as before
+    envelopes = _headline({("lv-planning", "training"): 2}, apart={("lv-planning", "training")})
+    by = _named(envelopes)
+    set_horizon(by["linear"], 0, "lv-planning", "training")
+    set_horizon(by["direct"], 1, "lv-planning", "training")
+    for entry in by["linear"]["verdict"]["skill"]["per_task_region"]:
+        entry.update(vs_persistence=9.0)  # not equal by the margin
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=accuracy_for(envelopes))
+    assert comparison.caption_pair == ("linear", "direct") and comparison.lead_column == ("lv-planning", "training")
+    assert comparison.unclaimed_pair is None
+    assert ct.build_comparison_figure(comparison).caption.endswith(
+        "Ordinary error ranks linear ahead of direct; the judge trusts direct further ahead on lv-planning, training.")
+
+
+def test_r2_1_a_table_drawn_outside_a_run_behaves_as_before():
+    envelopes = _headline({("lv-planning", "training"): 1}, apart={("lv-planning", "training")})
+    comparison = ct.comparison_rows(envelopes, MARGIN, accuracy=())
+    assert comparison.caption_pair == ("direct", "ensemble") and comparison.pair_matched
+    assert comparison.lead_column == ("lv-planning", "training") and comparison.unclaimed_pair is None
+    assert "Ordinary error says direct and ensemble are equals; the judge does not." in ct.build_comparison_figure(comparison).caption
+
+
+def test_r2_1_the_results_page_prints_the_unclaimed_caption(tmp_path):
+    from tests.unit.reporting._verdict_blocks import FINGERPRINT, PROVENANCE
+    from wmj.reporting.writer import write_run
+
+    envelopes = _headline({("lv-planning", "training"): 1}, apart={("lv-planning", "training")})
+    write_run(envelopes, frozenset({"persistence", "linear"}), tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE,
+              accuracy_match=accuracy_for(envelopes))
+    page = (tmp_path / "out" / "results.html").read_text(encoding="utf-8")
+    assert "only in columns marked † (not accuracy-matched), so no headline comparison is claimed on this run." in page
+    assert "are equals; the judge does not" not in page

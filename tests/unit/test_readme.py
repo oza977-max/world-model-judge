@@ -60,7 +60,9 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
     "- this machine is the recipe's `reference_environment` in all five fields of its description;",
     "- every setting in the recipe's \"Measurement definitions\" section, and every training constant, equals the value\n"
     "  the code really uses;",
-    "- the models found that are neither a baseline nor a fixture are exactly the recipe's two unrigged models;",
+    # code fix-check pass 1, R2-2: the roster check runs once the models are built, so it has its own timing
+    "Once every model of a world is built, and before any of them is run on a test trial, it also refuses unless the\n"
+    "models found that are neither a baseline nor a fixture are exactly the recipe's two unrigged models.",
     "- no maths-library override is set: any `NPY_*` or `OPENBLAS_*` variable, except the `OPENBLAS_NUM_THREADS=1`\n"
     "  that `python -m wmj` sets itself.",
     # review of P6-C02d, pass 1, A-1: the code Python loaded must be this checkout's, for both commands
@@ -134,6 +136,8 @@ def test_the_startup_line_the_readme_quotes_is_what_the_commands_print(monkeypat
     "before every push,**",  # the pre-push hook now searches every push itself (TC-NF4-04)
     "Two checks guard that:",
     "compares the verdict files and the run manifest (its machine description aside)",  # verify compares more now
+    # code fix-check pass 1, R2-2: this check is made after the models are built, not before
+    "- the models found that are neither a baseline nor a fixture are exactly the recipe's two unrigged models;",
 ])
 def test_the_readme_no_longer_says_what_stages_a_to_d_made_untrue(stale):
     assert stale not in README

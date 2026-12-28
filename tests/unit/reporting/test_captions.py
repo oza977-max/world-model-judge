@@ -222,3 +222,17 @@ def test_a_pair_must_say_whether_it_is_equal_and_the_agree_form_names_real_model
     assert "On this run the two rankings agree" in c.chart4_caption(None)
     with pytest.raises(c.CaptionSlotError):
         c.chart4_caption(None, fixtures_shown=1)
+
+
+def test_chart4_has_a_fixed_form_for_a_disagreement_only_where_the_models_are_not_accuracy_matched():
+    # code fix-check pass 1, R2-1 (owner decision 2026-12-28, "claim only matched")
+    text = c.chart4_caption(None, unclaimed=("direct", "ensemble"))
+    assert text == (c.CHART4_HEAD + " Ordinary error and the judge disagree on direct and ensemble only in columns "
+                    "marked † (not accuracy-matched), so no headline comparison is claimed on this run.")
+    assert c.sentence_count(text) == 2 and "{" not in text
+    assert c.chart4_caption(None, unclaimed=("direct", "ensemble"), fixtures_shown=True) == text
+    for bad in (("direct",), ("direct", "direct"), ("a. B", "c"), "de"):
+        with pytest.raises(c.CaptionSlotError):
+            c.chart4_caption(None, unclaimed=bad)
+    with pytest.raises(c.CaptionSlotError, match="unclaimed"):  # a named pair and an unclaimed one cannot both be said
+        c.chart4_caption(("linear", "direct"), equals=True, unclaimed=("direct", "ensemble"))

@@ -125,6 +125,13 @@ def test_a_fixture_figure_is_marked_and_named_and_an_ordinary_one_is_not():
     assert not style.has_fixture_mark(plain.figure) and style.fixture_traces(plain.figure) == []
 
 
+def test_the_title_names_the_step_the_chart_is_graded_at():
+    # code fix-check pass 1, R1-2: every exception entry is graded at step 1 (owner decision D22), and the title says so
+    entry, _, chart = _one()
+    assert entry["horizon_step"] == 1
+    assert chart.figure.get_suptitle() == f"Backtesting exceptions — direct · task {entry['task']} · step 1"
+
+
 # --- refusals: draw nothing rather than part of it (reporting §7) --------------------------------------
 
 
