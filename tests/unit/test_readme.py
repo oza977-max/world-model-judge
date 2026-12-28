@@ -40,6 +40,7 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
     "The SVG charts are byte-identical",
     "**Status: built, run once for real, and published (28 December 2026).**",  # P6-C03
     "[what was predicted and what the judge found](published/outcome.md)",
+    "the published run\n  and nine complete re-runs, each in its own process, gave identical bytes.",
     "except the essay, `requirements/wordsareamenu.html`, which is written by\nhand.",
     "A rebase, cherry-pick, revert, `git am` or `--no-verify` skips them.",
     # P6-C02d (reporting ADR-R5; stages A-D): who runs which command, what verify compares and sets aside, what

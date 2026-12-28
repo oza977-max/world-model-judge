@@ -157,8 +157,9 @@ published commit. It never refuses another machine: it says which of the five fi
 
 - **Byte for byte, by design.** Running the same commit twice on the same CPU family with the same library
   build is meant to give byte-identical verdict files, run manifest, results page, captions and SVG charts.
-  That is what `wmj verify` checks. The ten-run check of this with the real models is being made on the
-  published run; until its result is written here, it has been checked on the smaller pipelines the tests run.
+  That is what `wmj verify` checks. Checked with the real models on 28 December 2026: the published run
+  and nine complete re-runs, each in its own process, gave identical bytes. Eight of the nine were made from a fresh
+  clone of this repository, set up as described above. All ten ran on the same machine.
 - **Charts.** The SVG charts are byte-identical across runs too.
 - **PNG images are excluded** from the byte-for-byte promise: image encoders are not guaranteed to write the
   same bytes. The pictures `results.html` shows are these PNGs, and `wmj verify` checks them for presence only.

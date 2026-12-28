@@ -9,6 +9,9 @@ the other way, and five could not be decided. Nothing was re-run or changed beca
 - **The prediction:** [`prereg/prediction.md`](../prereg/prediction.md), locked by commit `12de591` on 2026-12-28.
 - **The run:** the only one made, from that same commit, on the same day, after the lock was public. It took 463
   seconds on a 4-core cloud machine, against a budget of 600. No code changed between the lock and the run.
+- **The check:** nine complete re-runs, each in its own process, gave exactly the same files as the published run (the
+  PNG pictures aside, which are not compared). Eight were made from a fresh copy of the public repository. All were on
+  the same machine.
 - **The result:** [`results.html`](results.html), with every number in [`verdicts/`](verdicts/). It was committed,
   unedited, before this page was written.
 
@@ -67,7 +70,8 @@ The prediction file says the prediction is contradicted "if the judge ranks dire
 ensemble's". It did not say how to combine six places, which measure to use, or how to compare two models that both
 fail. Counting place by place, by how close the misses are to 20, is our reading, chosen after the result was known. On
 that reading, direct was level or ahead in three places of six, two of them among the three matched ones. (The judge's
-other honesty figures, its coverage numbers, give the same order.)
+other honesty figures, its coverage numbers, give the same order, except for the pendulum's unusual lever pulls. There
+the order depends on which level of confidence is checked, which is another reason to call that row too close.)
 
 By the judge's own pass band (12 to 29), which was fixed beforehand, only one entry in the whole table passes: the
 ensemble on the pendulum at home. The other eleven are all outside even the warning band (8 to 35).
@@ -80,11 +84,11 @@ What else a fair reader should know:
 - **One of the three wins is a doubtful one.** Nearly upside down, the ensemble was never wrong, because its error bars
   were too wide. The judge marked it red and flagged it as possible hedging, the only such flag in the run.
 - **Our reason held only in part.** We expected the ensemble's error bars to widen in unfamiliar places while direct's
-  stayed too narrow. Direct's were too narrow in all four. The ensemble's did grow by more, but from a much narrower
+  stayed too narrow. Direct's were too narrow in all four. The ensemble's did grow by a larger factor, but from a much narrower
   start: in two of the four places they were still narrower than direct's. In three of the four they were far too
   narrow, and in the fourth too wide.
-- **We expected the effect to show most on the foxes-and-rabbits control task.** It did not. At home there, direct was
-  the more honest model.
+- **We expected the effect to show most on the foxes-and-rabbits control task.** That could not be tested for honesty:
+  error bars are graded the same way for both tasks of a world, as a note in the prediction file said before the lock.
 - **Part of the reason was never tested.** We also expected direct's error bars to be too narrow many steps ahead. The
   judge grades error bars one step ahead only, as a note in the prediction file said before the lock.
 
