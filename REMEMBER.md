@@ -126,7 +126,7 @@ Ordered by when they bite. *(D1–D6, D12 and D14 were settled at Round 10 on
 - **The follow-up post:** drafted 2026-12-28 as a private document; its links point at `main`. It says the code was written with an AI assistant (see D10): owner to confirm.
 - Then the "judge your own model" guide and links between the essay and the results.
 
-**Before anything is published** — verify every arXiv citation in full text. The outside papers the follow-up post names were read in full on 2026-12-28 (backlog A54; the owner allowed arxiv.org and two Stanford sites for this environment). The essay's own citations are still unverified. **Owner: the essay should credit the Stanford HAI brief of July 2026**, which states its thesis (A54 item 1).
+**Before anything is published** — verify every arXiv citation in full text. The outside papers the follow-up post names were read in full on 2026-12-28 (backlog A54; the owner allowed arxiv.org and two Stanford sites for this environment). The essay's own citations are still unverified. The essay now credits the Stanford HAI brief of July 2026 (a dated note and a Sources row, added 2026-12-28 at the owner's word; the draft stays v2.7, and none of its promises changed). **Owner: make the same addition to the Substack copy.**
 
 ## 4. Promises the assistant made
 
