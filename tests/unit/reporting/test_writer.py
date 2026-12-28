@@ -571,3 +571,24 @@ def test_a_record_that_claims_a_match_at_exactly_the_margin_is_refused(tmp_path)
         write_run(envelopes, BASELINES, tmp_path / "out", MARGIN, FINGERPRINT, provenance=PROVENANCE,
                   accuracy_match=cells)
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("short", ["direct", "ensemble"])
+def test_the_two_models_skill_blocks_must_cover_the_same_cells(short):
+    """Review of P6-C02d, pass 3, A3-2: the cells the record must cover were built from the first model's skill
+    block only, so a (task, region) the second model was judged on and the first was not went unchecked (and the
+    other way round was refused under the wrong name). Each way round is now refused, naming both models. The
+    check is called directly: the judge's own verdict check would refuse a verdict missing one cell first, so this
+    is the writer's own guard, met by envelopes read past that check."""
+    from wmj.reporting.writer import check_accuracy_match
+
+    envelopes = run_envelopes()
+    by = {e["model_name"]: e for e in envelopes}
+    gone = by[short]["verdict"]["skill"]["per_task_region"].pop()
+    cells = [c for c in _accuracy(run_envelopes()) if (c["task"], c["region"]) != (gone["task"], gone["region"])]
+    worlds = {}
+    for env in envelopes:
+        worlds.setdefault(env["verdict"]["world"], []).append(env)
+    with pytest.raises(VerdictSchemaError, match=r"'direct' and 'ensemble' were judged on different \(task, region\) "
+                                                 r"cells"):
+        check_accuracy_match(cells, worlds, MARGIN)

@@ -32,6 +32,11 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
     "`git config core.hooksPath .githooks`",
     "`WMJ_CONFIDENTIALITY_TERMS`, on one line separated by semicolons",
     "**PNG images are excluded**",
+    # review of P6-C02d, pass 3, 3B-1 (owner decision: disclose): the page shows the PNGs, verify compares the SVGs
+    ("- **PNG images are excluded** from the byte-for-byte promise: image encoders are not guaranteed to write the\n"
+     "  same bytes. The pictures `results.html` shows are these PNGs, and `wmj verify` checks them for presence only.\n"
+     "  Their SVG twins, the same charts written by the same code, are checked byte for byte, so a reader who doubts\n"
+     "  a picture on the page should compare it with its SVG."),
     "The SVG charts are byte-identical",
     "No\n> verdict has been published, so nothing here is a result yet.",
     "except the essay, `requirements/wordsareamenu.html`, which is written by\nhand.",
@@ -61,8 +66,11 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
     # review of P6-C02d, pass 1, A-1: the code Python loaded must be this checkout's, for both commands
     "- the code Python loaded is this checkout's: the `wmj` package from its own `src/wmj/`, and no module from\n"
     "  anywhere else inside the checkout (a stray `numpy.py` at its top, say), the Python installation aside;",
-    "`wmj verify` refuses the same maths-library overrides, and code loaded from anywhere but this checkout. It never\n"
-    "refuses another machine: it says which of the five fields differ from the recipe's `reference_environment`.",
+    # review of P6-C02d, pass 3, A3-1: verify (no code lock) refuses an untracked file Python could import
+    "`wmj verify` refuses the same maths-library overrides, code loaded from anywhere but this checkout, and any file\n"
+    "under `src/wmj/` that git does not track and Python could import as code (finding the models imports every\n"
+    "module in `src/wmj/models/`, so it would run). It never refuses another machine: it says which of the five\n"
+    "fields differ from the recipe's `reference_environment`.",
     "which turns on the commit,\n  merge and push hooks.",
     "**For `wmj run` only: the owner's private confidentiality terms**",
     "build is meant to give byte-identical verdict files, run manifest, results page, captions and SVG charts.\n"

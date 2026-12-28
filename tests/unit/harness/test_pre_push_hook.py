@@ -171,7 +171,7 @@ def test_a_term_in_the_author_name_of_a_pushed_commit_is_found(tmp_path):
     _git(work, "commit", "-q", "--no-verify", "--author", f"A {TERM} <a@example.com>", "-m", "second")
     sha = _git(work, "rev-parse", "HEAD").strip()
     result = _push(work, TERM)
-    assert result.returncode != 0 and f"author or committer of commit {sha[:12]}" in result.stderr
+    assert result.returncode != 0 and f"header (author, committer or merged tag) of commit {sha[:12]}" in result.stderr
     assert TERM not in result.stderr.lower()
 
 
@@ -354,6 +354,26 @@ def _hand_built(work, kind, text):
 
 
 SIGNATURE = f"-----BEGIN PGP SIGNATURE-----\n\niQEz{TERM}AAAA\n=abcd\n-----END PGP SIGNATURE-----\n"
+
+
+def test_a_term_in_a_merged_tag_is_located_as_the_header_never_as_the_author(tmp_path):
+    """Review of P6-C02d, pass 3, 3B-2: a merge of an annotated tag carries the whole tag in its header (`mergetag`,
+    each line indented by one space). A term in that tag's message is found, and the place named must say so
+    truthfully (the header, which holds the author, the committer and any merged tag), never just "author or
+    committer". Built by hand so no signing key is needed; the author and committer are clean."""
+    remote, work = _clone(tmp_path)
+    head = _git(work, "rev-parse", "HEAD").strip()
+    tree = _git(work, "rev-parse", "HEAD^{tree}").strip()
+    tag = f"object {head}\ntype commit\ntag v1\ntagger t <t@example.com> 1700000000 +0000\n\nmerged for {TERM}\n"
+    merged = "".join(" " + line + "\n" for line in tag.splitlines())[1:]  # git's continuation lines
+    sha = _hand_built(work, "commit", f"tree {tree}\nparent {head}\nauthor t <t@example.com> 1700000000 +0000\n"
+                                       f"committer t <t@example.com> 1700000000 +0000\nmergetag {merged}\n"
+                                       "merge tag v1\n")
+    result = _push(work, TERM, f"{sha}:refs/heads/main")
+    assert result.returncode != 0, result.stderr
+    assert f"header (author, committer or merged tag) of commit {sha[:12]}" in result.stderr, result.stderr
+    assert "author or committer of commit" not in result.stderr and TERM not in result.stderr.lower()
+    assert _remote_main(remote) == head
 
 
 def test_a_clean_signed_commit_goes_through_and_its_signature_is_not_searched(tmp_path):

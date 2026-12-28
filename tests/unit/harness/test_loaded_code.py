@@ -14,9 +14,14 @@ first). Then other code would run under a clean folder's commit. So before any m
 - a stray file never runs before the code lock can refuse it (review of P6-C02d, pass 2, 2A-1): the check imports
   only the modules git tracks under `src/wmj/`, and in `wmj run` it comes after the code lock. An untracked
   `src/wmj/zz_scratch.py` (a syntax error, a silent `SystemExit(0)`, a marker written, or the code lock replaced)
-  is refused by the lock in `wmj run`, naming it, and never runs; in `wmj verify` (no lock) it never runs and
-  verify goes on as without it. A tracked module that fails to import (or is missing from disk) is a refusal
-  naming it, never a traceback, never an exit 0.
+  is refused by the lock in `wmj run`, naming it, and never runs. A tracked module that fails to import (or is
+  missing from disk) is a refusal naming it, never a traceback, never an exit 0;
+- `wmj verify` has no code lock, and the run finds its models by importing every module in `src/wmj/models/`,
+  tracked or not. So before importing anything the check refuses any file under `src/wmj/` that git does not
+  track and that Python could import as code (a source file, a compiled `.pyc`, an extension module; a byte-code
+  cache in a `__pycache__` folder aside), naming it (review of P6-C02d, pass 3, A3-1). These tests reach past
+  the roster: the copied code's `run_trials` is stopped before any model is built (`STOP`), and the recipe,
+  prediction and thresholds are the real ones, so every check before the run passes on a clean copy.
 
 These tests copy this checkout's whole `src/wmj/` into a frozen throwaway repository (the private terms file is
 never copied or read) and run the real `python -m wmj run` and `python -m wmj verify` there, in a subprocess whose
@@ -43,6 +48,7 @@ from wmj.harness import confidentiality, run
 TERM = "qwvmplxt"  # invented; not "zorbaquix", which the copied scanner's own comments name
 LOADED = "the code Python loaded is not this checkout's"  # the start of both refusals
 LATER = "the recipe pins trials_per_region"  # the measurement-definitions refusal: past every earlier check
+UNTRACKED = "files under src/wmj/ that git does not track"  # the untracked-file refusal (pass 3, A3-1)
 SHADOW = '''"""A planted shadow of numpy: `python -m` puts the current folder first on sys.path, so this file is found
 first. It loads the real numpy under its own name and passes everything through, so nothing visibly breaks."""
 import importlib.machinery
@@ -181,6 +187,11 @@ def test_the_check_is_in_the_documented_order_for_both_commands():
     position = next(i for i, name in enumerate(names) if name.startswith("the code Python loaded"))
     assert run.CHECK_ORDER[position][1] == "both"
     assert names[position - 1].startswith("the code lock") and names[position + 1].startswith("the freeze commit")
+    # before the roster is built, in both commands: the roster imports every module in wmj.models, tracked or not,
+    # so the untracked-file refusal must come first (review of P6-C02d, pass 3, A3-1)
+    roster = next(i for i, name in enumerate(names) if name.startswith("every model the recipe names as unrigged"))
+    assert position < roster and run.CHECK_ORDER[roster][1] == "both"
+    assert "untracked" in names[position]
 
 
 # ---- review of P6-C02d, pass 2, 2A-1: a stray file is never run before the code lock can refuse it -------------
@@ -220,15 +231,16 @@ def test_wmj_run_refuses_an_untracked_file_by_the_code_lock_without_running_it(t
 
 
 @pytest.mark.parametrize("kind", STRAY_KINDS)
-def test_wmj_verify_never_runs_an_untracked_file_and_goes_on_as_without_it(tmp_path, code_files, kind):
-    """`wmj verify` has no code lock (its code check comes after the run): the loaded-code check imports only what
-    git tracks, so the stray file never runs, and verify goes on to its later checks as it would without it."""
+def test_wmj_verify_refuses_an_untracked_file_naming_it_without_running_it(tmp_path, code_files, kind):
+    """`wmj verify` has no code lock (its code check comes after the run): the loaded-code check refuses the
+    untracked file, naming it, before it imports anything, so the stray file never runs (review of P6-C02d,
+    pass 3, A3-1; pass 2's verify went on, and the roster later ran any such file in `src/wmj/models/`)."""
     repo = _checkout(tmp_path, code_files, published=True)
     marker = tmp_path / "it-ran"
     (repo / STRAY).write_text(_strays(marker)[kind], encoding="utf-8")
     result = _wmj(repo, "verify", pythonpath=repo / "src")
     assert result.returncode == 1 and "wmj verify: refused" in result.stderr, (result.returncode, result.stderr)
-    assert LOADED not in result.stderr and LATER in result.stderr, result.stderr
+    assert UNTRACKED in result.stderr and STRAY in result.stderr, result.stderr
     assert "Traceback" not in result.stderr, result.stderr
     assert not marker.exists()
 
@@ -283,3 +295,149 @@ def test_an_uncommitted_edit_to_a_tracked_module_is_refused_by_the_code_lock_bef
     assert result.returncode == 1 and "wmj run: refused" in result.stderr, (result.returncode, result.stderr)
     assert "the code lock" in result.stderr and f"{TRACKED} (uncommitted change" in result.stderr, result.stderr
     assert not marker.exists()
+
+
+# ---- review of P6-C02d, pass 3, A3-1: `wmj verify` never runs an untracked file, the roster included ------------
+
+STOP = "TEST-STOP: run_trials reached, before any model is built"
+
+
+def _stopped(code_files):
+    """The copied code with `run_trials` stopped at its first line: a test that reaches the run builds no model, so
+    no metric of any model is ever computed (backlog A42)."""
+    files = dict(code_files)
+    source = files["src/wmj/harness/trials.py"]
+    start = source.index("def run_trials(")
+    body = source.index('"""', source.index('"""', start) + 3) + 3  # just after the docstring
+    files["src/wmj/harness/trials.py"] = source[:body] + f"\n    raise TrialsError({STOP!r})\n" + source[body:]
+    return files
+
+
+@pytest.fixture(scope="module")
+def stopped_files(code_files):
+    return _stopped(code_files)
+
+
+def _reaching_checkout(tmp_path, files, *, published):
+    """A frozen copy whose recipe, prediction and thresholds are the real ones (this machine as the reference), so
+    on a clean copy both commands pass every check before the run, the roster names included, and stop at
+    `STOP`."""
+    import re
+
+    from tests.unit.harness.test_run_command import this_machine
+
+    real = lambda name: (ROOT / "prereg" / name).read_text(encoding="utf-8")  # noqa: E731
+    recipe, count = re.subn(r"^reference_environment:.*$", lambda _m: f"reference_environment: {this_machine()}",
+                            real("recipe.md"), flags=re.MULTILINE)
+    assert count == 1
+    repo, _sha = _frozen_repo(tmp_path, recipe=recipe, prediction=real("prediction.md"),
+                              thresholds=real("thresholds.json"), files=files)
+    assert STOP in (repo / "src" / "wmj" / "harness" / "trials.py").read_text(encoding="utf-8")
+    if published:
+        for folder in ("verdicts", "charts", "captions"):
+            (repo / "published" / folder).mkdir(parents=True)
+        (repo / "published" / "run-manifest.json").write_text("{}")
+        (repo / "published" / "results.html").write_text("")
+    return repo
+
+
+def _compiled(tmp_path, text, target):
+    """A sourceless `.pyc` at `target` (Python imports one found beside the sources, with no `.py`), compiled from
+    `text` kept outside the checkout."""
+    import py_compile
+
+    source = tmp_path / "compiled-source.py"
+    source.write_text(text, encoding="utf-8")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    py_compile.compile(str(source), cfile=str(target), doraise=True)
+
+
+MODELS_STRAY = "src/wmj/models/zz_scratch.py"
+SHADOW_PACKAGE = "src/wmj/models/baselines/__init__.py"  # shadows the tracked src/wmj/models/baselines.py
+COMPILED = "src/wmj/models/zz_compiled.pyc"
+
+
+def _plant(repo, tmp_path, kind, marker):
+    """Plant one untracked file in the copy; returns its path relative to the checkout."""
+    mark = f"open({str(marker)!r}, 'w', encoding='utf-8').write('ran')\n"
+    if kind == "a-compiled-file":
+        _compiled(tmp_path, mark, repo / COMPILED)
+        return COMPILED
+    path, text = {
+        "a-silent-exit": (MODELS_STRAY, mark + "raise SystemExit(0)\n"),
+        "a-syntax-error": (MODELS_STRAY, "def broken(:\n"),
+        "a-marker": (MODELS_STRAY, mark),
+        "a-shadow-package": (SHADOW_PACKAGE, mark),
+    }[kind]
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text(text, encoding="utf-8")
+    return path
+
+
+PLANTED = ["a-silent-exit", "a-syntax-error", "a-marker", "a-shadow-package", "a-compiled-file"]
+
+
+@pytest.mark.parametrize("command", ["run", "verify"])
+def test_a_clean_copy_reaches_the_stopped_run_past_the_roster(tmp_path, stopped_files, command):
+    """The control: with no stray file both commands pass every check before the run and reach `run_trials`, which
+    stops before any model is built. So a refusal in the tests below is the stray file's, nothing else's."""
+    repo = _reaching_checkout(tmp_path, stopped_files, published=command == "verify")
+    result = _wmj(repo, command, pythonpath=repo / "src")
+    assert result.returncode == 1 and STOP in result.stderr, (result.returncode, result.stderr)
+    assert "Traceback" not in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize("kind", PLANTED)
+def test_wmj_verify_refuses_an_untracked_file_in_the_models_folder_naming_it_and_never_runs_it(tmp_path, stopped_files,
+                                                                                               kind):
+    """The roster imports every module in `src/wmj/models/`, tracked or not, and verify has no code lock: before
+    this fix a silent `SystemExit(0)` there made verify exit 0 having compared nothing, a syntax error gave a raw
+    traceback, a marker was written, an untracked package shadowing `baselines.py` ran, and so did a sourceless
+    `.pyc`. Now each is refused, naming the file, before anything is imported."""
+    repo = _reaching_checkout(tmp_path, stopped_files, published=True)
+    marker = tmp_path / "it-ran"
+    planted = _plant(repo, tmp_path, kind, marker)
+    result = _wmj(repo, "verify", pythonpath=repo / "src")
+    assert result.returncode == 1 and "wmj verify: refused" in result.stderr, (result.returncode, result.stderr)
+    assert UNTRACKED in result.stderr and planted in result.stderr, result.stderr
+    assert "Traceback" not in result.stderr and STOP not in result.stderr, result.stderr
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("kind", PLANTED)
+def test_wmj_run_refuses_an_untracked_file_in_the_models_folder_by_the_code_lock(tmp_path, stopped_files, kind):
+    """`wmj run`: the code lock comes first, names the file, and nothing ran (as before this fix)."""
+    repo = _reaching_checkout(tmp_path, stopped_files, published=False)
+    marker = tmp_path / "it-ran"
+    planted = _plant(repo, tmp_path, kind, marker)
+    result = _wmj(repo, "run", pythonpath=repo / "src")
+    assert result.returncode == 1 and "wmj run: refused" in result.stderr, (result.returncode, result.stderr)
+    assert "the code lock" in result.stderr and planted in result.stderr, result.stderr
+    assert "Traceback" not in result.stderr and STOP not in result.stderr, result.stderr
+    assert not marker.exists()
+
+
+def test_a_byte_code_cache_file_is_not_refused(tmp_path, stopped_files):
+    """A file inside a `__pycache__` folder is accepted (backlog A51 item 6 records the limit): verify goes on to
+    the stopped run."""
+    repo = _reaching_checkout(tmp_path, stopped_files, published=True)
+    _compiled(tmp_path, '"""cache"""\n', repo / "src" / "wmj" / "models" / "__pycache__" / "zz_cache.cpython-311.pyc")
+    result = _wmj(repo, "verify", pythonpath=repo / "src")
+    assert result.returncode == 1 and STOP in result.stderr, (result.returncode, result.stderr)
+    assert UNTRACKED not in result.stderr, result.stderr
+
+
+def test_a_git_failure_while_listing_untracked_files_is_a_refusal(tmp_path, monkeypatch):
+    """`git ls-files --others` failing is a `FreezeIntegrityError` in plain words, never a pass."""
+    from wmj.harness import freeze_integrity
+
+    real = freeze_integrity._run_git
+
+    def failing(repo, *args, **kwargs):
+        if "--others" in args:
+            return subprocess.CompletedProcess(args, 128, "", "fatal: broken")
+        return real(repo, *args, **kwargs)
+
+    monkeypatch.setattr(freeze_integrity, "_run_git", failing)
+    with pytest.raises(freeze_integrity.FreezeIntegrityError, match="git ls-files.*failed"):
+        freeze_integrity.check_loaded_code(ROOT)

@@ -217,7 +217,16 @@ def test_tc_rp7_03_e_a_changed_png_chart_is_not_compared_and_the_report_says_so(
     victim.write_bytes(bytes(data))
     code, lines, _err = _verify(capsys)
     assert code == 0 and not _differ(lines), lines
-    assert any("PNG" in line and "not compared" in line for line in lines)
+    # review of P6-C02d, pass 3, 3B-1 (owner decision: disclose): the page's pictures are these PNGs, checked for
+    # presence only, and their SVG twins are what was compared; said in one plain line, and in the headline
+    n_png = sum(1 for p in (reader["published"] / "charts").iterdir() if p.suffix == ".png")
+    said = [line for line in lines if "not compared" in line.lower() and "PNG" in line]
+    assert any(f"not compared: the {n_png} PNG charts, byte for byte" in line
+               and f"the pictures {run.PAGE} shows are these PNGs, checked for presence only; their SVG twins (the same "
+               "charts, written by the same code) were compared byte for byte" in line for line in said), lines
+    headline = next(line for line in lines if "identical:" in line)
+    assert headline.endswith(f"Not compared: the PNG charts, which are the pictures {run.PAGE} shows (checked for "
+                             "presence only; their SVG twins were compared)"), headline
 
 
 @pytest.mark.parametrize("folder, pick", [("captions", ".txt"), ("charts", ".svg"), ("charts", ".png")])
