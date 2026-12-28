@@ -27,7 +27,7 @@ In plain words: every model judged on one world, one row each, set side by side.
   is the largest lead among those columns only. It may call them "equals" only if the ordinary-error column
   (control task, training) is matched too. When the pair's disagreement shows only in "†" columns and no other
   pair can be named, the caption says so in one fixed sentence: "Ordinary error and the judge disagree on A and B
-  only in columns marked † (not accuracy-matched), so no headline comparison is claimed on this run." Any other
+  only in columns marked † (not accuracy-matched), so no headline comparison is claimed in this table." Any other
   pair (a real model against a baseline, say) makes no MU-5 claim and is named exactly as above. The table itself
   is unchanged: its "⇄ disagree" marks, its "†" marks and its footnote stay as they are.
 - **Fixtures.** Fixture rows are shown, labelled and tinted, but never marked and never named in the

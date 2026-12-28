@@ -67,7 +67,7 @@ CHART4_APART = "Ordinary error ranks {A} ahead of {B}; the judge trusts {B} furt
 # caption claims nothing; it never says "equals" from a column that says the headline is not claimed there.
 CHART4_UNCLAIMED = (
     "Ordinary error and the judge disagree on {A} and {B} only in columns marked † (not accuracy-matched), so no "
-    "headline comparison is claimed on this run."
+    "headline comparison is claimed in this table."
 )
 CHART4_AGREE = (
     "On this run the two rankings agree — the interesting case did not occur, and saying so plainly "
