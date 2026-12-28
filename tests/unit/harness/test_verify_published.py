@@ -421,6 +421,21 @@ def test_a_published_changed_since_freeze_holding_a_lone_surrogate_is_a_differen
                report.lines), report.lines
 
 
+def test_a_published_manifest_key_holding_a_lone_surrogate_is_reported_in_printable_words(rp7, tmp_path):
+    """A key JSON can hold but no terminal can print (a lone UTF-16 surrogate): the differ line names it escaped,
+    so `wmj verify` prints its report instead of stopping on an encoding error (review of P6-C02d, pass 5, 5B-1)."""
+    fresh, published = tmp_path / "fresh", tmp_path / "published"
+    shutil.copytree(rp7["fresh"], fresh)
+    shutil.copytree(rp7["repo"] / "published", published)
+    _rewrite_manifest(published, lambda data: data.update({"\ud800": 1}))
+    report = run.compare_runs(fresh, published, rp7["repo"])
+    assert not report.identical
+    for line in report.lines:
+        line.encode("utf-8")  # every line can be printed
+    assert any(line.startswith(f"differ: {run.MANIFEST} in ") and "\\ud800" in line for line in report.lines), \
+        report.lines
+
+
 def test_a_changed_code_commit_and_changed_since_freeze_alone_are_only_reported(rp7, tmp_path):
     """compare_runs on two folders whose manifests differ only in the two set-aside fields (the later-commit case)."""
     fresh, published = tmp_path / "fresh", tmp_path / "published"
