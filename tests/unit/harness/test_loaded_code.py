@@ -441,3 +441,213 @@ def test_a_git_failure_while_listing_untracked_files_is_a_refusal(tmp_path, monk
     monkeypatch.setattr(freeze_integrity, "_run_git", failing)
     with pytest.raises(freeze_integrity.FreezeIntegrityError, match="git ls-files.*failed"):
         freeze_integrity.check_loaded_code(ROOT)
+
+
+# ---- review of P6-C02d, pass 4 (owner decision "close the class"): two rules -----------------------------------
+#
+# Rule 1: finding the models never walks a folder in a judged run. The roster is built by importing only the
+# `wmj.models.<name>` modules git tracks, so a file nobody committed is never found, whatever its shape.
+# Rule 2: `wmj verify` (and `wmj run`, through the same check) refuses every path under src/wmj/ that git does not
+# track, whatever its name or kind (a folder link, a nested repository, a note), with two exceptions only: a real
+# byte-code cache (`<name>.<this interpreter's tag>.pyc` inside a `__pycache__` folder) and the private terms file.
+# Each rule is tested on its own: the Rule 1 tests switch Rule 2 off.
+
+TAG = sys.implementation.cache_tag  # e.g. cpython-311: the only tag a real cache of this interpreter carries
+
+
+def _git_init(folder):
+    subprocess.run(["git", "init", "-q", str(folder)], check=True, capture_output=True)
+
+
+def test_rule_2_every_untracked_path_is_refused_but_a_real_cache_and_the_terms_file(tmp_path):
+    """The rule itself, on a small repository: what `untracked_code` keeps (refuses) and what it lets through."""
+    from wmj.harness import freeze_integrity
+
+    repo = tmp_path / "repo"
+    _git_init(repo)
+    tracked = repo / "src" / "wmj" / "models" / "tracked.py"
+    tracked.parent.mkdir(parents=True)
+    tracked.write_text('"""tracked"""\n', encoding="utf-8")
+    (repo / ".gitignore").write_text("__pycache__/\n*.pyc\nsrc/wmj/harness/confidentiality_terms.local.txt\n")
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null",
+                    "commit", "-q", "-m", "tracked"], check=True)
+    accepted = [f"src/wmj/models/__pycache__/tracked.{TAG}.pyc", f"src/wmj/models/__pycache__/tracked.{TAG}.opt-1.pyc",
+                f"src/wmj/models/__pycache__/other.{TAG}.opt-2.pyc", confidentiality.LOCAL_TERMS.as_posix()]
+    refused_files = ["src/wmj/models/__pycache__/__init__.py", "src/wmj/models/__pycache__/__init__.pyc",
+                     "src/wmj/models/__pycache__/notes.txt", "src/wmj/models/__pycache__/tracked.cpython-399.pyc",
+                     f"src/wmj/models/__pycache__/tracked.{TAG}.opt-x!.pyc", f"src/wmj/models/tracked.{TAG}.pyc",
+                     "src/wmj/notes.txt", "src/wmj/confidentiality_terms.local.txt", "src/wmj/models/zz_scratch.py"]
+    for path in accepted + refused_files:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_bytes(b"qwvmplxt\n")
+    target = tmp_path / "linked-target"
+    target.mkdir()
+    (target / "__init__.py").write_text("raise SystemExit(0)\n")
+    os.symlink(target, repo / "src" / "wmj" / "models" / "zz_linked", target_is_directory=True)
+    os.symlink(target, repo / "src" / "wmj" / "__pycache__", target_is_directory=True)  # a link named like a cache
+    nested = repo / "src" / "wmj" / "models" / "zz_nested"
+    _git_init(nested)
+    (nested / "__init__.py").write_text("raise SystemExit(0)\n")
+    refused = sorted(refused_files + ["src/wmj/models/zz_linked", "src/wmj/__pycache__", "src/wmj/models/zz_nested/"])
+    assert freeze_integrity.untracked_code(repo) == refused
+
+
+STOPPED = "src/wmj/models/__pycache__"
+
+
+def _plant_shape(repo, tmp_path, kind, marker):
+    """Plant one untracked shape the pass-3 suffix filter let through; returns the path the refusal must name."""
+    harm = f"open({str(marker)!r}, 'w', encoding='utf-8').write('ran')\nraise SystemExit(0)\n"
+    models = repo / "src" / "wmj" / "models"
+    if kind == "a-linked-folder":  # an untracked link to a folder holding a package (A4-1 / 4B-1)
+        target = tmp_path / "linked-target"
+        target.mkdir()
+        (target / "__init__.py").write_text(harm, encoding="utf-8")
+        os.symlink(target, models / "zz_linked", target_is_directory=True)
+        return "src/wmj/models/zz_linked"
+    if kind == "a-nested-repository":  # a git repository inside the models folder (A4-1 / 4B-1)
+        _git_init(models / "zz_nested")
+        (models / "zz_nested" / "__init__.py").write_text(harm, encoding="utf-8")
+        return "src/wmj/models/zz_nested/"
+    if kind == "a-cache-folder-package":  # a package named __pycache__ (A4-2)
+        (models / "__pycache__").mkdir()
+        (models / "__pycache__" / "__init__.py").write_text(harm, encoding="utf-8")
+        return "src/wmj/models/__pycache__/__init__.py"
+    if kind == "a-cache-folder-compiled-package":  # the same, sourceless (A4-2)
+        _compiled(tmp_path, harm, models / "__pycache__" / "__init__.pyc")
+        return "src/wmj/models/__pycache__/__init__.pyc"
+    if kind == "a-note-in-a-cache-folder":
+        (models / "__pycache__").mkdir()
+        (models / "__pycache__" / "notes.txt").write_text("a note\n", encoding="utf-8")
+        return "src/wmj/models/__pycache__/notes.txt"
+    assert kind == "a-note"  # not code at all: still refused, whatever it is
+    (repo / "src" / "wmj" / "notes.txt").write_text("a note\n", encoding="utf-8")
+    return "src/wmj/notes.txt"
+
+
+SHAPES = ["a-linked-folder", "a-nested-repository", "a-cache-folder-package", "a-cache-folder-compiled-package",
+          "a-note-in-a-cache-folder", "a-note"]
+
+
+@pytest.mark.parametrize("command", ["verify", "run"])
+@pytest.mark.parametrize("kind", SHAPES)
+def test_rule_2_any_untracked_path_under_src_wmj_is_refused_naming_it_and_nothing_runs(tmp_path, stopped_files, kind,
+                                                                                       command):
+    """Before this fix a link to a folder, a nested repository or a package named `__pycache__` in the models
+    folder was imported by the roster (its `SystemExit(0)` made `wmj verify` exit 0 having compared nothing), and a
+    note was let through. Now each is refused by name, nothing runs, and the run never starts."""
+    repo = _reaching_checkout(tmp_path, stopped_files, published=command == "verify")
+    marker = tmp_path / "it-ran"
+    planted = _plant_shape(repo, tmp_path, kind, marker)
+    result = _wmj(repo, command, pythonpath=repo / "src")
+    assert result.returncode == 1 and f"wmj {command}: refused" in result.stderr, (result.returncode, result.stderr)
+    assert planted in result.stderr, result.stderr
+    if command == "verify":
+        assert UNTRACKED in result.stderr, result.stderr
+    assert "Traceback" not in result.stderr and STOP not in result.stderr, result.stderr
+    assert not marker.exists()
+
+
+def _accepted(repo, kind):
+    if kind == "a-real-cache":  # what importing a tracked module with byte code on writes
+        import importlib.util
+        import py_compile
+
+        source = repo / "src" / "wmj" / "models" / "baselines.py"
+        written = py_compile.compile(str(source), doraise=True)
+        assert Path(written) == Path(importlib.util.cache_from_source(str(source))) and TAG in written
+        return
+    assert kind == "the-private-terms-file"  # invented content; the real one is never read
+    (repo / confidentiality.LOCAL_TERMS).write_text(f"{TERM}\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("command", ["verify", "run"])
+@pytest.mark.parametrize("kind", ["a-real-cache", "the-private-terms-file"])
+def test_rule_2_a_real_cache_and_the_private_terms_file_are_the_two_exceptions(tmp_path, stopped_files, kind, command):
+    repo = _reaching_checkout(tmp_path, stopped_files, published=command == "verify")
+    _accepted(repo, kind)
+    result = _wmj(repo, command, pythonpath=repo / "src")
+    assert result.returncode == 1 and STOP in result.stderr, (result.returncode, result.stderr)
+    assert UNTRACKED not in result.stderr and "Traceback" not in result.stderr, result.stderr
+
+
+def test_rule_1_with_rule_2_switched_off_verify_still_never_imports_an_untracked_model_file(tmp_path, stopped_files):
+    """Rule 1 on its own, in a real `wmj verify`: the copy's untracked-path refusal is switched off (a later
+    definition replaces `untracked_code` with one that finds nothing), and an untracked model file is planted. The
+    roster imports only the model modules git tracks, so the file never runs and verify reaches the stopped run."""
+    files = dict(stopped_files)
+    files["src/wmj/harness/freeze_integrity.py"] += "\n\ndef untracked_code(repo):  # TEST: Rule 2 switched off\n" \
+                                                     "    return []\n"
+    repo = _reaching_checkout(tmp_path, files, published=True)
+    marker = tmp_path / "it-ran"
+    (repo / MODELS_STRAY).write_text(f"open({str(marker)!r}, 'w', encoding='utf-8').write('ran')\n", encoding="utf-8")
+    result = _wmj(repo, "verify", pythonpath=repo / "src")
+    assert result.returncode == 1 and STOP in result.stderr, (result.returncode, result.stderr)
+    assert not marker.exists()
+
+
+class _Stopped(Exception):
+    """Raised where the judged run would start building models."""
+
+
+def _judged_until_the_run(tmp_path, monkeypatch, seen):
+    """An in-process `run.judged_run` on a frozen throwaway repository, with the loaded-code check (Rule 2 with it)
+    switched off and the run stopped where it would build its first model; `seen` gets the roster the names check
+    was given and what `run_trials` was handed. The real roster code is used: nothing replaces it."""
+    from tests.unit.harness.test_run_command import SMALL
+    from tests.unit.harness.test_run_command import TERM as RUN_TERM
+    from wmj.harness import freeze_integrity, trials
+
+    repo, _sha = _frozen_repo(tmp_path)
+    monkeypatch.setenv(confidentiality.TERMS_ENV, RUN_TERM)
+    real_config = run.RunConfig
+    monkeypatch.setattr(run, "RunConfig", lambda **kw: real_config(**{**kw, **SMALL}))
+    monkeypatch.setattr(freeze_integrity, "check_loaded_code", lambda _repo: None)  # Rule 2 off
+    monkeypatch.setattr(freeze_integrity, "check_roster_names",
+                        lambda unrigged, names: seen.update(names_checked=names))
+
+    def stop(config, meta, **kwargs):
+        seen.update(run_trials=kwargs)
+        raise _Stopped
+
+    monkeypatch.setattr(trials, "run_trials", stop)
+    with pytest.raises(_Stopped):
+        run.judged_run(repo, repo / "out")
+    return repo
+
+
+def test_rule_1_in_process_an_untracked_model_module_is_never_imported(tmp_path, monkeypatch):
+    """The models package is given a second folder holding an untracked `zz_scratch.py`: a folder walk of
+    `wmj.models` would import it (and write the marker). The judged roster imports only what git tracks."""
+    import wmj.models
+
+    extra = tmp_path / "extra-models"
+    extra.mkdir()
+    marker = tmp_path / "it-ran"
+    (extra / "zz_scratch.py").write_text(f"open({str(marker)!r}, 'w', encoding='utf-8').write('ran')\n")
+    monkeypatch.setattr(wmj.models, "__path__", [*wmj.models.__path__, str(extra)])
+    monkeypatch.delitem(sys.modules, "wmj.models.zz_scratch", raising=False)
+    try:
+        _judged_until_the_run(tmp_path, monkeypatch, {})
+    finally:
+        sys.modules.pop("wmj.models.zz_scratch", None)
+    assert not marker.exists()
+
+
+def test_rule_1_no_folder_walk_on_the_judged_path_and_the_roster_checked_is_the_roster_run(tmp_path, monkeypatch):
+    """`pkgutil.iter_modules` (the folder walk) fails if called, and `trials.roster` (which walks) too; the judged
+    run still reaches the run, and `run_trials` is handed the very roster the names check saw."""
+    import pkgutil
+
+    from wmj.harness import trials
+
+    def walk(*_args, **_kwargs):
+        raise AssertionError("a folder walk of the models package on the judged path")
+
+    monkeypatch.setattr(pkgutil, "iter_modules", walk)
+    monkeypatch.setattr(trials, "roster", walk)
+    seen = {}
+    _judged_until_the_run(tmp_path, monkeypatch, seen)
+    assert seen["run_trials"]["models"] is seen["names_checked"]
+    assert {"persistence", "linear"} <= set(seen["names_checked"])
