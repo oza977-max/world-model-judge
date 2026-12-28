@@ -224,4 +224,12 @@ The HTML pages under `specs/` and `requirements/` are generated from their Markd
 hand. Each page carries the SHA-256 fingerprint of the Markdown it came from,
 and a check refuses any page that has drifted.
 
+## Licence
+
+**In plain words: take it, change it, build on it, even in a product you sell. Keep the notices and say what
+you changed.** The code, documents and published results are under the [Apache License 2.0](LICENSE), copyright
+2026 oza977-max. Two things are not covered: the Grounded Vibe Methodology files in `.claude/skills/`, which are
+other people's work, and the essay, `requirements/wordsareamenu.html`, which you may quote and link to but
+should ask before republishing. [NOTICE](NOTICE) says the same.
+
 Built with the Grounded Vibe Methodology.

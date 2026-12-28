@@ -1,0 +1,15 @@
+World Model Judge
+Copyright 2026 oza977-max (https://github.com/oza977-max)
+
+Licensed under the Apache License, Version 2.0. The full text is in LICENSE.
+
+In plain words: you may use, change and share this work, including in a
+product you sell. Keep the copyright and licence notices, and say what you
+changed. It comes with no warranty.
+
+Two things in this repository are not covered by that licence:
+
+- .claude/skills/ is the Grounded Vibe Methodology and the files that ship
+  with it. It is other people's work, and their terms apply.
+- requirements/wordsareamenu.html is the author's essay. Read it, quote it
+  and link to it, but ask before republishing it.

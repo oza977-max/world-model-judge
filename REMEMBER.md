@@ -122,7 +122,7 @@ Ordered by when they bite. *(D1–D6, D12 and D14 were settled at Round 10 on
 **P6-C03 — the judged run — DONE 2026-12-28** (freeze 12de591; published unedited adedf35; `published/outcome.md`; handover `build/handovers/P6-C03.md`; lessons for the next design review in backlog A53). **The prediction did not hold as a general claim** (calibration: three places of six; trust horizon: five of twelve longer, two shorter, five undecided). `wmj verify` identical nine times out of nine. `prereg/` never changes again; nothing is re-run to get a better result. **Still owed:**
 - **Human passes, not code:** TC-JU10-02 (a newcomer sees that judge and models share an author), TC-NF4-02 (a reader with banking knowledge checks every description is generic and publicly sourced), TC-NF5-01 (no overclaim) and TC-RP5-01 (captions understood cold). An independent assistant reader did a first pass on `published/outcome.md` for overclaiming; that does not replace a person.
 - ~~Owner: bring `main` up to date~~ — done 2026-12-28 at the owner's word (a plain fast-forward, no history rewritten).
-- **Owner: choose a licence.** There is none, so nobody may legally reuse the code, which is against the point of the project.
+- ~~Owner: choose a licence~~ — done 2026-12-28 at the owner's word: Apache 2.0 (`LICENSE`, `NOTICE`, README). It does not cover `.claude/skills/` (other people's work) or the essay (left out by the assistant as the cautious default; the owner may include it).
 - **The follow-up post:** drafted 2026-12-28 as a private document; its links point at `main`. It says the code was written with an AI assistant (see D10): owner to confirm.
 - Then the "judge your own model" guide and links between the essay and the results.
 
