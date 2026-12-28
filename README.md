@@ -112,9 +112,11 @@ Once the freeze exists, `wmj run` still refuses, before any model is built and n
 - this machine is the recipe's `reference_environment` in all five fields of its description;
 - every setting in the recipe's "Measurement definitions" section, and every training constant, equals the value
   the code really uses;
-- the models found that are neither a baseline nor a fixture are exactly the recipe's two unrigged models;
 - no maths-library override is set: any `NPY_*` or `OPENBLAS_*` variable, except the `OPENBLAS_NUM_THREADS=1`
   that `python -m wmj` sets itself.
+
+Once every model of a world is built, and before any of them is run on a test trial, it also refuses unless the
+models found that are neither a baseline nor a fixture are exactly the recipe's two unrigged models.
 
 `wmj verify` refuses the same maths-library overrides, code loaded from anywhere but this checkout, and anything
 under `src/wmj/` that git does not track, with two exceptions only: the byte-code caches Python writes itself in

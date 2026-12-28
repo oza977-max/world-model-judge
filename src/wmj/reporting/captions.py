@@ -62,6 +62,13 @@ CHART4_DISAGREE = "Ordinary error says {A} and {B} are equals; the judge does no
 # Owner decision 2026-10-26, after review pass 2: it names the column where B leads, so it never claims more
 # than the table shows (B may lead in one column only).
 CHART4_APART = "Ordinary error ranks {A} ahead of {B}; the judge trusts {B} further ahead on {task}, {region}."
+# Code fix-check pass 1, R2-1 (owner decision 2026-12-28, "claim only matched"): the judge's disagreement about the
+# two unrigged models shows only in columns marked † (not accuracy-matched), and no other pair can be named, so the
+# caption claims nothing; it never says "equals" from a column that says the headline is not claimed there.
+CHART4_UNCLAIMED = (
+    "Ordinary error and the judge disagree on {A} and {B} only in columns marked † (not accuracy-matched), so no "
+    "headline comparison is claimed on this run."
+)
 CHART4_AGREE = (
     "On this run the two rankings agree — the interesting case did not occur, and saying so plainly "
     "beats manufacturing one."
@@ -148,6 +155,7 @@ def chart4_caption(
     equals: bool | None = None,
     where: tuple[str, str] | None = None,
     fixtures_shown: bool = False,
+    unclaimed: tuple[str, str] | None = None,
 ) -> str:
     """Chart 4's caption: the agreement form for None, else a disagreement form naming the two models.
 
@@ -155,18 +163,20 @@ def chart4_caption(
     margin, the one case the caption may call them equals. Otherwise A is the model ordinary error ranks
     ahead, and `where` is the (task, region) whose trust horizon puts B ahead. `fixtures_shown` says the
     table holds fixture rows: they are never compared, so the agreement form then says "among the real
-    models" (owner decision 2026-10-26: a fixture row may visibly disagree, by design)."""
+    models" (owner decision 2026-10-26: a fixture row may visibly disagree, by design). `unclaimed`, with no pair
+    named, is the two unrigged models when the judge disagrees with ordinary error about them only in columns not
+    accuracy-matched: the caption then says no headline comparison is claimed (code fix-check pass 1, R2-1)."""
     if type(fixtures_shown) is not bool:
         raise CaptionSlotError(f"fixtures_shown must be True or False, got {fixtures_shown!r}")
+    if unclaimed is not None:
+        if disagreeing is not None:
+            raise CaptionSlotError(f"the caption names one pair: a named pair and an unclaimed one cannot both be "
+                                   f"said, got {disagreeing!r} and unclaimed {unclaimed!r}")
+        a, b = _two_names(unclaimed)
+        return _checked(f"{CHART4_HEAD} {CHART4_UNCLAIMED.format(A=a, B=b)}")
     if disagreeing is None:
         return _checked(f"{CHART4_HEAD} {CHART4_AGREE_REAL if fixtures_shown else CHART4_AGREE}")
-    if type(disagreeing) is not tuple or len(disagreeing) != 2:
-        raise CaptionSlotError(f"the disagreeing models must be a pair of two names, got {disagreeing!r}")
-    a, b = disagreeing
-    for name in (a, b):
-        _plain_name(name, "a model name")
-    if a == b:
-        raise CaptionSlotError(f"the pair must name two different models, got {disagreeing!r}")
+    a, b = _two_names(disagreeing)
     if type(equals) is not bool:
         raise CaptionSlotError(f"equals must be stated as True or False for a pair, got {equals!r}")
     if equals:
@@ -176,6 +186,17 @@ def chart4_caption(
     for name in where:
         _plain_name(name, "a task or region")
     return _checked(f"{CHART4_HEAD} {CHART4_APART.format(A=a, B=b, task=where[0], region=where[1])}")
+
+
+def _two_names(pair: object) -> tuple[str, str]:
+    if type(pair) is not tuple or len(pair) != 2:
+        raise CaptionSlotError(f"the disagreeing models must be a pair of two names, got {pair!r}")
+    a, b = pair
+    for name in (a, b):
+        _plain_name(name, "a model name")
+    if a == b:
+        raise CaptionSlotError(f"the pair must name two different models, got {pair!r}")
+    return a, b
 
 
 def _plain_name(name: object, label: str) -> None:

@@ -20,6 +20,16 @@ In plain words: every model judged on one world, one row each, set side by side.
   is preferred, and among those the closest on ordinary error. Otherwise the caption names the closest
   disagreeing pair and says only what the table shows: "Ordinary error ranks A ahead of B; the judge
   trusts B further ahead on {task}, {region}", naming the column where B's lead is largest.
+- **The headline is claimed only where the two unrigged models are matched** (owner decision 2026-12-28, code
+  fix-check pass 1, R2-1). For the two unrigged models `wmj run` compares (the accuracy pair), the caption's claim
+  may rest only on a column that is accuracy-matched (no "†" below): the pair can be named only if the judge
+  trusts the second model strictly further ahead in at least one such column, and the column the caption names
+  is the largest lead among those columns only. It may call them "equals" only if the ordinary-error column
+  (control task, training) is matched too. When the pair's disagreement shows only in "†" columns and no other
+  pair can be named, the caption says so in one fixed sentence: "Ordinary error and the judge disagree on A and B
+  only in columns marked † (not accuracy-matched), so no headline comparison is claimed on this run." Any other
+  pair (a real model against a baseline, say) makes no MU-5 claim and is named exactly as above. The table itself
+  is unchanged: its "⇄ disagree" marks, its "†" marks and its footnote stay as they are.
 - **Fixtures.** Fixture rows are shown, labelled and tinted, but never marked and never named in the
   caption: a deliberately broken model is not a finding (MU-4).
 - **Not accuracy-matched (MU-5, P6-C02d).** `wmj run` hands over its accuracy-match cells (`accuracy`), one per
@@ -28,7 +38,8 @@ In plain words: every model judged on one world, one row each, set side by side.
   either baseline's cell is not matched gets "†" after the first line of the two unrigged models' cells (and only
   theirs: a fixture is never marked), and a footnote under the table reads "† not accuracy-matched; the headline
   comparison is not claimed here", naming each such (task, region) and the baselines it missed against. Every
-  number stays exactly as it was; the caption keeps its fixed sentence forms (backlog A39 item 29). The spec
+  number stays exactly as it was; the caption keeps its fixed sentence forms (backlog A39 item 29), and never
+  claims the headline from a "†" column (above). The spec
   places the mark there (reporting ADR-R2): on the two models' cells, with the words in the table's footnote.
 
 The control task is the one with the tightest tolerance: that is how the worlds define it, and the verdict
@@ -103,6 +114,9 @@ class Comparison:
     margin: float  # the pre-registered matching margin (MU-5), named in the footnote
     accuracy_pair: tuple[str, str] | None  # the two unrigged models MU-5 compares, as `wmj run` names them
     unmatched: tuple[tuple[str, str, tuple[str, ...]], ...]  # (task, region, baselines missed), in column order
+    # the accuracy pair, better-CRPS first, when the judge disagrees about it only in "†" columns and the caption
+    # names no pair: the caption then says no headline comparison is claimed (code fix-check pass 1, R2-1)
+    unclaimed_pair: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -216,25 +230,29 @@ def matched(a: Row, b: Row, margin: float) -> bool:
     return abs(a.vs_persistence - b.vs_persistence) < margin and abs(a.vs_linear - b.vs_linear) < margin
 
 
-def _closest(pairs: list[tuple[Row, Row]], margin: float) -> tuple[tuple[str, str] | None, bool]:
+def _ordered(pair: tuple[Row, Row]) -> tuple[Row, Row]:
+    """The pair better-CRPS model first, ties broken by name."""
+    return tuple(sorted(pair, key=lambda r: (r.crps, r.name)))
+
+
+def _closest(pairs: list[tuple[Row, Row]], margin: float, *,
+             barred: frozenset[str] = frozenset()) -> tuple[tuple[str, str] | None, bool]:
     """The pair the caption names, better-CRPS model first, and whether it may be called equal.
 
     A pair equal by the pre-registered margin is preferred; among the candidates, the closest on ordinary
-    error (ratio of the larger CRPS to the smaller), ties broken by name."""
+    error (ratio of the larger CRPS to the smaller), ties broken by name. The pair whose names are `barred`
+    is never called equal (the accuracy pair when its ordinary-error column is not accuracy-matched, R2-1)."""
     if not pairs:
         return None, False
-    equal = [pair for pair in pairs if matched(*pair, margin)]
+    equal = [pair for pair in pairs if matched(*pair, margin) and frozenset(r.name for r in pair) != barred]
     candidates = equal or pairs
 
-    def ordered(pair):
-        return tuple(sorted(pair, key=lambda r: (r.crps, r.name)))
-
     def closeness(pair):
-        better, worse = ordered(pair)
+        better, worse = _ordered(pair)
         ratio = math.inf if better.crps == 0 else worse.crps / better.crps
         return (ratio, better.name, worse.name)
 
-    better, worse = ordered(min(candidates, key=closeness))
+    better, worse = _ordered(min(candidates, key=closeness))
     return (better.name, worse.name), bool(equal)
 
 
@@ -288,6 +306,25 @@ def _unmatched(accuracy: object, world: str, rows: list[Row], columns: tuple[tup
     return next(iter(pairs)), unmatched
 
 
+def _open_columns(pair: tuple[Row, Row], columns: tuple[tuple[str, str], ...], accuracy_pair: tuple[str, str] | None,
+                  missed: set[tuple[str, str]]) -> list[int]:
+    """The columns (by index) the caption's claim about this pair may rest on: every column, except that for the
+    accuracy pair a column not accuracy-matched ("†", "the headline comparison is not claimed here") is left out."""
+    if accuracy_pair is None or {r.name for r in pair} != set(accuracy_pair):
+        return list(range(len(columns)))
+    return [i for i, column in enumerate(columns) if column not in missed]
+
+
+def _lead(pair: tuple[Row, Row], indices: list[int]) -> int | None:
+    """The column, among `indices`, where the judge puts the worse-CRPS model furthest ahead (the first in column
+    order on a tie), or None when it is strictly ahead in none of them."""
+    ahead, behind = _ordered(pair)
+    gaps = [(behind.horizons[i].steps - ahead.horizons[i].steps, -i) for i in indices]
+    if not gaps or max(gaps)[0] <= 0:
+        return None
+    return -max(gaps)[1]
+
+
 def comparison_rows(envelopes: list[dict], matching_margin: float, *, accuracy: list[dict]) -> Comparison:
     """Validate one world's envelopes and set out Chart 4's rows, ranks, markers and caption pair.
 
@@ -315,22 +352,24 @@ def comparison_rows(envelopes: list[dict], matching_margin: float, *, accuracy: 
         raise ComparisonBlockError("ADR-R2 Chart 4: every model is a fixture; there is nothing to compare (MU-4)")
     ranks = tuple(1 + sum(other.crps < r.crps for other in rows) for r in rows)  # competition rank: ties share
     pairs = disagreements(tuple(rows))
-    in_pair = {r.name for pair in pairs for r in pair}
-    pair, pair_matched = _closest(pairs, margin)
-    lead = None
-    if pair is not None:
-        by_name = {r.name: r for r in rows}
-        ahead, behind = by_name[pair[0]], by_name[pair[1]]
-        gaps = [(hb.steps - ha.steps, -i) for i, (ha, hb) in enumerate(zip(ahead.horizons, behind.horizons, strict=True))]
-        gap, index = max(gaps)
-        if gap <= 0:  # cannot happen for a discordant pair; refuse rather than print an untrue sentence
-            raise ComparisonBlockError("ADR-R2 Chart 4: the caption pair has no column where the judge ranks the second ahead")
-        lead = columns[-index]
-    marked = tuple(r.name in in_pair for r in rows)
+    in_pair = {r.name for pair in pairs for r in pair}  # the table marks every disagreement, "†" columns included
     world = worlds.pop()
     accuracy_pair, unmatched = _unmatched(accuracy, world, rows, columns)
+    missed = {(task, region) for task, region, _baselines in unmatched}
+    # R2-1: the caption may name a pair only from a column its claim may rest on, and names the lead among those
+    leads = {frozenset(r.name for r in p): _lead(p, _open_columns(p, columns, accuracy_pair, missed)) for p in pairs}
+    claimable = [p for p in pairs if leads[frozenset(r.name for r in p)] is not None]
+    barred = frozenset(accuracy_pair) if accuracy_pair is not None and (control, TRAINING) in missed else frozenset()
+    pair, pair_matched = _closest(claimable, margin, barred=barred)
+    lead = None if pair is None else columns[leads[frozenset(pair)]]
+    unclaimed = None
+    if pair is None and accuracy_pair is not None:
+        held_back = [p for p in pairs if {r.name for r in p} == set(accuracy_pair)]  # disagrees only in "†" columns
+        if held_back:
+            unclaimed = tuple(r.name for r in _ordered(held_back[0]))
+    marked = tuple(r.name in in_pair for r in rows)
     return Comparison(world, control, columns, tuple(rows), ranks, marked, pair, pair_matched, lead, margin,
-                      accuracy_pair, unmatched)
+                      accuracy_pair, unmatched, unclaimed)
 
 
 def _two(value: float) -> str:
@@ -420,7 +459,7 @@ def build_comparison_figure(comparison: Comparison) -> ComparisonFigure:
     if has_fixture:
         style.mark_fixture(ax)
     caption = captions.chart4_caption(comparison.caption_pair, equals=comparison.pair_matched, where=comparison.lead_column,
-                                      fixtures_shown=has_fixture)
+                                      fixtures_shown=has_fixture, unclaimed=comparison.unclaimed_pair)
     return ComparisonFigure(fig, table, comparison, caption)
 
 
