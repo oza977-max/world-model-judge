@@ -2,10 +2,25 @@
 
 **A checker that decides how far ahead a learned simulator can be believed.**
 
-> **Status: built, not yet run for real.** The two toy worlds, the models under test, the judge, the charts
-> and the commands are built and tested. The real run waits for the pre-registration to be frozen (see "Why
-> it refuses to run today" below), and the freeze waits for a final design review of the last decisions. No
-> verdict has been published, so nothing here is a result yet.
+> **Status: built, run once for real, and published (28 December 2026).** The prediction, the recipe and the pass
+> marks were locked in public first; then the judge was run once, and the result was published as it came out.
+> Start with [what was predicted and what the judge found](published/outcome.md). The full result is
+> `published/results.html`.
+
+## What the run found
+
+- **Two models scored almost the same, but their error bars did not deserve the same belief.** On the foxes-and-rabbits
+  world, starting where they were trained, both models said "90% sure", which should be wrong about 20 times in 200.
+  One was wrong 124 times, the other 6. Neither passed: one was far too sure of itself, the other too cautious.
+- **Good at home did not guarantee good away.** Starting the pendulum nearly upside down, both learned models did worse
+  than a forecast that says "nothing will change".
+- **Our own prediction did not hold as a general claim.** We predicted that the ensemble's error bars would be the
+  more honest ones. By our count that was so in three places out of six. It is published as it came out.
+
+These are two toy worlds and small networks. Nothing here says anything about a real world model.
+
+This is a small worked example, meant to be checked, reused and argued with. The
+[outcome page](published/outcome.md) ends with what it leaves open.
 
 ---
 
@@ -92,17 +107,18 @@ place, `wmj verify` compares the code under `src/`, `pyproject.toml` and `requir
 the code at the published `code_commit`, and names every file that differs. It also checks the published
 `changed_since_freeze` against what git says changed.
 
-### Why it refuses to run today
+### When it refuses to run
 
 The recipes, the expected rankings and the pass marks were written down before any result was seen
-(`prereg/`). They count only once they are frozen, by committing the file `prereg/FREEZE`.
+(`prereg/`). They count only once they are frozen, by committing the file `prereg/FREEZE`. That was done on
+28 December 2026, once, before the judged run.
 
 After its startup checks (below), `wmj run` checks that the freeze exists, that nothing in `prereg/` has changed
-since, and that the freeze came before the run. Until then it refuses, so the two real models cannot be
+since, and that the freeze came before the run. Without a freeze it refuses, so the two real models cannot be
 measured early and the experiment cannot be tuned to its result. Even the random seed is fixed in the frozen
-recipe. `wmj verify` refuses too, until a real run has been published in `published/`.
+recipe. `wmj verify` refuses too, where no real run has been published in `published/`.
 
-Once the freeze exists, `wmj run` still refuses, before any model is built and naming what failed, unless:
+With the freeze in place, `wmj run` still refuses, before any model is built and naming what failed, unless:
 
 - the owner's private confidentiality terms are loaded (a scan with nothing to look for would always say clean);
 - nothing under `src/`, `pyproject.toml` or `requirements.lock` is uncommitted or untracked (the code lock);
@@ -141,8 +157,8 @@ published commit. It never refuses another machine: it says which of the five fi
 
 - **Byte for byte, by design.** Running the same commit twice on the same CPU family with the same library
   build is meant to give byte-identical verdict files, run manifest, results page, captions and SVG charts.
-  That is what `wmj verify` checks. The ten-run check of this with the real models can only happen after the
-  freeze; until then it has been checked on the smaller pipelines the tests run.
+  That is what `wmj verify` checks. The ten-run check of this with the real models is being made on the
+  published run; until its result is written here, it has been checked on the smaller pipelines the tests run.
 - **Charts.** The SVG charts are byte-identical across runs too.
 - **PNG images are excluded** from the byte-for-byte promise: image encoders are not guaranteed to write the
   same bytes. The pictures `results.html` shows are these PNGs, and `wmj verify` checks them for presence only.
@@ -183,7 +199,7 @@ them in `src/wmj/harness/confidentiality_terms.local.txt`, which git ignores; se
 **Habit: after any change made outside this checkout, run `python -m wmj verify` (or `run`),** and read its
 first line. The hooks only see what passes through a checkout where they are switched on. `wmj verify` is the
 only check that also covers an edit made on GitHub's website (once you have pulled it) and a push made with
-`git push --no-verify`. Today both commands then refuse for the reasons above; what matters is the first line,
+`git push --no-verify`. What matters is the first line,
 "startup checks passed", with the number of private terms you expect. A problem found instead reads "refused —
 startup checks failed" and lists where.
 
@@ -194,6 +210,7 @@ requirements/   the requirements, each with a plain-English restatement
 risks/          the four ways this project could fail, assessed up front
 specs/          the technical specification (Markdown, plus generated HTML pages)
 prereg/         the pre-registration: recipe, predictions and pass marks, frozen before any run
+published/      the judged run: outcome page, results page, charts, verdict files, run manifest
 src/wmj/        the code: worlds, models, judge, harness, reporting
 tests/          the tests and gates
 build/          the build record: one prompt and one handover per chunk, and the corrections backlog

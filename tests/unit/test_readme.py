@@ -26,8 +26,8 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
      "SVG chart. It names every difference. Then it checks that the code in this checkout is the code that made "
      "the published run. |"),
     "They count only once they are frozen, by committing the file `prereg/FREEZE`.",
-    "Until then it refuses, so the two real models cannot be\nmeasured early",
-    "`wmj verify` refuses too, until a real run has been published in `published/`.",
+    "Without a freeze it refuses, so the two real models cannot be\nmeasured early",
+    "`wmj verify` refuses too, where no real run has been published in `published/`.",
     "A shallow or partial clone\n  is refused",
     "`git config core.hooksPath .githooks`",
     "`WMJ_CONFIDENTIALITY_TERMS`, on one line separated by semicolons",
@@ -38,7 +38,8 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
      "  Their SVG twins, the same charts written by the same code, are checked byte for byte, so a reader who doubts\n"
      "  a picture on the page should compare it with its SVG."),
     "The SVG charts are byte-identical",
-    "No\n> verdict has been published, so nothing here is a result yet.",
+    "**Status: built, run once for real, and published (28 December 2026).**",  # P6-C03
+    "[what was predicted and what the judge found](published/outcome.md)",
     "except the essay, `requirements/wordsareamenu.html`, which is written by\nhand.",
     "A rebase, cherry-pick, revert, `git am` or `--no-verify` skips them.",
     # P6-C02d (reporting ADR-R5; stages A-D): who runs which command, what verify compares and sets aside, what
@@ -53,7 +54,7 @@ README = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding=
     "`wmj verify` compares the code under `src/`, `pyproject.toml` and `requirements.lock` in this checkout with\n"
     "the code at the published `code_commit`, and names every file that differs.",
     "It also checks the published\n`changed_since_freeze` against what git says changed.",
-    "Once the freeze exists, `wmj run` still refuses, before any model is built and naming what failed, unless:",
+    "With the freeze in place, `wmj run` still refuses, before any model is built and naming what failed, unless:",
     "- the owner's private confidentiality terms are loaded",
     "- nothing under `src/`, `pyproject.toml` or `requirements.lock` is uncommitted or untracked (the code lock);",
     "- the freeze commit has been pushed, so it is public before the run (nothing is fetched to check this);",
@@ -133,6 +134,12 @@ def test_the_startup_line_the_readme_quotes_is_what_the_commands_print(monkeypat
 @pytest.mark.parametrize("stale", [
     "but then only the generic patterns are searched",  # `wmj run` now refuses with no private terms (TC-NF4-05)
     "With no terms configured they still run",
+    # P6-C03: the freeze and the judged run exist
+    "not yet run for real",
+    "nothing here is a result yet",
+    "refuses to run today",
+    "Today both commands then refuse",
+    "can only happen after the\n  freeze",
     "before every push,**",  # the pre-push hook now searches every push itself (TC-NF4-04)
     "Two checks guard that:",
     "compares the verdict files and the run manifest (its machine description aside)",  # verify compares more now
@@ -141,6 +148,21 @@ def test_the_startup_line_the_readme_quotes_is_what_the_commands_print(monkeypat
 ])
 def test_the_readme_no_longer_says_what_stages_a_to_d_made_untrue(stale):
     assert stale not in README
+
+
+def test_the_result_the_readme_quotes_is_the_published_one():
+    """The two numbers in "What the run found" are read back from the published verdict files (NF-5)."""
+    import json
+
+    published = Path(__file__).resolve().parents[2] / "published"
+    observed = {}
+    for model in ("ensemble", "direct"):
+        verdict = json.loads((published / "verdicts" / f"lv-{model}.json").read_text(encoding="utf-8"))["verdict"]
+        cells = [c for c in verdict["exceptions"]["per_task"] if c["region"] == "training"]
+        assert cells and all((c["n_trials"], c["expected"]) == (200, 20.0) for c in cells)
+        (observed[model],) = {c["observed"] for c in cells}
+    assert (f"wrong about 20 times in 200.\n  One was wrong {observed['ensemble']} times, the other "
+            f"{observed['direct']}.") in README
 
 
 def test_what_the_readme_says_verify_sets_aside_is_what_verify_sets_aside():
